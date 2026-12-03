@@ -5,6 +5,12 @@ User-visible changes in each release of rclab-dev/network-xray, newest first. Da
 ## Unreleased
 
 - **MCP `lab_state`:** also returns `selected_routes`, the routes each router selected (static / connected / OSPF / BGP best; prefix, protocol, next hop, out interface), so a static route with a wrong mask or a next hop outside the connected networks can be compared without asking about one destination. At most 60 per router and 600 in all (`selected_routes_truncated` counts the rest); not with `only_problems`.
+- **OSPF router IDs:** when two ends have the same router ID and no adjacency, `lab_state`, `ospf-if` and the DeepDive say so, also on a line that already names a value both ends must share. The IOS collector reads the ID from the OSPF interface output it already collects; if it finds different IDs, it keeps none.
+- **Links without OSPF:** in an OSPF lab, `xray-states.json` marks an up link with no OSPF adjacency grey as "up, no OSPF". On a router running OSPF, the Full DeepDive and the single-node panel also show a grey line when neither end runs OSPF on the link (each of two parallel links to the same router is judged on its own). It is not counted as wrong.
+- **IOS switchports:** an address-less port in the topology keeps its up/down state, so an up switchport link is no longer drawn as down.
+- **CML: what is not read:** when the configuration CML gives contains HSRP, VRRP, NAT or Layer 2 settings on a port (switchport, LACP member, STP port), the page says above the router's DeepDive that network-xray does not read them. Global spanning-tree settings alone do not trigger the Layer 2 notice.
+- **`capture-frames.js --walkthrough`:** the draft title comes from the steps file's `title`, then `--title`, then the lab name; for a netlab lab, the default is the topology folder's name.
+- **Docs:** docs/mcp.md (en / ja): the Errors section is back under its own heading, and Cursor is listed as checked; README: the "Before you run it" notes are a list.
 
 ## v1.9.1 — 2026-11-28
 
