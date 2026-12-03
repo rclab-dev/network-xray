@@ -75,6 +75,10 @@ port 8080 is already in use (another graph is running there?).
 The port must be a number from 1 to 65535; anything else gives
 `port must be a number from 1 to 65535: <value>`.
 
+**netlab tool.** The page listens on port 8600 (8600 + N with the `multilab` plugin). If that port is already taken,
+`netlab up` stops with `0/1 external tools started`. Stop what uses the port, or set another `defaults.multilab.id` so the
+port moves (for example `id: 42` gives 8642).
+
 ## Topology not found
 
 **What you see**

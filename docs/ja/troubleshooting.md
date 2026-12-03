@@ -76,6 +76,10 @@ port 8080 is already in use (another graph is running there?).
 ポートは 1 から 65535 の数字です。それ以外を渡すと
 `port must be a number from 1 to 65535: <value>` と出ます。
 
+**netlab のツール。** 画面はポート 8600 (`multilab` のプラグインでは 8600 + N) で待ち受けます。そのポートが使われていると、
+`netlab up` は `0/1 external tools started` で止まります。そのポートを使っている物を止めるか、`defaults.multilab.id` を
+別の値にしてポートをずらします (例 `id: 42` なら 8642)。
+
 <a id="topology-not-found"></a>
 ## トポロジのファイルが見つからない
 

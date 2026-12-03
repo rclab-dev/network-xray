@@ -14,7 +14,7 @@ User-visible changes in each release of rclab-dev/network-xray, newest first. Da
 - **Prefix lists are evaluated in seq order:** entries written out of seq order (seq 20 before seq 10) were evaluated in the order they were written; an entry without seq is numbered the highest seq so far + 5, as FRR numbers it (before: the last one read + 5).
 - **Paste pages:** an error message is escaped before it is shown.
 - **Genie reader (`genie-to-xray.js`):** entries of the wrong shape in a Genie JSON (a list or a number where an object is expected, a non-string status or address) are skipped or left unknown instead of stopping the read.
-- **Docs:** docs/mcp.md (en / ja): the Errors section is back under its own heading, and Cursor is listed as checked; README: the "Before you run it" notes are a list. README (CML): from CML 2.11, CML-Free counts the jump host apart from the routers (5 routers and the jump host fit).
+- **Docs:** docs/mcp.md (en / ja): the Errors section is back under its own heading, and Cursor is listed as checked; README: the "Before you run it" notes are a list. README (CML): from CML 2.11, CML-Free counts the jump host apart from the routers (5 routers and the jump host fit). docs/troubleshooting.md (en / ja): the netlab tool stops with `0/1 external tools started` when port 8600 is taken; set another `defaults.multilab.id` to move it.
 
 ## v1.9.1 — 2026-11-28
 
