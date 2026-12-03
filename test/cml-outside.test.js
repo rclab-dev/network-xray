@@ -32,3 +32,17 @@ test('an IOL router\'s default global spanning-tree lines are not "Layer 2": onl
   assert.deepStrictEqual(cml.outsideFeatures('interface Ethernet0/2\n switchport mode access\n spanning-tree portfast\n'), ['Layer 2 (trunk / LACP / STP)']);
   assert.deepStrictEqual(cml.outsideFeatures('interface Ethernet0/3\n channel-group 1 mode active\n'), ['Layer 2 (trunk / LACP / STP)']);
 });
+
+test('a round after the feature is taken out of the configuration says nothing, and the kept last state is not changed', function () {
+  var hsrp = 'interface Ethernet0/1\n standby 1 ip 192.0.2.254\n';
+  var last = { r1: { target_node: 'r1', interfaces: {} } };
+  var round1 = cml.applyOutside({ r1: last.r1 }, { r1: hsrp });
+  assert.ok(round1.r1.nx_outside && round1.r1.nx_outside.length, 'said in the round that reads HSRP');
+  assert.ok(!('nx_outside' in last.r1), 'the kept last state has no notice');
+  // the next round fails to read r1: its state comes from the kept last state, and the configuration no longer has HSRP
+  var stale = Object.assign({}, last.r1, { nx_unread: 'timeout' });
+  var round2 = cml.applyOutside({ r1: stale }, { r1: 'interface Ethernet0/1\n ip address 192.0.2.1 255.255.255.0\n' });
+  assert.ok(!('nx_outside' in round2.r1), 'no old notice');
+  var none = cml.applyOutside({ r1: Object.assign({}, round1.r1) }, {});
+  assert.ok(!('nx_outside' in none.r1), 'no configuration = nothing said');
+});

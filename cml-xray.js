@@ -516,6 +516,16 @@ function makeAskpass(varName) {
   }
   return { file: f, cleanup: function () { try { fs.unlinkSync(f); } catch (e) {} try { fs.rmdirSync(dir); } catch (e) {} } };
 }
+/* nx_outside on each state of a round: a fresh object each round, so the kept last state is not changed and a feature
+   taken out of the configuration leaves no old notice */
+function applyOutside(states, cfgs) {
+  Object.keys(states).forEach(function (n) {
+    if (!states[n]) return;
+    var o = outsideFeatures((cfgs || {})[n]); states[n] = Object.assign({}, states[n]);
+    if (o.length) states[n].nx_outside = o; else delete states[n].nx_outside;
+  });
+  return states;
+}
 function Console(node, cfg) { this.node = node; this.cfg = cfg; this.buf = ''; this.host = null; this.alive = false; this.child = null; this.own = false; this.lastForeign = 0; }
 /* nx_cml_share: a chunk made only of router log lines ("%OSPF-5-ADJCHG: ...", time stamps, blank) is not a person */
 var SYSLOG_LINE = /^\s*(?:\*?[A-Za-z]{3}\s+\d+\s+[\d:.]+:?\s*)?%[A-Z0-9_]+-\d-[A-Z0-9_]+:/;
@@ -871,11 +881,7 @@ Collector.prototype.round = function () {
       if (self.paused && states[n] && !states[n].nx_unread) states[n] = Object.assign({}, states[n], { nx_unread: 'paused', nx_stale_since: self.lastAt[n] });   /* nx_cml_pause: paused while this round was reading - written as paused, not as read */
     });
     var _cfgs = self.view().cfgs || {};   /* nx_outside */
-    Object.keys(states).forEach(function (n) {   /* a fresh object each round: the kept last state is not changed, and a feature taken out of the configuration leaves no old notice */
-      if (!states[n]) return;
-      var o = outsideFeatures(_cfgs[n]); states[n] = Object.assign({}, states[n]);
-      if (o.length) states[n].nx_outside = o; else delete states[n].nx_outside;
-    });
+    applyOutside(states, _cfgs);
     crossNodeHellos(states, self.view().adj, proto);
     if (self.jumpNote && Object.keys(got).length) self.jumpNote = null;   /* nx_cml_jumpkey: a router read = the jump host works - the note goes */
     self.write(states, proto, nodes);
@@ -1314,5 +1320,5 @@ else if (require.main === module) {
   }   // nx_cml_pin: not --save-cert
 }
 
-module.exports = { KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
+module.exports = { applyOutside: applyOutside, KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
   SshLine: SshLine, sshAskpass: sshAskpass, sshPlanner: sshPlanner, mgmtAddress: mgmtAddress, loadProblem: loadProblem, fillJumpKey: fillJumpKey, hostAllowed: hostAllowed, staticAllowed: staticAllowed, Collector: Collector, Console: Console, outsideFeatures: outsideFeatures };   /* nx_cml_ssh */   /* nx_cml_problem */
