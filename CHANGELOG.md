@@ -2,7 +2,7 @@
 
 User-visible changes in each release of rclab-dev/network-xray, newest first. Dates are the release tag dates.
 
-## Unreleased
+## v1.9.2 — 2026-12-04
 
 - **MCP `lab_state`:** also returns `selected_routes`, the routes each router selected (static / connected / OSPF / BGP best; prefix, protocol, next hop, out interface), so a static route with a wrong mask or a next hop outside the connected networks can be compared without asking about one destination. At most 60 per router and 600 in all (`selected_routes_truncated` counts the rest); not with `only_problems`.
 - **OSPF router IDs:** when two ends have the same router ID and no adjacency, `lab_state`, `ospf-if` and the DeepDive say so, also on a line that already names a value both ends must share. The IOS collector reads the ID from the OSPF interface output it already collects; if it finds different IDs, it keeps none.
