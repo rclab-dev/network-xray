@@ -436,8 +436,10 @@ your PC (cml-xray) ── your LAN ── [External Connector: System Bridge] �
                                                                           r1 Ethernet0/0 (172.31.255.11) ─┤
                                                                           r2 Ethernet0/0 (172.31.255.12) ─┤ ...
 ```
-**CML-Free runs at most 5 nodes at a time.** Count the jump host as one of them (the switch and the External Connector are not counted):
-a lab with 4 routers and the jump host fits; with more, leave a host out or use a router's loopback in its place.
+**CML-Free node limits.** From CML 2.11, CML-Free counts network devices and auxiliary nodes (Linux hosts such as the Alpine jump host)
+separately, 5 of each at a time, so 5 routers and the jump host fit. Up to CML 2.10 it runs at most 5 nodes at a time with the jump host
+counted as one of them: 4 routers and the jump host. The switch and the External Connector are not counted in either. With more routers,
+leave a host out or use a router's loopback in its place.
 1. Add an **unmanaged switch** (label `nx-mgmt`) and connect every router's **Ethernet0/0** to it (the lab's own links start at Ethernet0/1, as in containerlab).
 2. Add an **Alpine** node labelled **`nx-jump`**: one port to `nx-mgmt` (address `172.31.255.254/24`), one port to an **External Connector** set to **System Bridge**
    (it gets an address on your LAN by DHCP). It must run sshd that takes **your public key only** (`PasswordAuthentication no`, no root password,
@@ -1546,8 +1548,9 @@ node cml-xray.js --lab "<CML でのラボのタイトル>"
                                                                           r1 Ethernet0/0 (172.31.255.11) ─┤
                                                                           r2 Ethernet0/0 (172.31.255.12) ─┤ ...
 ```
-**CML-Free で同時に動かせるのは 5 台まで**です。踏み台も 1 台に数えてください (switch と External Connector は数えません):
-ルータ 4 台 + 踏み台なら入ります。それより多い時はホストを外すか、ルータの Loopback で代えます。
+**CML-Free の台数**: CML 2.11 からは、ネットワーク機器と補助のノード (踏み台の Alpine などの Linux) を別に数え、それぞれ同時に 5 台までです
+= ルータ 5 台 + 踏み台が入ります。CML 2.10 までは踏み台も 1 台に数えて同時に 5 台まで = ルータ 4 台 + 踏み台です。switch と
+External Connector はどちらでも数えません。ルータがそれより多い時はホストを外すか、ルータの Loopback で代えます。
 1. **unmanaged switch** (ラベル `nx-mgmt`) を置き、全部のルータの **Ethernet0/0** をつなぎます (ラボの本来の線は containerlab と同じく Ethernet0/1 から)。
 2. **Alpine** のノードをラベル **`nx-jump`** で置きます: 口の 1 つを `nx-mgmt` に (アドレス `172.31.255.254/24`)、もう 1 つを **System Bridge** にした
    **External Connector** に (家の LAN から DHCP でアドレスを取ります)。sshd は **あなたの公開鍵だけ**で入れる様にし (`PasswordAuthentication no`・root のパスワード無し・
