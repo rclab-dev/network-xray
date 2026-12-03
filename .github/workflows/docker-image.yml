@@ -2,6 +2,8 @@ name: docker-image
 
 # Build the network-xray container (docker/Dockerfile) and publish it to ghcr.io/rclab-dev/network-xray
 # when a release tag (v1.2.3) is pushed: tags 1.2.3, 1 and latest.
+# Run by hand (workflow_dispatch): from a release tag it publishes the same way; from a branch it only builds
+# (nothing is pushed), so latest never comes from a branch.
 on:
   push:
     tags: ['v*']
@@ -34,12 +36,12 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}
-            type=raw,value=latest
+            type=raw,value=latest,enable=${{ startsWith(github.ref, 'refs/tags/v') }}
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8   # v6.19.2
         with:
           context: .
           file: docker/Dockerfile
           platforms: linux/amd64,linux/arm64
-          push: true
+          push: ${{ startsWith(github.ref, 'refs/tags/v') }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
