@@ -53,8 +53,10 @@ var USAGE = 'usage: node scripts/capture-frames.js <topo.clab.yml> <steps.json> 
   '  --collector <cmd>   collector command, run as <cmd> <topo> <dir> <proto> --exclude-mgmt\n' +
   '                      (default: node clab-xray-collect.js)\n' +
   '  --force             replace frame*.json / captions.json already in <out-dir>\n' +
-  '  --walkthrough             also write walkthrough.json, a draft walkthrough to play with scripts/xray-walkthrough.js (one scene per\n' +
-  '                      frame); a walkthrough.json already in <out-dir> is kept (your edits are not replaced)\n' +
+  '  --walkthrough       also write walkthrough.json, a draft Walkthrough to play with scripts/xray-walkthrough.js\n' +
+  '                      (one scene per frame); a walkthrough.json already in <out-dir> is kept (your edits stay)\n' +
+  '  --title <text>      the draft\'s title (a "title" in the steps file wins; default: the lab\'s name, or for a\n' +
+  '                      netlab lab the name of the folder its clab.yml is in)\n' +
   '  --dry-run           check everything and print the commands, run nothing\n' +
   '  -h, --help          show this help';
 var HINT = "Try 'node scripts/" + ME + " --help'.";
@@ -63,8 +65,8 @@ function die(msg, code) { process.stderr.write(ME + ': ' + msg + '\n'); process.
 function log(msg) { process.stderr.write(msg + '\n'); }
 
 function parseArgs(argv) {
-  var o = { pos: [], proto: '', interval: 2, settle: 3, timeout: 90, minWait: 3, collector: '', force: false, dryRun: false, walkthrough: false };
-  var VALUED = ['--proto', '--interval', '--settle', '--timeout', '--min-wait', '--collector'];
+  var o = { pos: [], proto: '', interval: 2, settle: 3, timeout: 90, minWait: 3, collector: '', force: false, dryRun: false, walkthrough: false, title: '' };
+  var VALUED = ['--proto', '--interval', '--settle', '--timeout', '--min-wait', '--collector', '--title'];
   for (var i = 0; i < argv.length; i++) {
     if (argv[i] === '-h' || argv[i] === '--help') return { help: true };
     if (VALUED.indexOf(argv[i]) >= 0) i++;
@@ -85,6 +87,7 @@ function parseArgs(argv) {
     else if (a === '--force') o.force = true;
     else if (a === '--dry-run') o.dryRun = true;
     else if (a === '--walkthrough') o.walkthrough = true;
+    else if (a === '--title') { o.title = (argv[++i] || '').trim(); if (!o.title || o.title.length > 120) die('--title needs a text of 1 to 120 characters\n' + HINT); }
     else if (a.charAt(0) === '-' && a.length > 1) die('unknown option: ' + a + '\n' + HINT);
     else o.pos.push(a);
   }
@@ -123,7 +126,9 @@ function readSteps(file, nodes) {
     if (nodes.indexOf(s.node) < 0) die(where + 'node "' + s.node + '" is not in the topology (' + nodes.join(', ') + ')');
     if (!SAFE_NAME.test(s.node)) die(where + 'node name "' + s.node + '" is not a plain name');
   });
-  return { proto: j && !Array.isArray(j) ? j.proto : undefined, steps: steps };
+  var title = j && !Array.isArray(j) ? j.title : undefined;
+  if (title != null && !(typeof title === 'string' && title.trim() && title.length <= 120)) die('steps file ' + file + ': "title" must be a text of 1 to 120 characters');
+  return { proto: j && !Array.isArray(j) ? j.proto : undefined, title: title, steps: steps };
 }
 
 // window.LIVE_STATES = {...};  -> the object (null when the file holds no such line)
@@ -277,7 +282,7 @@ async function main() {
     var walkthroughFile = path.join(outDir, 'walkthrough.json');
     if (fs.existsSync(walkthroughFile)) log('walkthrough.json is already in ' + outDir + ': kept as it is (not replaced)');
     else {
-      fs.writeFileSync(walkthroughFile, JSON.stringify(draftWalkthrough(t.lab, path.relative(outDir, topo), captions), null, 2) + '\n');
+      fs.writeFileSync(walkthroughFile, JSON.stringify(draftWalkthrough(draftTitle(s.title, o.title, t.lab, topo), path.relative(outDir, topo), captions), null, 2) + '\n');
       log('wrote walkthrough.json (a draft: edit its titles and captions, then node scripts/xray-walkthrough.js ' + walkthroughFile + ')');
     }
   }
@@ -287,9 +292,9 @@ async function main() {
 
 // a draft walkthrough (WALKTHROUGH-CONTRACT.md) of the frames: one scene per frame with the step name as its title; a frame that
 // did not settle is labelled observed-unsettled
-function draftWalkthrough(lab, topoRel, captions) {
+function draftWalkthrough(title, topoRel, captions) {
   return {
-    walkthrough: '0.1', title: lab, lang: 'en', source: 'observed', topology: topoRel.split(path.sep).join('/'),
+    walkthrough: '0.1', title: title, lang: 'en', source: 'observed', topology: topoRel.split(path.sep).join('/'),
     scenes: captions.map(function (c, i) {
       var s = { id: 's' + (i + 1), title: String(c.name).slice(0, 120), caption: '', state: c.frame };
       if (!c.settled) s.source = 'observed-unsettled';
@@ -298,7 +303,17 @@ function draftWalkthrough(lab, topoRel, captions) {
   };
 }
 
-module.exports = { parseStates: parseStates, stateKey: stateKey, draftWalkthrough: draftWalkthrough };
+// the draft's title: the steps file's "title", else --title, else the lab's name - except a lab netlab made (its
+// name is an inside name such as ml-8; a netlab topology.yml next to the clab.yml), which takes its folder's name
+function draftTitle(stepsTitle, argTitle, lab, topoFile) {
+  if (stepsTitle) return stepsTitle.trim();
+  if (argTitle) return argTitle;
+  var dir = path.dirname(path.resolve(topoFile));
+  if (/^ml-\d+$/.test(lab) || fs.existsSync(path.join(dir, 'topology.yml'))) return path.basename(dir);
+  return lab;
+}
+
+module.exports = { parseStates: parseStates, stateKey: stateKey, draftWalkthrough: draftWalkthrough, draftTitle: draftTitle };
 
 if (require.main === module) {
   main().then(function (c) { process.exit(c); }, function (e) { die(e && e.stack || String(e), 1); });

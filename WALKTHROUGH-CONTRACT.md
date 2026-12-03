@@ -23,6 +23,11 @@ node scripts/xray-walkthrough.js my-walkthrough.json --check                  # 
 node scripts/capture-frames.js lab.clab.yml steps.json out/ --walkthrough   # frames + a draft out/walkthrough.json
 ```
 
+The draft's title is the steps file's `"title"`, else `--title <text>`, else the lab's name; a lab netlab made (named
+`ml-<n>`, or with netlab's `topology.yml` next to its `clab.yml`) takes the name of its folder instead. / 下書きの題は
+steps のファイルの `"title"`、無ければ `--title <文>`、無ければラボの名前。netlab が作ったラボ (名前が `ml-<数>`・
+`clab.yml` の隣に netlab の `topology.yml`) は、代わりにそのフォルダの名前。
+
 From an AI assistant, the MCP tool `walkthrough_check` checks a Walkthrough file and returns what each scene shows; it writes
 nothing ([docs/mcp.md](docs/mcp.md#walkthrough_check)). / AI アシスタントからは MCP の `walkthrough_check` (ファイルは書かない)。
 

@@ -171,6 +171,7 @@ test('bad steps are refused before anything runs', function () {
     [{ steps: [{ name: 'a', run: 'none', cmd: 'x' }] }, /unknown key "cmd"/],
     [{ steps: [] }, /non-empty "steps"/],
     [{ proto: 'isis', steps: [{ name: 'a', run: 'none' }] }, /proto must be one of/],
+    [{ title: ' ', steps: [{ name: 'a', run: 'none' }] }, /"title" must be a text of 1 to 120 characters/],
     ['{ not json', /cannot read steps file/]
   ].forEach(function (c) {
     var d = setup(c[0]);
@@ -251,4 +252,23 @@ test('parseStates and stateKey', function () {
   assert.strictEqual(cf.stateKey({ b: 1, a: { y: 2, x: 1 } }), cf.stateKey({ a: { x: 1, y: 2 }, b: 1 }));
   assert.strictEqual(cf.stateKey({ r1: { a: 1, nx_stale_since: 5 } }), cf.stateKey({ r1: { a: 1, nx_stale_since: 9 } }));
   assert.notStrictEqual(cf.stateKey({ r1: { a: 1 } }), cf.stateKey({ r1: { a: 2 } }));
+});
+
+test('the draft Walkthrough\'s title: the steps file\'s title, else --title, else the lab name (a netlab lab: its folder\'s name)', function () {
+  var d = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-capture-title-'));
+  var plain = path.join(d, 'q1', 'lab.clab.yml'), nl = path.join(d, '5-local-preference', 'clab.yml'), nl2 = path.join(d, 'policy-lab', 'clab.yml');
+  [plain, nl, nl2].forEach(function (f) { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, TOPO); });
+  fs.writeFileSync(path.join(path.dirname(nl2), 'topology.yml'), 'module: [ bgp ]\n');   // netlab's own file next to its clab.yml
+  assert.strictEqual(cf.draftTitle('From the steps', 'From the argument', 'lab1', plain), 'From the steps');
+  assert.strictEqual(cf.draftTitle(undefined, 'From the argument', 'ml-8', nl), 'From the argument');
+  assert.strictEqual(cf.draftTitle(undefined, '', 'lab1', plain), 'lab1');
+  assert.strictEqual(cf.draftTitle(undefined, '', 'ml-8', nl), '5-local-preference');   // netlab's inside name
+  assert.strictEqual(cf.draftTitle(undefined, '', 'mylab', nl2), 'policy-lab');          // a netlab topology.yml next to it
+  assert.strictEqual(cf.draftWalkthrough('T', 'lab.clab.yml', [{ frame: 'frame1.json', name: 'a', settled: true }]).title, 'T');
+});
+
+test('--title needs a text', function () {
+  var r = cp.spawnSync(process.execPath, [SCRIPT, 'a.clab.yml', 'b.json', 'out', '--title'], { encoding: 'utf8', timeout: 10000 });
+  assert.strictEqual(r.status, 2);
+  assert.match(r.stderr, /--title needs a text of 1 to 120 characters/);
 });
