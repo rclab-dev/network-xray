@@ -10,6 +10,10 @@ User-visible changes in each release of rclab-dev/network-xray, newest first. Da
 - **IOS switchports:** an address-less port in the topology keeps its up/down state, so an up switchport link is no longer drawn as down.
 - **CML: what is not read:** when the configuration CML gives contains HSRP, VRRP, NAT or Layer 2 settings on a port (switchport, LACP member, STP port), the page says above the router's DeepDive that network-xray does not read them. Global spanning-tree settings alone do not trigger the Layer 2 notice.
 - **`capture-frames.js --walkthrough`:** the draft title comes from the steps file's `title`, then `--title`, then the lab name; for a netlab lab, the default is the topology folder's name.
+- **MCP: arguments are checked against the schema:** a value of the wrong type, a string longer than its `maxLength` (now in `tools/list`: `lines` / `requirements` 1048576 characters, other strings 4096), a string with a NUL character, or a `mgmt_subnet` that is not an IPv4 subnet is an error (`argument too long: <name> (max <n>)`). `null` still counts as not given. An argument the tool does not have is not an error: it is left out and named in `ignored_arguments` in the answer (a later version may make it an error). A protocol line longer than 8 MiB is `-32600`.
+- **Prefix lists are evaluated in seq order:** entries written out of seq order (seq 20 before seq 10) were evaluated in the order they were written; an entry without seq is numbered the highest seq so far + 5, as FRR numbers it (before: the last one read + 5).
+- **Paste pages:** an error message is escaped before it is shown.
+- **Genie reader (`genie-to-xray.js`):** entries of the wrong shape in a Genie JSON (a list or a number where an object is expected, a non-string status or address) are skipped or left unknown instead of stopping the read.
 - **Docs:** docs/mcp.md (en / ja): the Errors section is back under its own heading, and Cursor is listed as checked; README: the "Before you run it" notes are a list.
 
 ## v1.9.1 — 2026-11-28

@@ -53,7 +53,7 @@ function parse(lines) {
     }
     if ((m = /^ip prefix-list (\S+)(?: seq (\d+))? (permit|deny) (\S+)(?: ge (\d+))?(?: le (\d+))?$/.exec(l))) {
       var list = out.prefix_lists[m[1]] = out.prefix_lists[m[1]] || [];
-      var seq = m[2] != null ? +m[2] : (list.length ? list[list.length - 1].seq : 0) + 5;   // FRR numbers an entry without seq by 5
+      var seq = m[2] != null ? +m[2] : list.reduce(function (mx, x) { return Math.max(mx, x.seq); }, 0) + 5;   // FRR numbers an entry without seq: the highest seq so far + 5
       var e = { seq: seq, action: m[3], prefix: m[4] === 'any' ? '0.0.0.0/0' : m[4] };
       if (m[4] === 'any') e.le = 32;
       if (m[5] != null) e.ge = +m[5];
@@ -92,8 +92,9 @@ function plEval(pls, name, prefix) {
   var list = pls && pls[name], p = pfx(prefix);
   if (!list) return { verdict: '?', seq: null, why: 'prefix-list ' + name + ' is not defined' };
   if (!p) return { verdict: '?', seq: null, why: 'not an IPv4 prefix: ' + prefix };
-  for (var i = 0; i < list.length; i++) {
-    var e = list[i], net = pfx(e.prefix);
+  var sorted = list.slice().sort(function (a, b) { return a.seq - b.seq; });
+  for (var i = 0; i < sorted.length; i++) {
+    var e = sorted[i], net = pfx(e.prefix);
     if (!net) return { verdict: '?', seq: e.seq, why: 'entry not read: ' + e.prefix };
     var ok;
     if (e.ge == null && e.le == null) ok = p.len === net.len && within(p, net);

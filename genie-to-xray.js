@@ -2,7 +2,12 @@
 'use strict';
 var ios = require('./clab-iosxe-collect.js');
 function num(v) { return v == null ? null : +v; }
-function entries(o, fn) { Object.keys(o || {}).forEach(function (k) { fn(o[k], k); }); }
+function entries(o, fn) {
+  if (!o || typeof o !== 'object' || Array.isArray(o)) return;
+  Object.keys(o).forEach(function (k) {
+    if (o[k] && typeof o[k] === 'object' && !Array.isArray(o[k])) fn(o[k], k);
+  });
+}
 function ipv4(j) { return (((j || {}).vrf || {}).default || {}).address_family || {}; }
 function ospfInterfaces(instances, fn) {
   entries(instances, function (instance) {
@@ -34,7 +39,7 @@ function genieToParts(genieByCommand, args) {
     // Match the text reader's /24 fallback; the brief command does not contain a mask.
     p.routes.forEach(function (r) {
       if (r.protocol !== 'connected' || !r.nexthops.some(function (nh) { return nh.iface === n; })) return;
-      var sp = r.prefix.split('/'), len = +sp[1];
+      var sp = String(r.prefix || '').split('/'), len = +sp[1];
       if (len && (len < 32 || sp[0] === i.ip_address)) prefix = len;
     });
     p.ifaces[n] = { up: i.status == null || i.protocol == null ? null : i.status === 'up' && i.protocol === 'up', ip: i.ip_address, prefix: prefix,
@@ -43,10 +48,10 @@ function genieToParts(genieByCommand, args) {
   var full = (ipv4(j.show_ip_ospf_interface).ipv4 || {}).instance;
   ospfInterfaces(full, function (i, name, area) {
     if (!det) det = {};
-    var sp = (i.ip_address || '').split('/');
+    var sp = (typeof i.ip_address === 'string' ? i.ip_address : '').split('/');
     var d = { up: i.line_protocol == null ? null : i.line_protocol, ip: sp[0] || null, prefix: num(sp[1]), area: area,
-      net_type: i.interface_type == null ? null : i.interface_type.toUpperCase(), cost: num(i.cost), auth: null };
-    if (i.state != null) d.role = i.state.toUpperCase();
+      net_type: typeof i.interface_type === 'string' ? i.interface_type.toUpperCase() : null, cost: num(i.cost), auth: null };
+    if (typeof i.state === 'string') d.role = i.state.toUpperCase();
     if (i.priority != null) d.priority = +i.priority;
     if (i.hello_interval != null) d.hello = +i.hello_interval;
     if (i.dead_interval != null) d.dead = +i.dead_interval;
@@ -58,7 +63,7 @@ function genieToParts(genieByCommand, args) {
     det[name] = d;
   });
   ospfInterfaces((j.show_ip_ospf_interface_brief || {}).instance, function (i, name, area) {
-    var sp = (i.ip_address || '').split('/'), d = det && det[name];
+    var sp = (typeof i.ip_address === 'string' ? i.ip_address : '').split('/'), d = det && det[name];
     var mtu = (j.show_ip_interface || {})[name];
     var o = { up: i.state == null ? null : !/^DOWN$/i.test(i.state), ospf: true, ip: sp[0] || null, prefix: num(sp[1]), area: area,
       hello: d && d.hello != null ? d.hello : 10, cost: num(i.cost), ospfState: i.state == null ? null : i.state,
@@ -101,7 +106,7 @@ function genieToParts(genieByCommand, args) {
   entries(bgp.address_family, function (af) {
     entries(af.routes, function (route, prefix) {
       entries(route.index, function (path) {
-        var status = path.status_codes == null ? null : path.status_codes;
+        var status = typeof path.status_codes === 'string' ? path.status_codes : null;
         p.bgpRoutes.push({ prefix: prefix, nextHop: path.next_hop || null,
           best: status == null ? null : status.indexOf('>') >= 0, valid: status == null ? null : status.indexOf('*') >= 0,
           status_raw: status, ibgp: status == null ? null : status.indexOf('i') >= 0,

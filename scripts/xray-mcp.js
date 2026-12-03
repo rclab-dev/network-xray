@@ -433,6 +433,13 @@ function withUi(t) {
   c._meta = { ui: { resourceUri: VIEW_URI } };
   return c;
 }
+// every string argument says its longest length in the schema (validateArgs enforces it)
+var ARG_MAX = 4096, ARG_MAX_TEXT = 1024 * 1024;   // lines / requirements carry pasted configs
+function argMax(k) { return k === 'lines' || k === 'requirements' ? ARG_MAX_TEXT : ARG_MAX; }
+TOOLS.concat([COLLECT_TOOL, VIEW_DATA_TOOL]).forEach(function (t) {
+  var p = t.inputSchema.properties || {};
+  Object.keys(p).forEach(function (k) { if (p[k].type === 'string') p[k].maxLength = argMax(k); });
+});
 function tools() {
   var t = allowCollect ? TOOLS.concat([COLLECT_TOOL]) : TOOLS;
   if (uiClient) t = t.map(withUi).concat([VIEW_DATA_TOOL]);
@@ -534,6 +541,44 @@ function str(args, k, required) {
   if (v == null || v === '') { if (required) throw new Error('missing argument: ' + k); return undefined; }
   if (typeof v !== 'string') throw new Error('argument ' + k + ' must be a string');
   return v;
+}
+
+// Arguments are checked against the published schema before aliases, defaults, file access or collection.
+// null (or a missing argument) is "not given", as before; an argument this tool does not have is not an error
+// (a client may add its own fields): it is left out and named in ignored_arguments. collect is the exception.
+function validateArgs(name, args, ignored) {
+  if (args == null) return {};
+  if (typeof args !== 'object' || Array.isArray(args)) throw new Error('arguments must be an object');
+  var tool = tools().filter(function (t) { return t.name === name; })[0];
+  if (!tool) return args;
+  var props = tool.inputSchema.properties || {}, out = {};
+  Object.keys(args).forEach(function (k) {
+    if (!Object.prototype.hasOwnProperty.call(props, k)) {
+      if (name === 'collect') { out[k] = args[k]; return; }   // collect runs commands: it refuses what it does not take (collectTool)
+      if (ignored) ignored.push(k.slice(0, 100));
+      return;
+    }
+    var v = args[k], spec = props[k];
+    if (v == null) return;
+    if (typeof v !== spec.type) { if (name === 'collect') { out[k] = v; return; } throw new Error('argument ' + k + ' must be a ' + spec.type); }
+    if (typeof v === 'string') {
+      if (v.length > argMax(k)) throw new Error('argument too long: ' + k + ' (max ' + argMax(k) + ')');
+      if (v.indexOf('\u0000') !== -1) throw new Error('argument ' + k + ' contains a null character');
+    }
+    if (spec.enum && spec.enum.indexOf(v) < 0) throw new Error('argument ' + k + ' must be ' + spec.enum.join(' or '));
+    out[k] = v;
+  });
+  if (out.mgmt_subnet) {
+    var parts = out.mgmt_subnet.split('/');
+    if (parts.length !== 2 || require('net').isIP(parts[0]) !== 4 || !/^\d{1,2}$/.test(parts[1]) || Number(parts[1]) > 32)
+      throw new Error('mgmt_subnet must be an IPv4 subnet like 198.51.100.0/24');
+  }
+  return out;
+}
+function noteIgnored(obj, ignored) {
+  if (ignored.length && obj && typeof obj === 'object' && !Array.isArray(obj) && !obj.error)
+    obj.ignored_arguments = 'not arguments of this tool, ignored: ' + ignored.join(', ');
+  return obj;
 }
 
 // A file that does not hold network-xray state - or is not a regular file at all (a device, a FIFO) - gets one fixed
@@ -730,11 +775,13 @@ function handle(msg) {
       }
       if (params.name === 'collect') {   /* nx_mcp_collect: the one tool that answers later (a Promise of the response) */
         var p;
-        try { p = collectTool(params.arguments); } catch (e) { result = toolResult({ error: (e && e.message) || String(e) }, true); break; }
+        var ign = [];
+        try { p = collectTool(validateArgs(params.name, params.arguments, ign)); } catch (e) { result = toolResult({ error: (e && e.message) || String(e) }, true); break; }
         if (isNotification) return null;
-        return p.then(function (obj) { return { jsonrpc: '2.0', id: msg.id, result: toolResult(obj, !!obj.error) }; });
+        return p.then(function (obj) { return { jsonrpc: '2.0', id: msg.id, result: toolResult(noteIgnored(obj, ign), !!obj.error) }; });
       }
-      try { result = toolResult(callTool(params.name, params.arguments), false); }
+      var ignored = [];
+      try { result = toolResult(noteIgnored(callTool(params.name, validateArgs(params.name, params.arguments, ignored)), ignored), false); }
       catch (e) {
         var text = (e && e.message) || String(e);
         if (e instanceof TypeError) text = 'unexpected data (maybe a field in the lab state has the wrong type): ' + text;
@@ -751,6 +798,7 @@ function handle(msg) {
 
 function handleLine(line) {
   if (!line.trim()) return null;
+  if (line.length > 8 * 1024 * 1024) return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Request too large' } };
   var msg;
   try { msg = JSON.parse(line); } catch (e) { return { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }; }
   return handle(msg);

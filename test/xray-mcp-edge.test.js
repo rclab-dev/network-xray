@@ -119,7 +119,7 @@ test('wrong-typed arguments are an error, not coerced', function () {
 test('destination / prefix strings that are not addresses are a clear error', function () {
   ['not-an-ip', '10.0.0', '10.0.0.256', '10.0.0.1/24', '::1::2', '1.2.3.4.5', ' ', 'x'.repeat(100000)].forEach(function (d) {
     var e = toolError('route_lookup', { path: Q15, router: 'r1', destination: d });
-    assert.match(e, /destination is not an IPv4 or IPv6 address|missing destination/, JSON.stringify(d.slice(0, 20)));
+    assert.match(e, /destination is not an IPv4 or IPv6 address|missing destination|argument too long: destination/, JSON.stringify(d.slice(0, 20)));
   });
   assert.match(toolError('route_lookup', { path: Q15, router: 'r1', destination: '010.0.0.1' }), /leading zero/);
   assert.match(toolError('why_best_path', { path: Q15, node: 'r1', prefix: 'garbage' }), /unknown prefix on r1: garbage/);

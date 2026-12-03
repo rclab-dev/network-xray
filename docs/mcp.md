@@ -695,8 +695,14 @@ instead of `structuredContent`:
 {"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"{\n  \"error\": \"unknown node: r9 (known: r1, r2, r3)\"\n}"}],"isError":true}}
 ```
 
+Arguments are checked against the schema in `tools/list` first. A value of the wrong type, a string longer than its
+`maxLength` (`lines` and `requirements`: 1048576 characters; every other string: 4096), a string with a NUL character, or a
+`mgmt_subnet` that is not an IPv4 subnet is an error (for example `argument too long: path (max 4096)`). An argument given as
+`null` counts as not given. An argument the tool does not have is not an error: it is left out and the answer names it in
+`ignored_arguments`.
+
 Protocol problems are answered as JSON-RPC errors. An unknown tool returns `-32602`, an unknown method returns
-`-32601`, a line that is not JSON returns `-32700`, and a malformed request returns `-32600`.
+`-32601`, a line that is not JSON returns `-32700`, and a malformed request (or a line longer than 8 MiB) returns `-32600`.
 
 ## See also
 

@@ -7,7 +7,8 @@
       "properties": {
         "path": {
           "type": "string",
-          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js"
+          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js",
+          "maxLength": 4096
         },
         "only_problems": {
           "type": "boolean",
@@ -28,23 +29,28 @@
       "properties": {
         "path": {
           "type": "string",
-          "description": "Same input as lab_state"
+          "description": "Same input as lab_state",
+          "maxLength": 4096
         },
         "node": {
           "type": "string",
-          "description": "Node name, e.g. r1"
+          "description": "Node name, e.g. r1",
+          "maxLength": 4096
         },
         "prefix": {
           "type": "string",
-          "description": "Prefix, e.g. 8.8.8.0/24 (the length may be omitted when unambiguous)"
+          "description": "Prefix, e.g. 8.8.8.0/24 (the length may be omitted when unambiguous)",
+          "maxLength": 4096
         },
         "vrf": {
           "type": "string",
-          "description": "VRF, only needed when the prefix is in several VRFs"
+          "description": "VRF, only needed when the prefix is in several VRFs",
+          "maxLength": 4096
         },
         "router": {
           "type": "string",
-          "description": "Same as node (the name the other tools use)"
+          "description": "Same as node (the name the other tools use)",
+          "maxLength": 4096
         }
       },
       "required": [
@@ -63,7 +69,8 @@
       "properties": {
         "path": {
           "type": "string",
-          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js"
+          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js",
+          "maxLength": 4096
         }
       },
       "required": [
@@ -80,15 +87,18 @@
       "properties": {
         "path": {
           "type": "string",
-          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js"
+          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js",
+          "maxLength": 4096
         },
         "router": {
           "type": "string",
-          "description": "Only this router, e.g. r1 (default: all routers)"
+          "description": "Only this router, e.g. r1 (default: all routers)",
+          "maxLength": 4096
         },
         "node": {
           "type": "string",
-          "description": "Same as router (the name why_best_path uses)"
+          "description": "Same as router (the name why_best_path uses)",
+          "maxLength": 4096
         }
       },
       "required": [
@@ -105,15 +115,18 @@
       "properties": {
         "path": {
           "type": "string",
-          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js"
+          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js",
+          "maxLength": 4096
         },
         "router": {
           "type": "string",
-          "description": "Only this router, e.g. r1 (default: all routers)"
+          "description": "Only this router, e.g. r1 (default: all routers)",
+          "maxLength": 4096
         },
         "node": {
           "type": "string",
-          "description": "Same as router (the name why_best_path uses)"
+          "description": "Same as router (the name why_best_path uses)",
+          "maxLength": 4096
         }
       },
       "required": [
@@ -130,15 +143,18 @@
       "properties": {
         "path": {
           "type": "string",
-          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js"
+          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js",
+          "maxLength": 4096
         },
         "router": {
           "type": "string",
-          "description": "Only this router, e.g. r1 (default: all routers)"
+          "description": "Only this router, e.g. r1 (default: all routers)",
+          "maxLength": 4096
         },
         "node": {
           "type": "string",
-          "description": "Same as router (the name why_best_path uses)"
+          "description": "Same as router (the name why_best_path uses)",
+          "maxLength": 4096
         }
       },
       "required": [
@@ -155,23 +171,28 @@
       "properties": {
         "path": {
           "type": "string",
-          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js"
+          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js",
+          "maxLength": 4096
         },
         "router": {
           "type": "string",
-          "description": "Router name, e.g. r1"
+          "description": "Router name, e.g. r1",
+          "maxLength": 4096
         },
         "destination": {
           "type": "string",
-          "description": "IPv4 or IPv6 address, e.g. 8.8.8.8 or 2001:db8::1 (no prefix length)"
+          "description": "IPv4 or IPv6 address, e.g. 8.8.8.8 or 2001:db8::1 (no prefix length)",
+          "maxLength": 4096
         },
         "vrf": {
           "type": "string",
-          "description": "VRF of the routing table rows to search (default: the default VRF)"
+          "description": "VRF of the routing table rows to search (default: the default VRF)",
+          "maxLength": 4096
         },
         "node": {
           "type": "string",
-          "description": "Same as router (the name why_best_path uses)"
+          "description": "Same as router (the name why_best_path uses)",
+          "maxLength": 4096
         }
       },
       "required": [
@@ -190,23 +211,28 @@
       "properties": {
         "path": {
           "type": "string",
-          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js"
+          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js",
+          "maxLength": 4096
         },
         "router": {
           "type": "string",
-          "description": "Router name, e.g. r1"
+          "description": "Router name, e.g. r1",
+          "maxLength": 4096
         },
         "prefix": {
           "type": "string",
-          "description": "Prefix (e.g. 8.8.8.0/24) or an address inside it (e.g. 8.8.8.8)"
+          "description": "Prefix (e.g. 8.8.8.0/24) or an address inside it (e.g. 8.8.8.8)",
+          "maxLength": 4096
         },
         "vrf": {
           "type": "string",
-          "description": "VRF, only needed when the prefix is in several VRFs"
+          "description": "VRF, only needed when the prefix is in several VRFs",
+          "maxLength": 4096
         },
         "node": {
           "type": "string",
-          "description": "Same as router (the name why_best_path uses)"
+          "description": "Same as router (the name why_best_path uses)",
+          "maxLength": 4096
         }
       },
       "required": [
@@ -225,23 +251,28 @@
       "properties": {
         "before": {
           "type": "string",
-          "description": "The baseline state (same input as lab_state)"
+          "description": "The baseline state (same input as lab_state)",
+          "maxLength": 4096
         },
         "after": {
           "type": "string",
-          "description": "The state now (same input as lab_state)"
+          "description": "The state now (same input as lab_state)",
+          "maxLength": 4096
         },
         "router": {
           "type": "string",
-          "description": "Only this router (default: all)"
+          "description": "Only this router (default: all)",
+          "maxLength": 4096
         },
         "mgmt_subnet": {
           "type": "string",
-          "description": "The lab's management network, left out (default 172.20.20.0/24; netlab: 192.168.121.0/24)"
+          "description": "The lab's management network, left out (default 172.20.20.0/24; netlab: 192.168.121.0/24)",
+          "maxLength": 4096
         },
         "node": {
           "type": "string",
-          "description": "Same as router (the name why_best_path uses)"
+          "description": "Same as router (the name why_best_path uses)",
+          "maxLength": 4096
         }
       },
       "required": [
@@ -259,11 +290,13 @@
       "properties": {
         "problem": {
           "type": "string",
-          "description": "The lab's problem.json, or the folder that has it"
+          "description": "The lab's problem.json, or the folder that has it",
+          "maxLength": 4096
         },
         "path": {
           "type": "string",
-          "description": "The state to judge (same input as lab_state)"
+          "description": "The state to judge (same input as lab_state)",
+          "maxLength": 4096
         }
       },
       "required": [
@@ -281,15 +314,18 @@
       "properties": {
         "problem": {
           "type": "string",
-          "description": "The lab's problem.json, or the folder that has it"
+          "description": "The lab's problem.json, or the folder that has it",
+          "maxLength": 4096
         },
         "broken": {
           "type": "string",
-          "description": "A state of the broken lab (same input as lab_state)"
+          "description": "A state of the broken lab (same input as lab_state)",
+          "maxLength": 4096
         },
         "solved": {
           "type": "string",
-          "description": "A state of the solved lab (same input as lab_state)"
+          "description": "A state of the solved lab (same input as lab_state)",
+          "maxLength": 4096
         }
       },
       "required": [
@@ -308,23 +344,28 @@
       "properties": {
         "broken": {
           "type": "string",
-          "description": "A state of the broken lab (same input as lab_state)"
+          "description": "A state of the broken lab (same input as lab_state)",
+          "maxLength": 4096
         },
         "solved": {
           "type": "string",
-          "description": "A state of the solved lab (same input as lab_state)"
+          "description": "A state of the solved lab (same input as lab_state)",
+          "maxLength": 4096
         },
         "focus": {
           "type": "string",
-          "description": "The router to start from (default: the one the fix changed most)"
+          "description": "The router to start from (default: the one the fix changed most)",
+          "maxLength": 4096
         },
         "prefix": {
           "type": "string",
-          "description": "The destination to start from, e.g. 8.8.8.0/24 (optional)"
+          "description": "The destination to start from, e.g. 8.8.8.0/24 (optional)",
+          "maxLength": 4096
         },
         "mgmt_subnet": {
           "type": "string",
-          "description": "The lab's management network, left out (default 172.20.20.0/24; netlab: 192.168.121.0/24)"
+          "description": "The lab's management network, left out (default 172.20.20.0/24; netlab: 192.168.121.0/24)",
+          "maxLength": 4096
         }
       },
       "required": [
@@ -342,23 +383,28 @@
       "properties": {
         "broken": {
           "type": "string",
-          "description": "A state of the broken lab (same input as lab_state)"
+          "description": "A state of the broken lab (same input as lab_state)",
+          "maxLength": 4096
         },
         "solved": {
           "type": "string",
-          "description": "A state of the solved lab (same input as lab_state)"
+          "description": "A state of the solved lab (same input as lab_state)",
+          "maxLength": 4096
         },
         "focus": {
           "type": "string",
-          "description": "The router to start from (default: the one the fix changed most)"
+          "description": "The router to start from (default: the one the fix changed most)",
+          "maxLength": 4096
         },
         "prefix": {
           "type": "string",
-          "description": "The destination to start from, e.g. 8.8.8.0/24 (optional)"
+          "description": "The destination to start from, e.g. 8.8.8.0/24 (optional)",
+          "maxLength": 4096
         },
         "mgmt_subnet": {
           "type": "string",
-          "description": "The lab's management network, left out (default 172.20.20.0/24; netlab: 192.168.121.0/24)"
+          "description": "The lab's management network, left out (default 172.20.20.0/24; netlab: 192.168.121.0/24)",
+          "maxLength": 4096
         }
       },
       "required": [
@@ -376,31 +422,38 @@
       "properties": {
         "path": {
           "type": "string",
-          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js"
+          "description": "The lab's state: an xray-states.js, a state_<node>.json, a folder of them, or a folder of saved FRR show ... json files, e.g. lab/xray-states.js",
+          "maxLength": 4096
         },
         "router": {
           "type": "string",
-          "description": "The router the lines are for, e.g. r1"
+          "description": "The router the lines are for, e.g. r1",
+          "maxLength": 4096
         },
         "lines": {
           "type": "string",
-          "description": "The proposed config lines, one per line, as typed after configure terminal"
+          "description": "The proposed config lines, one per line, as typed after configure terminal",
+          "maxLength": 1048576
         },
         "problem": {
           "type": "string",
-          "description": "A problem.json (or the folder with it) whose check holds the requirements (optional)"
+          "description": "A problem.json (or the folder with it) whose check holds the requirements (optional)",
+          "maxLength": 4096
         },
         "requirements": {
           "type": "string",
-          "description": "Requirements in words, e.g. \"r1 must still reach 3.3.3.3 via r2 if the r1-r3 link fails\" (optional; shown, not interpreted)"
+          "description": "Requirements in words, e.g. \"r1 must still reach 3.3.3.3 via r2 if the r1-r3 link fails\" (optional; shown, not interpreted)",
+          "maxLength": 1048576
         },
         "prefix": {
           "type": "string",
-          "description": "The destination the fix is about, e.g. 3.3.3.3/32 (default: the problem focus, or the one the state resolved)"
+          "description": "The destination the fix is about, e.g. 3.3.3.3/32 (default: the problem focus, or the one the state resolved)",
+          "maxLength": 4096
         },
         "node": {
           "type": "string",
-          "description": "Same as router (the name why_best_path uses)"
+          "description": "Same as router (the name why_best_path uses)",
+          "maxLength": 4096
         }
       },
       "required": [
@@ -419,7 +472,8 @@
       "properties": {
         "walkthrough": {
           "type": "string",
-          "description": "The walkthrough file, e.g. lab/walkthrough.json (capture-frames.js --walkthrough writes a draft)"
+          "description": "The walkthrough file, e.g. lab/walkthrough.json (capture-frames.js --walkthrough writes a draft)",
+          "maxLength": 4096
         }
       },
       "required": [

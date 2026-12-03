@@ -1,0 +1,51 @@
+{
+  "show_ip_interface_brief": {
+    "interface": {
+      "Ethernet0/0": null
+    }
+  },
+  "show_ip_ospf_interface": {
+    "vrf": {
+      "default": {
+        "address_family": {
+          "ipv4": {
+            "instance": {
+              "1": {
+                "areas": {
+                  "0": {
+                    "interfaces": {
+                      "Ethernet0/0": {
+                        "ip_address": 42,
+                        "interface_type": {},
+                        "state": 1
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "show_ip_bgp": {
+    "vrf": {
+      "default": {
+        "address_family": {
+          "ipv4": {
+            "routes": {
+              "10.0.0.0/8": {
+                "index": {
+                  "1": {
+                    "status_codes": 42
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

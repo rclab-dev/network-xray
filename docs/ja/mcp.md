@@ -657,8 +657,13 @@ destination がアドレスでない) は、返事に `isError: true` が付き�
 {"jsonrpc":"2.0","id":10,"result":{"content":[{"type":"text","text":"{\n  \"error\": \"unknown node: r9 (known: r1, r2, r3)\"\n}"}],"isError":true}}
 ```
 
+引数は先に `tools/list` の schema と照らします。型の違う値・`maxLength` より長い文字列 (`lines` と `requirements` は 1048576 文字・
+ほかの文字列は 4096 文字)・NUL の文字を含む文字列・IPv4 のサブネットでない `mgmt_subnet` はエラーです (例:
+`argument too long: path (max 4096)`)。`null` の引数は「渡していない」と同じです。そのツールに無い引数はエラーにせず、
+使わずに答えの `ignored_arguments` にその名前を書きます。
+
 プロトコルの問題は JSON-RPC のエラーで返します。知らないツールは `-32602`、知らないメソッドは `-32601`、JSON で
-ない行は `-32700`、形の崩れたリクエストは `-32600` を返します。
+ない行は `-32700`、形の崩れたリクエスト (と 8 MiB より長い行) は `-32600` を返します。
 
 ## 関連
 

@@ -140,7 +140,7 @@ view.openDeepDive();</pre>
       '(OSPF, small topologies). Different vendor / BGP / large mesh / a different output format may not parse.<br>' +
       '→ Try the sample buttons, or feed the engine <code>state</code> directly — see DATA-CONTRACT.md. ' +
       'Your data stayed in the browser.' +
-      '<br><span style="opacity:.6;font-size:11px">(' + (e && e.message ? e.message : e) + ')</span>';
+      '<br><span style="opacity:.6;font-size:11px">(' + String(e && e.message ? e.message : e).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }) + ')</span>';
     if (window.console) console.error(e);
   }
   // what is not in the paste: network-xray estimated it (or it is unknown) - shown so it is not read as the router's own report
