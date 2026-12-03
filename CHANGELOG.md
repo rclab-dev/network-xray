@@ -2,6 +2,10 @@
 
 User-visible changes in each release of rclab-dev/network-xray, newest first. Dates are the release tag dates.
 
+## Unreleased
+
+- **MCP `lab_state`:** also returns `selected_routes`, the routes each router selected (static / connected / OSPF / BGP best; prefix, protocol, next hop, out interface), so a static route with a wrong mask or a next hop outside the connected networks can be compared without asking about one destination. At most 60 per router and 600 in all (`selected_routes_truncated` counts the rest); not with `only_problems`.
+
 ## v1.9.1 — 2026-11-28
 
 - **CML 2.11 consoles (`cml-xray.js --console`):** CML 2.11 starts each line of a console log with a mark like `|0000152887|`; it is taken off before the log is read. Before, every console read as in use on 2.11, so no router was read. Logs without the mark read as before.

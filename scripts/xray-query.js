@@ -361,8 +361,10 @@ function summarize(states) {
     });
   });
   var exp = ospfExpected(states);
-  return withNotRead({
+  var sel = selectedRoutes(states, names);
+  var out = withNotRead({
     wrong: wrongList(states, names), nodes: nodes, links: links, ospf_adjacencies: ospf, bgp_sessions: bgp,
+    selected_routes: sel.rows,
     counts: {
       nodes: nodes.length, links: links.length,
       ospf_full: ospf.filter(function (x) { return /^full$/i.test(x.state); }).length, ospf_total: ospf.length,
@@ -372,6 +374,32 @@ function summarize(states) {
       bgp_established: bgp.filter(function (x) { return x.established; }).length, bgp_total: bgp.length
     }
   }, notRead(states, names));   /* nx_unread_parts: the counts above are of what was read */
+  if (sel.truncated) out.selected_routes_truncated = sel.truncated;
+  return out;
+}
+
+/* nx_selected_routes (v1.9.2): the routes each router selected (static / connected / OSPF / BGP best and others; the router's
+   own /32 "local" rows left out), so a reader (or an AI) can compare them side by side - a static route with the wrong mask
+   or a next hop outside every connected network shows up here without knowing which destination to ask about.
+   At most SEL_PER_ROUTER rows per router and SEL_TOTAL in all; what was left out is counted in selected_routes_truncated. */
+var SEL_PER_ROUTER = 60, SEL_TOTAL = 600;
+function selectedRoutes(states, names) {
+  var rows = [], cut = { routers: [], rows: 0 };
+  names.forEach(function (n) {
+    var rt = Array.isArray(states[n].routing_table) ? states[n].routing_table : [];
+    var mine = rt.filter(function (r) { return r && r.prefix && r.selected !== false && String(r.protocol || '') !== 'local'; });
+    var room = Math.max(0, Math.min(SEL_PER_ROUTER, SEL_TOTAL - rows.length));
+    mine.slice(0, room).forEach(function (r) {
+      var o = { router: n, prefix: String(r.prefix), protocol: String(r.protocol || '') };
+      if (r.next_hop) o.next_hop = String(r.next_hop);
+      if (r.out_iface) o.out_iface = String(r.out_iface);
+      if (Array.isArray(r.nexthops) && r.nexthops.length > 1) o.next_hops = r.nexthops.map(function (h) { return (h && (h.ip || h.next_hop)) || ''; }).filter(Boolean);
+      if (r.vrf) o.vrf = String(r.vrf);
+      rows.push(o);
+    });
+    if (mine.length > room) { cut.routers.push(n); cut.rows += mine.length - room; }
+  });
+  return { rows: rows, truncated: cut.rows ? cut : null };
 }
 
 // ---- why ------------------------------------------------------------------------------------

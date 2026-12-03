@@ -256,7 +256,7 @@ The router is `node` in `why_best_path` and `router` in the other tools; every t
 
 | Tool | Input | Returns |
 |---|---|---|
-| `lab_state` | `path`, `only_problems` (optional) | `wrong` first (what is wrong, one `text` line each), then nodes and interfaces, links, OSPF adjacencies, BGP sessions, counts. `only_problems: true` returns only `wrong` and `counts` |
+| `lab_state` | `path`, `only_problems` (optional) | `wrong` first (what is wrong, one `text` line each), then nodes and interfaces, links, OSPF adjacencies, BGP sessions, `selected_routes` (the routes each router selected: prefix, protocol, next hop, out interface; at most 60 per router and 600 in all), counts. `only_problems: true` returns only `wrong` and `counts` |
 | `why_best_path` | `path`, `node`, `prefix`, `vrf?` | BGP best path for the prefix and the reason stored with it |
 | `list_routers` | `path` | router names, which protocols have state, whether a routing table was collected, row counts |
 | `ospf_neighbors` | `path`, `router?` | per router: neighbor ID, address, state, interface, DR/BDR role, peer node |
