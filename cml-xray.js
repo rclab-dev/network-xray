@@ -253,6 +253,12 @@ function mgmtParts(topo) {
   return { hidden: hidden, jump: jump.label, jumpId: jump.id, ifs: ifs };
 }
 /* a node's configuration from the API: a string, or (CML 2.7+) a list of { name, content } files - the IOS one is the text */
+/* nx_outside (2026-11-28): what a router's configuration in the lab uses that network-xray does not read - said on the page,
+   so the picture is not taken as covering it. Read from the configuration CML already gives (nothing is sent to the router). */
+var OUTSIDE = [['HSRP', /^\s*standby\s+(\d+\s+)?(ip|priority|preempt|version|track|timers|authentication)\b/m],
+  ['VRRP', /^\s*vrrp\s+\d+\b/m], ['NAT', /^\s*ip\s+nat\s+(inside|outside|pool)\b/m],
+  ['Layer 2 (trunk / LACP / STP)', /^\s*(switchport\s+mode\s+trunk|channel-group\s+\d+|spanning-tree\s+(mode|vlan))\b/m]];
+function outsideFeatures(text) { var t = String(text || ''); return OUTSIDE.filter(function (o) { return o[1].test(t); }).map(function (o) { return o[0]; }); }
 function configText(c) {
   if (typeof c === 'string') return c;
   if (Array.isArray(c)) return c.map(function (f) { return f && typeof f.content === 'string' ? f.content : ''; }).join('\n');
@@ -862,6 +868,8 @@ Collector.prototype.round = function () {
       if (busy[n] && states[n]) states[n].nx_busy = busy[n];   /* nx_cml_share2: config mode / someone is typing / ... */
       if (self.paused && states[n] && !states[n].nx_unread) states[n] = Object.assign({}, states[n], { nx_unread: 'paused', nx_stale_since: self.lastAt[n] });   /* nx_cml_pause: paused while this round was reading - written as paused, not as read */
     });
+    var _cfgs = self.view().cfgs || {};   /* nx_outside */
+    Object.keys(states).forEach(function (n) { var o = outsideFeatures(_cfgs[n]); if (o.length && states[n]) states[n].nx_outside = o; });
     crossNodeHellos(states, self.view().adj, proto);
     if (self.jumpNote && Object.keys(got).length) self.jumpNote = null;   /* nx_cml_jumpkey: a router read = the jump host works - the note goes */
     self.write(states, proto, nodes);
@@ -1301,4 +1309,4 @@ else if (require.main === module) {
 }
 
 module.exports = { KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
-  SshLine: SshLine, sshAskpass: sshAskpass, sshPlanner: sshPlanner, mgmtAddress: mgmtAddress, loadProblem: loadProblem, fillJumpKey: fillJumpKey, hostAllowed: hostAllowed, staticAllowed: staticAllowed, Collector: Collector, Console: Console };   /* nx_cml_ssh */   /* nx_cml_problem */
+  SshLine: SshLine, sshAskpass: sshAskpass, sshPlanner: sshPlanner, mgmtAddress: mgmtAddress, loadProblem: loadProblem, fillJumpKey: fillJumpKey, hostAllowed: hostAllowed, staticAllowed: staticAllowed, Collector: Collector, Console: Console, outsideFeatures: outsideFeatures };   /* nx_cml_ssh */   /* nx_cml_problem */

@@ -11,6 +11,7 @@
       "type": "object",
       "required": ["target_node", "interfaces"],
       "properties": {
+        "nx_outside": { "type": "array", "items": { "type": "string" }, "description": "cml-xray: what the router's configuration in the lab uses that network-xray does not read (HSRP, VRRP, NAT, Layer 2) - the page says so." },
         "success": { "type": "boolean", "description": "false only for a router that could not be read (see nx_unread)." },
         "id": { "type": "string" },
         "scenario": { "type": "string" },

@@ -427,6 +427,15 @@ window.__xrayGraphBoot = function () {
       _unote = document.createElement('div'); _unote.className = 'nx-unread';
       _unote.textContent = nodeId + ': ' + (_wja ? '読めなかった出力が ' + _wn + ' つあります: ' + _wlist + '。下の絵はそれを除いて描いています。' : _wn + ' output' + (_wn > 1 ? 's' : '') + ' could not be read completely: ' + _wlist + '. The drawing below leaves them out.');
     }
+    /* nx_outside (2026-11-28): what the router's configuration uses that network-xray does not read (HSRP, VRRP, NAT, Layer 2) -
+       said above the drawing, so the picture is not taken as covering it */
+    var _onote = null;
+    if (_ust && Array.isArray(_ust.nx_outside) && _ust.nx_outside.length) {
+      var _oL = 'en'; try { _oL = localStorage.getItem('nx-lang') || 'en'; } catch (e) {}
+      var _oja = _oL === 'ja', _olist = _ust.nx_outside.map(String).join(', ');
+      _onote = document.createElement('div'); _onote.className = 'nx-unread';
+      _onote.textContent = nodeId + ': ' + (_oja ? '設定に ' + _olist + ' がありますが、network-xray はこれを読みません (読む範囲の外)。下の絵にこれは出ません。' : 'its configuration uses ' + _olist + ', which network-xray does not read (outside what it reads); the picture below does not show it.');
+    }
     var views = window.clabXray.deepViews(fullCfg, nodeId, { state: window.LIVE_STATES && window.LIVE_STATES[nodeId], focusPrefix: window.XRAY_PROBLEM && window.XRAY_PROBLEM.focus && window.XRAY_PROBLEM.focus.prefix });   /* nx_default_pair */
     var _pL = 'en'; try { _pL = localStorage.getItem('nx-lang') || 'en'; } catch (e) {}
     var _pja = _pL === 'ja';
@@ -441,6 +450,7 @@ window.__xrayGraphBoot = function () {
       });
     }
     if (_unote) box.insertBefore(_unote, box.firstChild);   /* nx_unread */
+    if (_onote) box.insertBefore(_onote, _unote ? _unote.nextSibling : box.firstChild);   /* nx_outside */
     renderView(views[0], nodeId);
   }
   window.__xrayShowNode = showNode;

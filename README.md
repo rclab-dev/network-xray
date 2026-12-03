@@ -1122,6 +1122,8 @@ topology view; it doesn't replace it.
 - **Routing, not Layer 2** — it reads interfaces, OSPF, BGP and the routing table. Layer 2 (STP, LACP / EtherChannel,
   trunks, VLANs) is not read. In a lab that is only switching, the page still names the protocol it was started with (e.g.
   "(ospf)") and the OSPF / BGP parts are empty: that is outside what it reads, not the state of the lab.
+  HSRP, VRRP and NAT are not read either; on a CML lab, a router whose configuration uses them (or trunks / LACP / STP)
+  gets a note above its DeepDive saying so.
 - **Vendor-neutral via adapter** — map your router OS's `show` output to the documented shapes
   (`frr-parse.js` is the template; DATA-CONTRACT has the mapping).
 - **Browser-only / private** — the paste demo sends nothing to a server.
@@ -2110,6 +2112,8 @@ X-Ray のノードごとの **DeepDive** は、ほかの UI (containerlab の GU
 - **経路を読む道具で、L2 は読まない** — 読むのは interface・OSPF・BGP・経路表です。L2 (STP・LACP / EtherChannel・
   トランク・VLAN) は読みません。スイッチだけのラボでも、頁は起動の時のプロトコル (例「(ospf)」) を題に出し、OSPF / BGP の
   所は空になります。それは読む範囲の外という意味で、ラボの状態ではありません。
+  HSRP・VRRP・NAT も読みません。CML のラボでは、設定でそれら (やトランク・LACP・STP) を使うルータの DeepDive の上に、
+  そう書いた注を出します。
 - **アダプタでベンダー中立** — 自分のルータ OS の `show` 出力をドキュメントの形に対応付ける
   (`frr-parse.js` が雛形、DATA-CONTRACT に対応表)。
 - **ブラウザ完結・プライベート** — 貼るデモはサーバへ何も送らない。
