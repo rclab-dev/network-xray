@@ -436,6 +436,8 @@
     (Array.isArray(s.peer_links) ? s.peer_links : []).forEach(function (r) {
       if (!r || !r.iface || !r.peer || o[r.iface] || (ifs[r.iface] && ifs[r.iface].up === false)) return;
       var ps = all[r.peer]; if (!ps || typeof ps !== 'object' || ps.nx_unread) return;
+      var pu = ps.nx_unread_parts && typeof ps.nx_unread_parts === 'object' ? ps.nx_unread_parts : {};   /* the far end's OSPF was read (as xray-core.js _xrayPeerOspfRead) */
+      if (pu.ospf_neighbors || pu.ospf_ifaces || !(ps.ospf_configured === false || (ps.ospf_ifaces && typeof ps.ospf_ifaces === 'object' && !Array.isArray(ps.ospf_ifaces)))) return;
       var po = ps.ospf_ifaces && typeof ps.ospf_ifaces === 'object' ? ps.ospf_ifaces : {};
       var back = (Array.isArray(ps.peer_links) ? ps.peer_links : []).filter(function (x) { return x && x.peer === me; });
       var ip0 = function (v) { return String(v || '').split('/')[0]; };

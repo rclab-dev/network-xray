@@ -3253,6 +3253,12 @@ function _xrayDupRid(s, peer, ja) {
 /* nx_no_ospf_link: a link where neither end runs OSPF on its port, on a router that runs
    OSPF, is said in grey under What's wrong - not as a wrong (it can be meant: a static or ISP side), but so that a part
    without OSPF never reads as "all well". The far end is read from the other states; without its state nothing is said. */
+/* the far end's OSPF was read: it runs none (ospf_configured false), or its OSPF ports came back - not a part left unread */
+function _xrayPeerOspfRead(ps) {
+  var u = ps.nx_unread_parts && typeof ps.nx_unread_parts === "object" ? ps.nx_unread_parts : {};
+  if (u.ospf_neighbors || u.ospf_ifaces) return false;
+  return ps.ospf_configured === false || !!(ps.ospf_ifaces && typeof ps.ospf_ifaces === "object" && !Array.isArray(ps.ospf_ifaces));
+}
 function _xrayIp0(v) { return String(v || "").split("/")[0]; }
 function _xrayLinkPair(r, x) {
   return !!((r.peer_ip && _xrayIp0(x.ip) === _xrayIp0(r.peer_ip)) || (r.ip && x.peer_ip && _xrayIp0(x.peer_ip) === _xrayIp0(r.ip)));
@@ -3263,7 +3269,7 @@ function _xrayNoOspfLinks(s, all) {
   var me = String(s.target_node || ""), ifs = s.interfaces && typeof s.interfaces === "object" ? s.interfaces : {}, out = [];
   (Array.isArray(s.peer_links) ? s.peer_links : []).forEach(function (r) {
     if (!r || !r.iface || !r.peer || o[r.iface] || (ifs[r.iface] && ifs[r.iface].up === false)) return;
-    var ps = all[r.peer]; if (!ps || typeof ps !== "object" || ps.nx_unread) return;
+    var ps = all[r.peer]; if (!ps || typeof ps !== "object" || ps.nx_unread || !_xrayPeerOspfRead(ps)) return;
     var po = ps.ospf_ifaces && typeof ps.ospf_ifaces === "object" ? ps.ospf_ifaces : {};
     var back = (Array.isArray(ps.peer_links) ? ps.peer_links : []).filter(function (x) { return x && x.peer === me; });
     var mine = back.filter(function (x) { return _xrayLinkPair(r, x); });   /* parallel links: the far end of THIS link, when the addresses tell it */

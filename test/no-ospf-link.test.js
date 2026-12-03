@@ -104,3 +104,22 @@ test('parallel links: the link without OSPF is said even when the other link to 
   var M = parallel(); M.r2.ospf_ifaces.e2 = row('r1');
   assert.ok(!texts(core('en', M)._xrayWrongLines(M.r1)).some(function (x) { return /neither end/.test(x); }));
 });
+
+test('not read is not "no OSPF": nothing is said when the far end runs OSPF but its OSPF was not read', function () {
+  // r3 says it runs OSPF, but its OSPF ports did not come back (no ospf_ifaces)
+  var A = lab(false); A.r3.ospf_configured = true;
+  assert.ok(!texts(core('en', A)._xrayWrongLines(A.r1)).some(function (x) { return /neither end/.test(x); }), 'ospf_configured, no ospf_ifaces');
+  // r3's OSPF part is marked as not read
+  var B = lab(false); B.r3.ospf_ifaces = {}; B.r3.nx_unread_parts = { ospf_neighbors: 'noanswer' };
+  assert.ok(!texts(core('en', B)._xrayWrongLines(B.r1)).some(function (x) { return /neither end/.test(x); }), 'nx_unread_parts.ospf_neighbors');
+  // the same in the single-node panel
+  var w = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'xray-node-panel.js'), 'utf8'), { window: w, document: { getElementById: function () { return {}; }, head: { appendChild: function () {} } } }, { filename: 'xray-node-panel.js' });
+  [A, B].forEach(function (L) {
+    var el = { innerHTML: '', classList: { add: function () {} }, querySelector: function () { return null; }, querySelectorAll: function () { return []; } };
+    w.XrayNodePanel.render(el, L.r1, { states: L });
+    assert.doesNotMatch(el.innerHTML, /neither end runs OSPF/);
+  });
+  // read and running no OSPF (ospf_configured false) still says it
+  var C = lab(false);
+  assert.ok(texts(core('en', C)._xrayWrongLines(C.r1)).some(function (x) { return /e1 → r3: neither end/.test(x); }));
+});
