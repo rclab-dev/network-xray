@@ -197,8 +197,8 @@ Cursor は MCP のサーバをプロジェクトの `.cursor/mcp.json` (全プ�
 ```
 
 あとはチャットで [聞く](#聞く) のとおりに、`xray-states.js` の絶対パスを付けて聞きます。Windows では
-`C:\...\scripts\xray-mcp.js` のパスを書きます (JSON ではバックスラッシュを 2 つ重ねる)。Cursor では私たちはまだ試していません。
-サーバはただの stdio のサーバで、どのクライアントでも同じです。
+`C:\...\scripts\xray-mcp.js` のパスを書きます (JSON ではバックスラッシュを 2 つ重ねる)。Cursor の Agent のチャット (3.24) で確かめました
+([チャットの中の絵](#チャットの中の絵-mcp-apps) の表)。サーバはただの stdio のサーバで、どのクライアントでも同じです。
 
 ### そのほかの MCP クライアント (JSON の設定)
 
@@ -619,7 +619,6 @@ Walkthrough が名指すファイル (トポロジと各段の状態) は、ほ�
 返る形は英語の [docs/mcp.md](../mcp.md#walkthrough_check) の例と同じです (題・説明・差の文は日本語、`lang` は `ja`)。出所の札は
 作った人の申告で、確かめた物ではありません。
 
-## エラー
 ## チャットの中の絵 (MCP Apps) <!-- nx_mcp_apps -->
 
 MCP Apps を描けるクライアントは、始めにそれを伝えます (`io.modelcontextprotocol/ui` の拡張・`text/html;profile=mcp-app`)。そのクライアントにだけ:
@@ -644,6 +643,7 @@ MCP Apps を描けるクライアントは、始めにそれを伝えます (`io
 
 ほかのクライアントはまだ確かめていません。Cursor では Cursor 自身の Agent のチャットで聞く (Cursor の中の Claude Code の窓は Claude Code)。
 
+## エラー
 
 ツールの呼び出しの入力が悪い時 (ファイルが無い・知らないファイル・知らないルータ・引数が足りない・引数が文字列でない・
 destination がアドレスでない) は、返事に `isError: true` が付き、`structuredContent` の代わりに `{"error": "..."}` の

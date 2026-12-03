@@ -5,7 +5,7 @@
 [![rclab-dev/network-xray MCP server](https://glama.ai/mcp/servers/rclab-dev/network-xray/badges/score.svg)](https://glama.ai/mcp/servers/rclab-dev/network-xray) [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/rclab-dev/network-xray)
 
 **rclab-dev/network-xray** — explains, to people and to AI agents, why the routers in a containerlab or netlab lab are in the state they are in: which BGP path each router chose and why, and which OSPF adjacency is missing and what differs (FRR, SR Linux, Cisco IOL). Read-only.
-The same state through other doors: an MCP server for AI agents ([quickest setup](docs/mcp.md#the-usual-setup)), [SolvedKit](docs/solvedkit.md) for a solved check (hand exercises out as a HandsOn Pack), and [Grafana](#into-grafana) or any page by embedding. It is a part that fits into what you already run; it does not configure the network.
+You can also use the same state from an MCP server for AI agents ([quickest setup](docs/mcp.md#the-usual-setup)), from [SolvedKit](docs/solvedkit.md) for a solved check (exercises handed out as a HandsOn Pack), and in [Grafana](#into-grafana) or any page by embedding. It is a read-only part that fits into the lab tools you already use; it does not change router configurations.
 **Why is an OSPF adjacency not coming up?** It compares the values both ends must share — area, MTU, hello and dead intervals, network type, authentication — and names the one that differs, e.g. `r1 Ethernet0/1 ⇔ r2 Ethernet0/1: OSPF no adjacency — hello 10 ⇔ 5, dead 40 ⇔ 20`. **Which BGP session is down?** It lists each session that is not Established with its state, e.g. `r1 → 10.0.0.2 (AS 65002): BGP Active` (the state, not the cause).
 
 **Why did BGP pick this path?** network-xray shows, for a network lab, which path each router chose, what the other candidates were, and why. It reads the live state of the FRR, Nokia SR Linux and Cisco IOL routers in your containerlab or netlab lab and draws it in the browser.
@@ -34,7 +34,11 @@ Recorded from a real FRR / containerlab lab and replayed in the browser. Three t
    ```bash
    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$(pwd)":/lab:ro -p 127.0.0.1:8600:8600 ghcr.io/rclab-dev/network-xray:1 --topo /lab/<lab>.clab.yml
    ```
-   **Before you run it:** memory — about 20 MB per FRR router, plus network-xray — about 30 MB between reads, and while it reads the routers (one reader per router) up to about 110 MB with 3 routers and 260 MB with 10; Windows — in WSL2 ([WSL2 guide](docs/windows-wsl2.md)); routers it reads — FRR, Nokia SR Linux, Cisco IOL ([the table](#when-to-use)); your `.clab.yml` is not changed (the folder is mounted read-only).
+   **Before you run it:**
+   - **Memory:** about 20 MB per FRR router, plus about 30 MB for network-xray between reads; while it reads the routers (one reader per router), up to about 110 MB with 3 routers and 260 MB with 10.
+   - **Windows:** run it in WSL2 ([WSL2 guide](docs/windows-wsl2.md)).
+   - **Routers it reads:** FRR, Nokia SR Linux, Cisco IOL ([the table](#when-to-use)).
+   - **Your lab files:** your `.clab.yml` is not changed (the folder is mounted read-only).
    You can pin the image as `ghcr.io/rclab-dev/network-xray@sha256:<digest>` (the digest is in that version's release notes; a made-up one will not pull); see the [release page](https://github.com/rclab-dev/network-xray/releases/latest).
 
 > [!CAUTION]
@@ -51,7 +55,7 @@ Using netlab? Add the `tools: network_xray:` declaration and load `docker/netlab
 <!-- nx_readme_not_shown -->
 **What the page does not show on a live lab:** a route-map result, a prefix-list deny, `next-hop-self`,
 `update-source` or a duplicate Router ID. The bundled collectors do not fill those fields
-([the list](DATA-CONTRACT.md#fields-the-bundled-collectors-do-not-fill)); an adapter you write can.
+([see the full list](DATA-CONTRACT.md#fields-the-bundled-collectors-do-not-fill)); an adapter you write can.
 
 ## Other ways to try it
 

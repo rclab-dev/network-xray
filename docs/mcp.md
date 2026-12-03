@@ -10,7 +10,7 @@ it uses for an address.
 It is **read-only**. It answers from state files the collectors have already written (for a containerlab, netlab or
 Cisco CML lab); it does not look at your computer's own network. By default it does not log in to a router,
 run a command, write a file or open a network socket. The one exception is opt-in: `collect`, offered
-only with `--allow-collect`, runs the collector once ( see [Read the lab again](#read-the-lab-again-collect-opt-in)). It uses the same functions as
+only with `--allow-collect`, runs the collector once (see [Read the lab again](#read-the-lab-again-collect-opt-in)). It uses the same functions as
 `scripts/xray-query.js`, so it gives the same answers.
 
 ## The usual setup <!-- nx_mcp_usual -->
@@ -26,7 +26,7 @@ In Cursor, put the same server in `.cursor/mcp.json` instead ([Cursor](#cursor))
 
 Then ask, for example: "Use lab_state on /path/to/network-xray/xray-states.js. Which links are down?"
 
-To not repeat it in every question, start the server with that path (or set `NX_MCP_PATH`; the option wins). The tools then
+To avoid repeating it in every question, start the server with that path (or set `NX_MCP_PATH`; the option wins). The tools then
 read it when no `path` is given, and a `path` you do give is still used:
 
 ```
@@ -205,8 +205,8 @@ in the same `mcpServers` form:
 ```
 
 Then ask in the chat as under [Ask](#ask), with the absolute path of `xray-states.js`. On Windows, give the
-`C:\...\scripts\xray-mcp.js` path (JSON needs the backslashes doubled). We have not tried it in Cursor ourselves; the
-server is a plain stdio server, the same for every client.
+`C:\...\scripts\xray-mcp.js` path (JSON needs the backslashes doubled). It was checked in Cursor's Agent chat (3.24; see the
+table under [A picture in the chat](#a-picture-in-the-chat-mcp-apps)). The server is a plain stdio server, the same for every client.
 
 ### Any other MCP client (JSON config)
 
@@ -657,7 +657,6 @@ every problem. It writes nothing: `page` is the command that writes the Walkthro
 
 (The fourth scene is left out here.) The source label is what the author says; it is not checked.
 
-## Errors
 ## A picture in the chat (MCP Apps) <!-- nx_mcp_apps -->
 
 A client that draws MCP Apps says so when it starts (the `io.modelcontextprotocol/ui` extension, `text/html;profile=mcp-app`). For that client only:
@@ -682,6 +681,7 @@ Checked in November 2026 (the tools answer / the picture shows):
 
 Other clients have not been checked yet. In Cursor, ask in its own Agent chat: the Claude Code panel inside Cursor is Claude Code.
 
+## Errors
 
 If a tool call has bad input (a missing or unknown file, an unknown router, a missing argument, an argument that is
 not a string, or a destination that is not an address), the reply has `isError: true` and an `{"error": "..."}` text
