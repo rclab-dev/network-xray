@@ -562,7 +562,8 @@ function iosxeTextToParts(args) {
     }
   });
   return { p: p, det: args.ospfInterfaceDetail ? parseOspfInterfaceDetail(args.ospfInterfaceDetail) : null,
-           err: args.ospfTraffic ? parseOspfTraffic(args.ospfTraffic) : null };
+           err: args.ospfTraffic ? parseOspfTraffic(args.ospfTraffic) : null,
+           rid: ospfRouterIdOf(args.ospfInterfaceDetail) };   /* nx_ios_router_id */
 }
 
 function iosxePartsToState(parts, args, buildState) {
@@ -640,7 +641,14 @@ function iosxePartsToState(parts, args, buildState) {
     }
     if (err && err[ifn]) i.ospf_errors = err[ifn];
   });
+  if (parts.rid) st.ospf_router_id = parts.rid;   /* nx_ios_router_id: as the FRR collector, so two routers with the same ID are found */
   return st;
+}
+/* nx_ios_router_id (2026-11-29): the OSPF router ID from "show ip ospf interface" (already read: "Process ID 1, Router ID
+   10.0.0.1, Network Type ...") - nothing more is sent. One process only: with two different IDs (two processes) none is kept. */
+function ospfRouterIdOf(text) {
+  var ids = {}; String(text || '').replace(/\bRouter ID (\d{1,3}(?:\.\d{1,3}){3})\b/g, function (_, id) { ids[id] = 1; return _; });
+  var k = Object.keys(ids); return k.length === 1 ? k[0] : null;
 }
 
 

@@ -3238,8 +3238,16 @@ function _xrayOspfIfProblem(s, ifn, r, ja) {
   if (mm.length && adj) return { kind: "warn", what: (ja ? "Full だが " : "Full, but ") + pairs };
   if (mm.length) return { kind: "down", what: (ja ? "neighbor なし — " : "no adjacency — ") + pairs };
   if (!adj && r.peer && r.passive !== true && (r.neighbors_adjacent === 0 || (nst && !/^full/i.test(nst))))
-    return { kind: "down", what: (ja ? "neighbor なし" : "no adjacency") + (nst ? " (" + nst + ")" : "") };
+    return { kind: "down", what: (ja ? "neighbor なし" : "no adjacency") + (nst ? " (" + nst + ")" : "") + _xrayDupRid(s, r.peer, ja) };
   return null;
+}
+/* nx_dup_rid (2026-11-29): no adjacency and the neighbour has the same OSPF router ID (read from the other states) = say so.
+   Plain text: the caller escapes it. */
+function _xrayDupRid(s, peer, ja) {
+  var all = typeof window !== "undefined" ? window.LIVE_STATES : null, ps = all && peer ? all[peer] : null;
+  var rid = s && s.ospf_router_id;
+  if (!rid || !ps || ps.ospf_router_id !== rid) return "";
+  return ja ? " — 両端の router ID が同じ (" + rid + ")" : " — the same router ID " + rid + " on both";
 }
 /* the first lines of the live Routing Engine panel: the interfaces / sessions that are wrong, each a link to its block */
 /* nx_no_ospf_link (2026-11-29, owner's decision (b)): a link where neither end runs OSPF on its port, on a router that runs
