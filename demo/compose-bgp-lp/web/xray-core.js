@@ -3236,12 +3236,12 @@ function _xrayOspfIfProblem(s, ifn, r, ja) {
   var rem = r.remote && typeof r.remote === "object" ? r.remote : {};
   var pairs = mm.map(function (f) { return (lbl[f] || f) + " " + _xrayOspfIfVal(f, r[f], ja) + " ⇔ " + _xrayOspfIfVal(f, rem[f], ja); }).join(" · ");
   if (mm.length && adj) return { kind: "warn", what: (ja ? "Full だが " : "Full, but ") + pairs };
-  if (mm.length) return { kind: "down", what: (ja ? "neighbor なし — " : "no adjacency — ") + pairs };
+  if (mm.length) return { kind: "down", what: (ja ? "neighbor なし — " : "no adjacency — ") + pairs + _xrayDupRid(s, r.peer, ja) };
   if (!adj && r.peer && r.passive !== true && (r.neighbors_adjacent === 0 || (nst && !/^full/i.test(nst))))
     return { kind: "down", what: (ja ? "neighbor なし" : "no adjacency") + (nst ? " (" + nst + ")" : "") + _xrayDupRid(s, r.peer, ja) };
   return null;
 }
-/* nx_dup_rid (2026-11-29): no adjacency and the neighbour has the same OSPF router ID (read from the other states) = say so.
+/* nx_dup_rid: no adjacency and the neighbour has the same OSPF router ID (read from the other states) = say so.
    Plain text: the caller escapes it. */
 function _xrayDupRid(s, peer, ja) {
   var all = typeof window !== "undefined" ? window.LIVE_STATES : null, ps = all && peer ? all[peer] : null;
@@ -3250,9 +3250,13 @@ function _xrayDupRid(s, peer, ja) {
   return ja ? " — 両端の router ID が同じ (" + rid + ")" : " — the same router ID " + rid + " on both";
 }
 /* the first lines of the live Routing Engine panel: the interfaces / sessions that are wrong, each a link to its block */
-/* nx_no_ospf_link (2026-11-29, owner's decision (b)): a link where neither end runs OSPF on its port, on a router that runs
+/* nx_no_ospf_link: a link where neither end runs OSPF on its port, on a router that runs
    OSPF, is said in grey under What's wrong - not as a wrong (it can be meant: a static or ISP side), but so that a part
    without OSPF never reads as "all well". The far end is read from the other states; without its state nothing is said. */
+function _xrayIp0(v) { return String(v || "").split("/")[0]; }
+function _xrayLinkPair(r, x) {
+  return !!((r.peer_ip && _xrayIp0(x.ip) === _xrayIp0(r.peer_ip)) || (r.ip && x.peer_ip && _xrayIp0(x.peer_ip) === _xrayIp0(r.ip)));
+}
 function _xrayNoOspfLinks(s, all) {
   if (!s || !all || typeof all !== "object") return [];
   var o = s.ospf_ifaces; if (!o || typeof o !== "object" || Array.isArray(o)) return [];
@@ -3262,6 +3266,8 @@ function _xrayNoOspfLinks(s, all) {
     var ps = all[r.peer]; if (!ps || typeof ps !== "object" || ps.nx_unread) return;
     var po = ps.ospf_ifaces && typeof ps.ospf_ifaces === "object" ? ps.ospf_ifaces : {};
     var back = (Array.isArray(ps.peer_links) ? ps.peer_links : []).filter(function (x) { return x && x.peer === me; });
+    var mine = back.filter(function (x) { return _xrayLinkPair(r, x); });   /* parallel links: the far end of THIS link, when the addresses tell it */
+    if (mine.length) back = mine;
     if (!back.length || back.some(function (x) { return po[x.iface]; })) return;
     out.push({ iface: r.iface, peer: r.peer });
   });

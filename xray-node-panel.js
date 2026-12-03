@@ -438,6 +438,9 @@
       var ps = all[r.peer]; if (!ps || typeof ps !== 'object' || ps.nx_unread) return;
       var po = ps.ospf_ifaces && typeof ps.ospf_ifaces === 'object' ? ps.ospf_ifaces : {};
       var back = (Array.isArray(ps.peer_links) ? ps.peer_links : []).filter(function (x) { return x && x.peer === me; });
+      var ip0 = function (v) { return String(v || '').split('/')[0]; };
+      var mine = back.filter(function (x) { return (r.peer_ip && ip0(x.ip) === ip0(r.peer_ip)) || (r.ip && x.peer_ip && ip0(x.peer_ip) === ip0(r.ip)); });
+      if (mine.length) back = mine;
       if (!back.length || back.some(function (x) { return po[x.iface]; })) return;
       out.push({ iface: r.iface, peer: r.peer });
     });
@@ -468,7 +471,7 @@
     });
     var body = items.length ? items.map(function (it) { return '<div class="xnp-wrong-' + it[0] + '">' + (it[0] === 'warn' ? '\u26a0 ' : '\u2715 ') + it[1] + '</div>'; }).join('')
       : '<div class="xnp-wrong-none">\u2713 No mismatch or down adjacency</div>';
-    /* nx_no_ospf_link (2026-11-29): a link where neither end runs OSPF, in grey under the list (not a wrong) - as the Full DeepDive */
+    /* nx_no_ospf_link: a link where neither end runs OSPF, in grey under the list (not a wrong) - as the Full DeepDive */
     noOspfLinks(state, labStates(opts)).forEach(function (l) { body += '<div class="xnp-wrong-noospf" style="color:#90a4ae">\u00b7 ' + esc(l.iface) + ' \u2192 ' + esc(l.peer) + ': neither end runs OSPF on this link</div>'; });
     // v1.4 nx_ospf_nbr_counts: how many OSPF interfaces facing a neighbor are Full / not (as the Full DeepDive's Neighbor line)
     if (hasO) {

@@ -240,7 +240,7 @@ function wrongListBase(states, names) {
       var row = { kind: mm.length && full ? 'warn' : 'down', protocol: 'ospf', node: n, iface: i, peer: peer };
       if (r.peer_iface) row.peer_iface = r.peer_iface;
       if (mm.length) row.mismatch = mm.slice();
-      /* nx_dup_rid (2026-11-29): no adjacency and both ends have the same OSPF router ID = that is why (said on the line) */
+      /* nx_dup_rid: no adjacency and both ends have the same OSPF router ID = that is why (said on the line) */
       var _rid = !full && st.ospf_router_id && states[peer] && states[peer].ospf_router_id === st.ospf_router_id ? String(st.ospf_router_id) : '';
       if (_rid) row.same_router_id = _rid;
       row.text = ends + ': OSPF ' + (mm.length && full ? 'Full, but ' + pairs + (mm.length > 1 ? ' differ' : ' differs')

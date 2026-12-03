@@ -1,4 +1,4 @@
-// no-ospf-link.test.js — owner's decision (2026-11-29, (b)): on a router that runs OSPF, a link where neither end runs OSPF
+// no-ospf-link.test.js — on a router that runs OSPF, a link where neither end runs OSPF
 // on its port is said in grey under What's wrong ("neither end runs OSPF on this link") - not as a wrong (red), since it can be
 // meant. The far end is read from the other states; a far end that runs OSPF towards us, a down port, or no state for the far
 // end says nothing. Both the Full DeepDive (xray-core.js) and the single-node panel (xray-node-panel.js).
@@ -81,4 +81,26 @@ test('single-node panel: the same grey line under What\'s wrong, from opts.state
   var el2 = { innerHTML: '', classList: { add: function () {} }, querySelector: function () { return null; }, querySelectorAll: function () { return []; } };
   panel.render(el2, lab(true).r1, { states: lab(true) });
   assert.doesNotMatch(el2.innerHTML, /neither end runs OSPF/);
+});
+
+// two links between the same two routers: OSPF on one of them must not hide the other link that has no OSPF at either end
+function parallel() {
+  var r1 = { target_node: 'r1', interfaces: { e0: { up: true }, e2: { up: true } }, ospf_ifaces: { e0: row('r2') },
+    peer_links: [{ iface: 'e0', peer: 'r2', up: true, ip: '192.0.2.1/30', peer_ip: '192.0.2.2' }, { iface: 'e2', peer: 'r2', up: true, ip: '192.0.2.5/30', peer_ip: '192.0.2.6' }] };
+  var r2 = { target_node: 'r2', interfaces: { e0: { up: true }, e2: { up: true } }, ospf_ifaces: { e0: row('r1') },
+    peer_links: [{ iface: 'e0', peer: 'r1', up: true, ip: '192.0.2.2/30', peer_ip: '192.0.2.1' }, { iface: 'e2', peer: 'r1', up: true, ip: '192.0.2.6/30', peer_ip: '192.0.2.5' }] };
+  return { r1: r1, r2: r2 };
+}
+
+test('parallel links: the link without OSPF is said even when the other link to the same router runs OSPF', function () {
+  var L = parallel(), t = texts(core('en', L)._xrayWrongLines(L.r1));
+  assert.ok(t.indexOf('· e2 → r2: neither end runs OSPF on this link') >= 0, t.join(' | '));
+  assert.ok(!t.some(function (x) { return /e0 → r2: neither end/.test(x); }));
+  var w = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'xray-node-panel.js'), 'utf8'), { window: w, document: { getElementById: function () { return {}; }, head: { appendChild: function () {} } } }, { filename: 'xray-node-panel.js' });
+  var el = { innerHTML: '', classList: { add: function () {} }, querySelector: function () { return null; }, querySelectorAll: function () { return []; } };
+  w.XrayNodePanel.render(el, L.r1, { states: L });
+  assert.match(el.innerHTML, /· e2 → r2: neither end runs OSPF on this link/);
+  // the far end runs OSPF on e2 too: nothing is said
+  var M = parallel(); M.r2.ospf_ifaces.e2 = row('r1');
+  assert.ok(!texts(core('en', M)._xrayWrongLines(M.r1)).some(function (x) { return /neither end/.test(x); }));
 });

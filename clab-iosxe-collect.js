@@ -441,7 +441,7 @@ function parseAll(args) {
   var ifaces = parseInterfaces(args.ipInterface, routes, warn);
   // like FRR's state: interfaces without an address (IOL's unused Ethernet0/x) are not data links; the
   // management interface is dropped by the caller (args.mgmtIp = the address containerlab reaches it on).
-  /* nx_ios_l2_port (2026-11-28): an address-less port that IS a link of the topology (a switchport trunk / LACP member) stays,
+  /* nx_ios_l2_port: an address-less port that IS a link of the topology (a switchport trunk / LACP member) stays,
      with its up / down as the router says - dropped, it read as "no such port" = down (red) on a link that is up */
   var _adjIf = {}; (args.adjacency || []).forEach(function (a) { if (a && a.iface) _adjIf[normIf(a.iface)] = true; });
   Object.keys(ifaces).forEach(function (ifn) { if ((!ifaces[ifn].ip && !_adjIf[ifn]) || (args.mgmtIp && ifaces[ifn].ip === args.mgmtIp)) delete ifaces[ifn]; });
@@ -644,8 +644,8 @@ function iosxePartsToState(parts, args, buildState) {
   if (_rid) st.ospf_router_id = _rid;   // as the FRR collector, so two routers with the same ID are found
   return st;
 }
-/* nx_ios_router_id (2026-11-29): the OSPF router ID from "show ip ospf interface" (already read: "Process ID 1, Router ID
-   10.0.0.1, Network Type ...") - nothing more is sent. One process only: with two different IDs (two processes) none is kept. */
+/* nx_ios_router_id: the OSPF router ID from "show ip ospf interface" (already read: "Process ID 1, Router ID
+   192.0.2.1, Network Type ...") - nothing more is sent. One process only: with two different IDs (two processes) none is kept. */
 function ospfRouterIdOf(text) {
   var ids = {}; String(text || '').replace(/\bRouter ID (\d{1,3}(?:\.\d{1,3}){3})\b/g, function (_, id) { ids[id] = 1; return _; });
   var k = Object.keys(ids); return k.length === 1 ? k[0] : null;

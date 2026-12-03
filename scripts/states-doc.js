@@ -91,7 +91,7 @@ function doc(statesJson, states, opt) {
       fixedx: pos && pos[n] ? pos[n].x : undefined, fixedy: pos && pos[n] ? pos[n].y : undefined };
   });
   var seen = {}, es = [];
-  /* nx_edge_no_ospf (2026-11-28): in a lab that runs OSPF, a link that is up but has no OSPF adjacency is not coloured like a
+  /* nx_edge_no_ospf: in a lab that runs OSPF, a link that is up but has no OSPF adjacency is not coloured like a
      Full one (green = an adjacency that is up): it is grey, "up, no OSPF" - an empty part never reads as healthy */
   var ospfLab = adjs.some(function (x) { return x.protocol === 'ospf'; });
   nodes.forEach(function (a) {

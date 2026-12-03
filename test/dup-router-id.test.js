@@ -59,3 +59,11 @@ test('DeepDive What\'s wrong: the same router ID is said on the no-adjacency lin
   var D = lab('192.0.2.2');
   assert.ok(!texts(core('en', D)._xrayWrongLines(D.r1)).some(function (t) { return /same router ID/.test(t); }));
 });
+
+test('DeepDive What\'s wrong: with a value mismatch too, the no-adjacency line says both the mismatch and the same router ID', function () {
+  var L = lab('192.0.2.1');
+  L.r1.ospf_ifaces.eth1 = row('r2', { hello: 10, mismatch: ['hello'], remote: { hello: 5 } });
+  var t = texts(core('en', L)._xrayWrongLines(L.r1)).filter(function (x) { return /eth1 → r2: OSPF no adjacency/.test(x); })[0];
+  assert.ok(t, 'a no-adjacency line');
+  assert.match(t, /hello .*⇔.*— the same router ID 192\.0\.2\.1 on both/);
+});

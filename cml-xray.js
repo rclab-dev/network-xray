@@ -253,7 +253,7 @@ function mgmtParts(topo) {
   return { hidden: hidden, jump: jump.label, jumpId: jump.id, ifs: ifs };
 }
 /* a node's configuration from the API: a string, or (CML 2.7+) a list of { name, content } files - the IOS one is the text */
-/* nx_outside (2026-11-28): what a router's configuration in the lab uses that network-xray does not read - said on the page,
+/* nx_outside: what a router's configuration in the lab uses that network-xray does not read - said on the page,
    so the picture is not taken as covering it. Read from the configuration CML already gives (nothing is sent to the router). */
 var OUTSIDE = [['HSRP', /^\s*standby\s+(\d+\s+)?(ip|priority|preempt|version|track|timers|authentication)\b/m],
   ['VRRP', /^\s*vrrp\s+\d+\b/m], ['NAT', /^\s*ip\s+nat\s+(inside|outside|pool)\b/m],
@@ -807,7 +807,7 @@ Collector.prototype.readNodeConsole = function (n) {
   if (c.alive && c.host) { var why = c.whyNot(quietMs); if (why) return busy(why); }
   var idle = this.idleLog || (this.idleLog = {}), wakeOnce = false;
   var logOk = (c.alive && c.host) || !this.cfg.consoleLog ? Promise.resolve() : this.cfg.consoleLog(n).then(function (log) {
-    /* nx_cml211_log (2026-11-28): CML 2.11 puts a mark like "|0000152887|" at the head of each log line - taken off first */
+    /* nx_cml211_log: CML 2.11 puts a mark like "|0000152887|" at the head of each log line - taken off first */
     var lines = String(log || '').replace(/\r/g, '').split('\n').map(function (l) { return l.replace(/^\|\d+\|/, ''); }).filter(function (l) { return l.trim(); }), last = lines[lines.length - 1] || '';
     if (last && !(/^[A-Za-z0-9._-]+[>#]\s*$/.test(last) && last.indexOf('(config') < 0) && !/^Press RETURN/i.test(last) && !/^consoles?>/.test(last)) {
       /* nx_console_idle (2026-11-27): a log that does not end with a prompt but has not changed for --quiet-wait is a router
@@ -871,7 +871,11 @@ Collector.prototype.round = function () {
       if (self.paused && states[n] && !states[n].nx_unread) states[n] = Object.assign({}, states[n], { nx_unread: 'paused', nx_stale_since: self.lastAt[n] });   /* nx_cml_pause: paused while this round was reading - written as paused, not as read */
     });
     var _cfgs = self.view().cfgs || {};   /* nx_outside */
-    Object.keys(states).forEach(function (n) { var o = outsideFeatures(_cfgs[n]); if (o.length && states[n]) states[n].nx_outside = o; });
+    Object.keys(states).forEach(function (n) {   /* a fresh object each round: the kept last state is not changed, and a feature taken out of the configuration leaves no old notice */
+      if (!states[n]) return;
+      var o = outsideFeatures(_cfgs[n]); states[n] = Object.assign({}, states[n]);
+      if (o.length) states[n].nx_outside = o; else delete states[n].nx_outside;
+    });
     crossNodeHellos(states, self.view().adj, proto);
     if (self.jumpNote && Object.keys(got).length) self.jumpNote = null;   /* nx_cml_jumpkey: a router read = the jump host works - the note goes */
     self.write(states, proto, nodes);
