@@ -2,6 +2,7 @@
 'use strict';
 var ios = require('./clab-iosxe-collect.js');
 function num(v) { return v == null ? null : +v; }
+function txt(v) { return typeof v === 'string' ? v : null; }   // a status or state that is not text is unknown, not a value
 function entries(o, fn) {
   if (!o || typeof o !== 'object' || Array.isArray(o)) return;
   Object.keys(o).forEach(function (k) {
@@ -34,6 +35,7 @@ function genieToParts(genieByCommand, args) {
     p.routes.push(row);
   });
   entries((j.show_ip_interface_brief || {}).interface, function (i, name) {
+    var st = txt(i.status), pr = txt(i.protocol);
     if (!/^\d/.test(i.ip_address || '') || i.ip_address === a.mgmtIp) return;
     var n = ios.normIf(name), prefix = 24;
     // Match the text reader's /24 fallback; the brief command does not contain a mask.
@@ -42,14 +44,14 @@ function genieToParts(genieByCommand, args) {
       var sp = String(r.prefix || '').split('/'), len = +sp[1];
       if (len && (len < 32 || sp[0] === i.ip_address)) prefix = len;
     });
-    p.ifaces[n] = { up: i.status == null || i.protocol == null ? null : i.status === 'up' && i.protocol === 'up', ip: i.ip_address, prefix: prefix,
-      adminDown: i.status == null ? null : /administratively/i.test(i.status) };
+    p.ifaces[n] = { up: st == null || pr == null ? null : st === 'up' && pr === 'up', ip: i.ip_address, prefix: prefix,
+      adminDown: st == null ? null : /administratively/i.test(st) };
   });
   var full = (ipv4(j.show_ip_ospf_interface).ipv4 || {}).instance;
   ospfInterfaces(full, function (i, name, area) {
     if (!det) det = {};
     var sp = (typeof i.ip_address === 'string' ? i.ip_address : '').split('/');
-    var d = { up: i.line_protocol == null ? null : i.line_protocol, ip: sp[0] || null, prefix: num(sp[1]), area: area,
+    var d = { up: typeof i.line_protocol === 'boolean' ? i.line_protocol : null, ip: sp[0] || null, prefix: num(sp[1]), area: area,
       net_type: typeof i.interface_type === 'string' ? i.interface_type.toUpperCase() : null, cost: num(i.cost), auth: null };
     if (typeof i.state === 'string') d.role = i.state.toUpperCase();
     if (i.priority != null) d.priority = +i.priority;
@@ -64,10 +66,10 @@ function genieToParts(genieByCommand, args) {
   });
   ospfInterfaces((j.show_ip_ospf_interface_brief || {}).instance, function (i, name, area) {
     var sp = (typeof i.ip_address === 'string' ? i.ip_address : '').split('/'), d = det && det[name];
-    var mtu = (j.show_ip_interface || {})[name];
-    var o = { up: i.state == null ? null : !/^DOWN$/i.test(i.state), ospf: true, ip: sp[0] || null, prefix: num(sp[1]), area: area,
-      hello: d && d.hello != null ? d.hello : 10, cost: num(i.cost), ospfState: i.state == null ? null : i.state,
-      nbrFull: num(i.nbrs_full), nbrCount: num(i.nbrs_count), role: (d && d.role) || i.state || null,
+    var mtu = (j.show_ip_interface || {})[name], state = txt(i.state);
+    var o = { up: state == null ? null : !/^DOWN$/i.test(state), ospf: true, ip: sp[0] || null, prefix: num(sp[1]), area: area,
+      hello: d && d.hello != null ? d.hello : 10, cost: num(i.cost), ospfState: state,
+      nbrFull: num(i.nbrs_full), nbrCount: num(i.nbrs_count), role: (d && d.role) || state || null,
       nbrs: d && d.nbrs != null ? d.nbrs : num(i.nbrs_count), nbrsAdj: d && d.nbrsAdj != null ? d.nbrsAdj : num(i.nbrs_full), mtu: num(mtu && mtu.mtu) };
     if (d) {
       o.helloKnown = d.hello != null; o.dead = num(d.dead); o.netType = d.net_type; o.priority = num(d.priority); o.auth = null; o.passiveKnown = passiveKnown[name] ? true : null;

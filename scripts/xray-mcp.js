@@ -798,7 +798,7 @@ function handle(msg) {
 
 function handleLine(line) {
   if (!line.trim()) return null;
-  if (line.length > 8 * 1024 * 1024) return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Request too large' } };
+  if (line.length > 2 * 1024 * 1024 && Buffer.byteLength(line, 'utf8') > 8 * 1024 * 1024) return { jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Request too large' } };
   var msg;
   try { msg = JSON.parse(line); } catch (e) { return { jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } }; }
   return handle(msg);

@@ -45,4 +45,8 @@ test('router aliases must have valid types and agree', function () {
 });
 test('oversized protocol messages are rejected before JSON parsing', function () {
   assert.strictEqual(mcp.handleLine(' '.repeat(8 * 1024 * 1024) + 'x').error.message, 'Request too large');
+  // the limit is 8 MiB of UTF-8, not 8 Mi characters: 3 Mi three-byte characters (9 MiB) are too large
+  assert.strictEqual(mcp.handleLine('あ'.repeat(3 * 1024 * 1024)).error.message, 'Request too large');
+  // 2 Mi of them (6 MiB) are read (and are not JSON)
+  assert.strictEqual(mcp.handleLine('あ'.repeat(2 * 1024 * 1024)).error.message, 'Parse error');
 });
