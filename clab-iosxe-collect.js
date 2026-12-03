@@ -441,7 +441,10 @@ function parseAll(args) {
   var ifaces = parseInterfaces(args.ipInterface, routes, warn);
   // like FRR's state: interfaces without an address (IOL's unused Ethernet0/x) are not data links; the
   // management interface is dropped by the caller (args.mgmtIp = the address containerlab reaches it on).
-  Object.keys(ifaces).forEach(function (ifn) { if (!ifaces[ifn].ip || (args.mgmtIp && ifaces[ifn].ip === args.mgmtIp)) delete ifaces[ifn]; });
+  /* nx_ios_l2_port (2026-11-28): an address-less port that IS a link of the topology (a switchport trunk / LACP member) stays,
+     with its up / down as the router says - dropped, it read as "no such port" = down (red) on a link that is up */
+  var _adjIf = {}; (args.adjacency || []).forEach(function (a) { if (a && a.iface) _adjIf[normIf(a.iface)] = true; });
+  Object.keys(ifaces).forEach(function (ifn) { if ((!ifaces[ifn].ip && !_adjIf[ifn]) || (args.mgmtIp && ifaces[ifn].ip === args.mgmtIp)) delete ifaces[ifn]; });
   var ospfIf = parseOspfInterfaces(args.ospfInterface, warn);
   // NOTE: like FRR `show ip ospf interface json`, ospfIf holds ONLY OSPF interfaces (buildState treats
   // presence in ospfIf as "OSPF-enabled" for Hello). Non-OSPF data links reach the state via buildState's
@@ -536,7 +539,7 @@ function iosxeTextToParts(args) {
       if (_det0 && _det0[bdi] && !_det0[port]) _det0[port] = _det0[bdi];
       p.ospfNei.list.forEach(function (n) { if (n.iface === bdi) n.iface = port; });
       if (p.ospfNei.byIface[bdi]) { p.ospfNei.byIface[port] = p.ospfNei.byIface[bdi]; delete p.ospfNei.byIface[bdi]; }
-      if (p.ifaces[bdi] && !p.ifaces[port]) p.ifaces[port] = Object.assign({}, p.ifaces[bdi], { viaBdi: bdi });
+      if (p.ifaces[bdi] && (!p.ifaces[port] || !p.ifaces[port].ip)) p.ifaces[port] = Object.assign({}, p.ifaces[bdi], { viaBdi: bdi });   /* nx_ios_l2_port: an address-less link port kept above still takes its BDI */
     });
   }
   if (_det0) Object.keys(p.ospfIf).forEach(function (ifn) { if (_det0[ifn] && _det0[ifn].passive) p.ospfIf[ifn].passive = true; });

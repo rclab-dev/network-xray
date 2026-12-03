@@ -91,6 +91,9 @@ function doc(statesJson, states, opt) {
       fixedx: pos && pos[n] ? pos[n].x : undefined, fixedy: pos && pos[n] ? pos[n].y : undefined };
   });
   var seen = {}, es = [];
+  /* nx_edge_no_ospf (2026-11-28): in a lab that runs OSPF, a link that is up but has no OSPF adjacency is not coloured like a
+     Full one (green = an adjacency that is up): it is grey, "up, no OSPF" - an empty part never reads as healthy */
+  var ospfLab = adjs.some(function (x) { return x.protocol === 'ospf'; });
   nodes.forEach(function (a) {
     (adj[a] || []).forEach(function (l) {
       var k1 = a + ':' + l.iface, k2 = l.peer + ':' + l.peerIface, id = k1 < k2 ? k1 + '-' + k2 : k2 + '-' + k1;
@@ -100,10 +103,11 @@ function doc(statesJson, states, opt) {
       var up = (ia && ib) ? (ia.up !== false && ib.up !== false ? 'up' : 'down') : 'unknown';
       var o = adjs.filter(function (x) { return x.protocol === 'ospf' && x.id === id; })[0];
       var bad = up === 'down' || (o && (o.state === 'down' || (o.mismatch_keys && o.mismatch_keys.length)));
+      var noOspf = !o && ospfLab && up === 'up';   /* nx_edge_no_ospf */
       es.push({ id: id, source: a, target: l.peer,
-        mainstat: o ? 'OSPF ' + (o.state === 'up' ? (o.neighbor_state || 'up') : 'down' + (o.mismatch_keys.length ? ': ' + o.mismatch_keys.join(', ') : '')) : up,
+        mainstat: o ? 'OSPF ' + (o.state === 'up' ? (o.neighbor_state || 'up') : 'down' + (o.mismatch_keys.length ? ': ' + o.mismatch_keys.join(', ') : '')) : (noOspf ? 'up, no OSPF' : up),
         secondarystat: o && o.detail ? o.detail : '',
-        color: up === 'unknown' ? '#9ca3af' : (bad ? '#ef4444' : '#22c55e'), thickness: bad ? 4 : 2 });
+        color: up === 'unknown' || noOspf ? '#9ca3af' : (bad ? '#ef4444' : '#22c55e'), thickness: bad ? 4 : 2 });
     });
   });
   return '{"schema":1,"generated":' + JSON.stringify(new Date().toISOString()) + ',"states":' + statesJson +
