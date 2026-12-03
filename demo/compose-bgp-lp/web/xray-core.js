@@ -3242,6 +3242,23 @@ function _xrayOspfIfProblem(s, ifn, r, ja) {
   return null;
 }
 /* the first lines of the live Routing Engine panel: the interfaces / sessions that are wrong, each a link to its block */
+/* nx_no_ospf_link (2026-11-29, owner's decision (b)): a link where neither end runs OSPF on its port, on a router that runs
+   OSPF, is said in grey under What's wrong - not as a wrong (it can be meant: a static or ISP side), but so that a part
+   without OSPF never reads as "all well". The far end is read from the other states; without its state nothing is said. */
+function _xrayNoOspfLinks(s, all) {
+  if (!s || !all || typeof all !== "object") return [];
+  var o = s.ospf_ifaces; if (!o || typeof o !== "object" || Array.isArray(o)) return [];
+  var me = String(s.target_node || ""), ifs = s.interfaces && typeof s.interfaces === "object" ? s.interfaces : {}, out = [];
+  (Array.isArray(s.peer_links) ? s.peer_links : []).forEach(function (r) {
+    if (!r || !r.iface || !r.peer || o[r.iface] || (ifs[r.iface] && ifs[r.iface].up === false)) return;
+    var ps = all[r.peer]; if (!ps || typeof ps !== "object" || ps.nx_unread) return;
+    var po = ps.ospf_ifaces && typeof ps.ospf_ifaces === "object" ? ps.ospf_ifaces : {};
+    var back = (Array.isArray(ps.peer_links) ? ps.peer_links : []).filter(function (x) { return x && x.peer === me; });
+    if (!back.length || back.some(function (x) { return po[x.iface]; })) return;
+    out.push({ iface: r.iface, peer: r.peer });
+  });
+  return out;
+}
 function _xrayWrongLines(s) {
   if (!s) return [];
   var ja = _xrayOspfIfJa(), items = [];
@@ -3263,11 +3280,14 @@ function _xrayWrongLines(s) {
     items.push({ kind: "down", n: -1, text: "BGP " + _escapeHtml(b.ip || b.peer_ip || "?") + (b.remote_as ? " (AS " + _escapeHtml(b.remote_as) + ")" : "") + ": " + _escapeHtml(b.state || (ja ? "未確立" : "not established")) });
   });
   var out = [{ cls: "re-wrong-title", style: "color:#e0a84d;font-weight:700", text: ja ? "問題のある所" : "What's wrong" }];
-  if (!items.length) { out.push({ cls: "re-wrong-none", style: "padding-left:1.2em;color:#39ff14", text: ja ? "✓ 食い違い・落ちた neighbor は無し" : "✓ No mismatch or down adjacency" }); return out; }
+  if (!items.length) out.push({ cls: "re-wrong-none", style: "padding-left:1.2em;color:#39ff14", text: ja ? "✓ 食い違い・落ちた neighbor は無し" : "✓ No mismatch or down adjacency" });
   items.forEach(function (it) {
     var col = it.kind === "warn" ? "#ffcc00" : "#ff4444", mark = it.kind === "warn" ? "⚠ " : "✕ ";
     var go = it.n >= 0 ? ' style="cursor:pointer;text-decoration:underline dotted" onclick="window._xrayReGoIf && window._xrayReGoIf(' + it.n + ')"' : "";
     out.push({ cls: "re-wrong", style: "padding-left:1.2em;color:" + col, text: "<span" + go + ">" + mark + it.text + "</span>" });
+  });
+  _xrayNoOspfLinks(s, typeof window !== "undefined" ? window.LIVE_STATES : null).forEach(function (l) {   /* nx_no_ospf_link */
+    out.push({ cls: "re-wrong-noospf", style: "padding-left:1.2em;color:#90a4ae", text: "· " + _escapeHtml(l.iface) + " → " + _escapeHtml(l.peer) + ": " + (ja ? "この線はどちらの端も OSPF でない" : "neither end runs OSPF on this link") });
   });
   return out;
 }

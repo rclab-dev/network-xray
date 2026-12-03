@@ -429,7 +429,21 @@
   function markText(tag) { return tag === 'fixes' ? ' · fix' : tag === 'requirement' ? ' · for a requirement' : ''; }
   function markFill(tag) { return tag === 'fixes' ? 'var(--xnp-down-text,#ff6b6b)' : 'var(--xnp-bgp)'; }
 
-  function wrongHtml(state) {
+  function noOspfLinks(s, all) {   /* nx_no_ospf_link: the same rule as xray-core.js _xrayNoOspfLinks */
+    if (!s || !all || typeof all !== 'object') return [];
+    var o = s.ospf_ifaces; if (!o || typeof o !== 'object' || Array.isArray(o)) return [];
+    var me = String(s.target_node || ''), ifs = s.interfaces || {}, out = [];
+    (Array.isArray(s.peer_links) ? s.peer_links : []).forEach(function (r) {
+      if (!r || !r.iface || !r.peer || o[r.iface] || (ifs[r.iface] && ifs[r.iface].up === false)) return;
+      var ps = all[r.peer]; if (!ps || typeof ps !== 'object' || ps.nx_unread) return;
+      var po = ps.ospf_ifaces && typeof ps.ospf_ifaces === 'object' ? ps.ospf_ifaces : {};
+      var back = (Array.isArray(ps.peer_links) ? ps.peer_links : []).filter(function (x) { return x && x.peer === me; });
+      if (!back.length || back.some(function (x) { return po[x.iface]; })) return;
+      out.push({ iface: r.iface, peer: r.peer });
+    });
+    return out;
+  }
+  function wrongHtml(state, opts) {
     var ifs = state.interfaces || {}, o = state.ospf_ifaces, nb = Array.isArray(state.bgp_neighbors) ? state.bgp_neighbors : null;
     var hasO = !!(o && typeof o === 'object' && !Array.isArray(o));
     if (!hasO && !nb) return '';
@@ -454,6 +468,8 @@
     });
     var body = items.length ? items.map(function (it) { return '<div class="xnp-wrong-' + it[0] + '">' + (it[0] === 'warn' ? '\u26a0 ' : '\u2715 ') + it[1] + '</div>'; }).join('')
       : '<div class="xnp-wrong-none">\u2713 No mismatch or down adjacency</div>';
+    /* nx_no_ospf_link (2026-11-29): a link where neither end runs OSPF, in grey under the list (not a wrong) - as the Full DeepDive */
+    noOspfLinks(state, labStates(opts)).forEach(function (l) { body += '<div class="xnp-wrong-noospf" style="color:#90a4ae">\u00b7 ' + esc(l.iface) + ' \u2192 ' + esc(l.peer) + ': neither end runs OSPF on this link</div>'; });
     // v1.4 nx_ospf_nbr_counts: how many OSPF interfaces facing a neighbor are Full / not (as the Full DeepDive's Neighbor line)
     if (hasO) {
       var links = Array.isArray(state.peer_links) ? state.peer_links : [], nl = Array.isArray(state.ospf_neighbors) ? state.ospf_neighbors : [], cf = 0, cn = 0;
@@ -599,7 +615,7 @@
     opts = opts || {}; state = state || {};
     var fig = !!opts.figure, sel = opts.prefix || defaultSel(state);
     var figStyle = opts.figureStyle === 'box' ? 'box' : 'cylinder';
-    return '<div class="xnp-root">' + wrongHtml(state) + (fig ? (figStyle === 'box' ? figureSvg : figureCylSvg)(state, sel, opts.positions, planMarks(opts.plan)) : '') + planHtml(opts.plan) +
+    return '<div class="xnp-root">' + wrongHtml(state, opts) + (fig ? (figStyle === 'box' ? figureSvg : figureCylSvg)(state, sel, opts.positions, planMarks(opts.plan)) : '') + planHtml(opts.plan) +
       (opts.tables === false ? '' : routingHtml(state, sel, false) + bgpHtml(state)) + '</div>';
   }
   // render(container, state, opts?)  —  opts.figure:true adds the node figure with a clickable route arrow
@@ -624,7 +640,7 @@
     var figStyle = fig ? figureStyleOf(container, opts) : '';
     container._xnpLast = { state: state, opts: opts, figStyle: figStyle };   // nx_panel_figure: redrawn when a skin changes the picture
     if (drawn.indexOf(container) < 0) drawn.push(container);
-    container.innerHTML = wrongHtml(state) + diffHtml(state, opts) + (fig ? (figStyle === 'box' ? figureSvg : figureCylSvg)(state, sel, opts.positions, planMarks(opts.plan)) : '') + planHtml(opts.plan) + routingHtml(state, sel, fig) + bgpHtml(state);
+    container.innerHTML = wrongHtml(state, opts) + diffHtml(state, opts) + (fig ? (figStyle === 'box' ? figureSvg : figureCylSvg)(state, sel, opts.positions, planMarks(opts.plan)) : '') + planHtml(opts.plan) + routingHtml(state, sel, fig) + bgpHtml(state);
     wireFind(container, _hadFocus);
     Array.prototype.forEach.call(container.querySelectorAll('[data-xnp-diff]'), function (b) {   // keep / clear the baseline, then draw again
       b.addEventListener('click', function () {
