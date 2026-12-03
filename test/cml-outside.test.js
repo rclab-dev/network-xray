@@ -24,3 +24,11 @@ test('the page says it in both languages, above the drawing, from nx_outside', f
   assert.ok(/network-xray はこれを読みません \(読む範囲の外\)/.test(page), 'Japanese note');
   assert.ok(/if \(_onote\) box\.insertBefore\(_onote/.test(page), 'shown above the drawing');
 });
+
+test('an IOL router\'s default global spanning-tree lines are not "Layer 2": only a port set as a switchport / LACP member / STP port is', function () {
+  var iol = 'hostname R1\n!\nspanning-tree mode rapid-pvst\nspanning-tree extend system-id\n!\ninterface Ethernet0/0\n ip address 192.0.2.1 255.255.255.0\n!\nrouter ospf 1\n';
+  assert.deepStrictEqual(cml.outsideFeatures(iol), [], 'a routing-only IOL router');
+  assert.deepStrictEqual(cml.outsideFeatures(iol + 'interface Ethernet0/1\n switchport trunk encapsulation dot1q\n switchport mode trunk\n'), ['Layer 2 (trunk / LACP / STP)']);
+  assert.deepStrictEqual(cml.outsideFeatures('interface Ethernet0/2\n switchport mode access\n spanning-tree portfast\n'), ['Layer 2 (trunk / LACP / STP)']);
+  assert.deepStrictEqual(cml.outsideFeatures('interface Ethernet0/3\n channel-group 1 mode active\n'), ['Layer 2 (trunk / LACP / STP)']);
+});

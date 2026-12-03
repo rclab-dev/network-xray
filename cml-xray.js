@@ -257,7 +257,9 @@ function mgmtParts(topo) {
    so the picture is not taken as covering it. Read from the configuration CML already gives (nothing is sent to the router). */
 var OUTSIDE = [['HSRP', /^\s*standby\s+(\d+\s+)?(ip|priority|preempt|version|track|timers|authentication)\b/m],
   ['VRRP', /^\s*vrrp\s+\d+\b/m], ['NAT', /^\s*ip\s+nat\s+(inside|outside|pool)\b/m],
-  ['Layer 2 (trunk / LACP / STP)', /^\s*(switchport\s+mode\s+trunk|channel-group\s+\d+|spanning-tree\s+(mode|vlan))\b/m]];
+  /* Layer 2 = a port set as a switchport / LACP member / STP port (an indented line under an interface). The global
+     "spanning-tree mode ..." / "spanning-tree extend system-id" lines are in every IOL router's default configuration: not used */
+  ['Layer 2 (trunk / LACP / STP)', /^[ \t]+(switchport\s+mode\s+(trunk|access)|switchport\s+trunk\b|channel-group\s+\d+|spanning-tree\s+(portfast|bpduguard|guard|link-type|cost|port-priority|vlan)\b)/m]];
 function outsideFeatures(text) { var t = String(text || ''); return OUTSIDE.filter(function (o) { return o[1].test(t); }).map(function (o) { return o[0]; }); }
 function configText(c) {
   if (typeof c === 'string') return c;
