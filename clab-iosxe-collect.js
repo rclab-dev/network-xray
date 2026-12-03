@@ -562,8 +562,7 @@ function iosxeTextToParts(args) {
     }
   });
   return { p: p, det: args.ospfInterfaceDetail ? parseOspfInterfaceDetail(args.ospfInterfaceDetail) : null,
-           err: args.ospfTraffic ? parseOspfTraffic(args.ospfTraffic) : null,
-           rid: ospfRouterIdOf(args.ospfInterfaceDetail) };   /* nx_ios_router_id */
+           err: args.ospfTraffic ? parseOspfTraffic(args.ospfTraffic) : null };
 }
 
 function iosxePartsToState(parts, args, buildState) {
@@ -641,7 +640,8 @@ function iosxePartsToState(parts, args, buildState) {
     }
     if (err && err[ifn]) i.ospf_errors = err[ifn];
   });
-  if (parts.rid) st.ospf_router_id = parts.rid;   /* nx_ios_router_id: as the FRR collector, so two routers with the same ID are found */
+  var _rid = ospfRouterIdOf(args && args.ospfInterfaceDetail);   /* nx_ios_router_id: from the text (not a part: parts stay the same from JSON and text) */
+  if (_rid) st.ospf_router_id = _rid;   // as the FRR collector, so two routers with the same ID are found
   return st;
 }
 /* nx_ios_router_id (2026-11-29): the OSPF router ID from "show ip ospf interface" (already read: "Process ID 1, Router ID
