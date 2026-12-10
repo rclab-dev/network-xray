@@ -2,8 +2,6 @@
 
 <img src="docs/logo/logo.svg" width="96" alt="network-xray logo">
 
-[![rclab-dev/network-xray MCP server](https://glama.ai/mcp/servers/rclab-dev/network-xray/badges/score.svg)](https://glama.ai/mcp/servers/rclab-dev/network-xray) [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/rclab-dev/network-xray)
-
 network-xray explains why BGP chose a path and why an OSPF adjacency is not Full, from the live state of the routers in a containerlab, netlab or Cisco CML2 lab (FRR, Nokia SR Linux, Cisco IOS-XE). It only reads (`show` commands), changes no configuration and needs no agent on the routers. Click a router to open its **DeepDive**, the per-router panel.
 
 - **Why is an OSPF adjacency not coming up?** It names the value that differs between the two ends, e.g. `r1 Ethernet0/1 ⇔ r2 Ethernet0/1: OSPF no adjacency — hello 10 ⇔ 5, dead 40 ⇔ 20`.
@@ -27,12 +25,13 @@ Recorded from a real FRR / containerlab lab and replayed in the browser.
 **Three ways to try it** — start with 1; open 2 when you want to break and fix something yourself:
 1. **Just look — opens at once, no setup** — the recorded demo above, or the [recorded 30-second video](https://rclab-dev.github.io/network-xray/docs/demo-30s.mp4) (1.4 MB) of the best path moving after one Local Preference change. Or paste your own router's output: [`frr-paste.html`](https://rclab-dev.github.io/network-xray/frr-paste.html) (OSPF, routes) · [`bgp-paste.html`](https://rclab-dev.github.io/network-xray/bgp-paste.html) (BGP). It all runs in your browser.
 2. **Change a router — GitHub Codespaces, about 2–3 minutes** — a real 3-router FRR lab in your browser that you can change: [Live lab — GitHub Codespaces](#-live-lab--github-codespaces).
-3. **Your own running containerlab lab — one line** — run in the lab's folder, then open <http://localhost:8600/>:
+3. <a id="docker-run"></a> **Your own running containerlab lab — one line** — run in the lab's folder, then open <http://localhost:8600/>:
    ```bash
    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$(pwd)":/lab:ro -p 127.0.0.1:8600:8600 ghcr.io/rclab-dev/network-xray:1 --topo /lab/<lab>.clab.yml
    ```
+   <a id="before-you-run-it"></a>
    **Before you run it:**
-   - **Memory:** about 20 MB per FRR router, plus about 30 MB for network-xray between reads; while it reads the routers (one reader per router), up to about 110 MB with 3 routers and 260 MB with 10.
+   - **Memory:** about 20 MB per FRR router, plus about 30 MB for network-xray between reads; while it reads the routers (one reader per router), up to about 110 MB with 3 routers and 260 MB with 10. A container memory limit should be above that peak, e.g. `docker run --memory 300m` or `deploy.resources.limits.memory: 300m` in compose for up to 10 routers.
    - **Windows:** run it in WSL2 ([WSL2 guide](docs/windows-wsl2.md)).
    - **Routers it reads:** FRR, Nokia SR Linux, Cisco IOL ([the table](#when-to-use)).
    - **Your lab files:** your `.clab.yml` is not changed (the folder is mounted read-only).
@@ -56,9 +55,9 @@ The bundled collectors do not fill those fields
 
 - [SolvedKit](docs/solvedkit.md) makes a solved check from broken and fixed lab states.
 - [HandsOn Pack](docs/problem-format.md) is the problem format for handing out exercises.
-- Use the state through [MCP](docs/mcp.md#the-usual-setup) or embed it in [Grafana](docs/embed.md#into-grafana).
+- Use the state through [MCP](docs/mcp.md#the-usual-setup) or embed it in [Grafana](docs/embed.md#into-grafana). [![rclab-dev/network-xray MCP server](https://glama.ai/mcp/servers/rclab-dev/network-xray/badges/score.svg)](https://glama.ai/mcp/servers/rclab-dev/network-xray) [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/rclab-dev/network-xray)
 
-**Live example lab** — clone this repository and run `./xray.sh examples/q21-bgp-lp/q21.clab.yml` (q21 = example problem 21, a BGP Local Preference lab; [Quick start](#quick-start-run-a-lab-in-containerlab); `xray.sh` listens on `127.0.0.1` by default and has no login; see the [security notes](#security-notes)).
+**Live example lab** — clone this repository and run `./xray.sh examples/q21-bgp-lp/q21.clab.yml` (q21 = example problem 21, a BGP Local Preference lab; [Quick start](#quick-start-run-a-lab-in-containerlab); see the [security notes](#security-notes)).
 
 ### ▶ Live lab — GitHub Codespaces
 
@@ -78,7 +77,7 @@ Needs a GitHub login · starts in about 2–3 minutes · runs a real 3-router FR
 
 ## When to use
 
-- **Use it when** you run **FRR**, **Nokia SR Linux** or **Cisco IOS-XE (IOL)** routers in **containerlab** or **netlab** (or IOS routers in a **Cisco CML2** lab, with `cml-xray.js` — tried on CML 2.11 with IOL) and want to see, from the routers' current state, *why* BGP chose a path or *why* an OSPF adjacency is not Full (OSPFv2 on all three; on FRR, OSPFv3 and VRFs too: the BGP table and the routing table of each VRF, one VRF at a time).
+- **Use it when** you run **FRR**, **Nokia SR Linux** or **Cisco IOS-XE (IOL)** routers in **containerlab** or **netlab** (or IOS routers in a **Cisco CML2** lab, with `cml-xray.js` — tested on CML 2.11 with IOL) and want to see, from the routers' current state, *why* BGP chose a path or *why* an OSPF adjacency is not Full (OSPFv2 on all three; on FRR, OSPFv3 and VRFs too: the BGP table and the routing table of each VRF, one VRF at a time).
 - **Not for:** production monitoring; checking configurations before deployment (that is [Batfish](https://www.batfish.org/) — it reads configs, network-xray reads live state); collecting and querying state across many devices over time (that is [SuzieQ](https://github.com/netenglabs/suzieq) — tables of state; network-xray draws one router's decision); modelling a production network from its LSDB / BGP feeds and simulating failures (that is [Topolograph](https://github.com/Vadims06/topolograph) — a model of the network; network-xray reads a lab's routers as they are now); devices other than FRR / SR Linux / Cisco IOL, or in CML the IOS node types listed in the CML section (they appear in the topology, but are not read). Not read yet, even on those three: the IPv6 BGP table, IS-IS, EVPN, and VRFs on IOL. A `bridge`, `ovs-bridge` or `host` node with links is drawn as a node of its own (there is no router in it to read), so routers on a shared LAN behind it appear linked to the bridge, not to one another.
 - **What it reads** (read-only commands; the collector changes nothing. Only the example labs (their `exec:` lines), `xray.sh` and the `run.sh` in a release folder, right after deploying, restart FRR in a router whose FRR did not come up — see Troubleshooting):
   - FRR, through `docker exec <node> vtysh -c '…'`: `show ip bgp vrf all json` (for each path: `bestpath` and `selectionReason` — the winner and FRR's own reason — plus `locPrf`, `weight`, `path` (AS path), `origin`, `metric` and the next hop; the Best-Path Decision panel lines the candidates up on these), `show ip bgp vrf all summary json`, `show ip ospf vrf all neighbor json`, `show ip ospf vrf all interface json`, `show ip route vrf all json`, `show interface json`, `show running-config` (an FRR that does not answer `vrf all` in JSON is read with the plain command; the configuration is read only to see which protocols are configured, the BGP AS number and the configured static routes, and its text is not saved in the state or sent to the page; only with `--policy-config` / `XRAY_POLICY_CONFIG=1` are the BGP / OSPF policy names and prefixes (route-maps, prefix-lists) kept as `policy_config`, for `explain_plan` - never a password, key, description or community); OSPFv3 on routers with `router ospf6`: `show ipv6 ospf6 vrf all neighbor json`, `show ipv6 ospf6 vrf all interface json`, `show ipv6 route vrf all json`. On a router with VRFs, the Routing table and the BGP Table show one VRF at a time: use the VRF buttons above them to switch (the management VRF `mgmt` gets no button). The IPv6 BGP table is not read.
@@ -99,7 +98,7 @@ Needs a GitHub login · starts in about 2–3 minutes · runs a real 3-router FR
 The IPv6 BGP table is not read.
 
 <!-- nx_readme_checked_versions (2026-10-28) -->
-**Tested with** (only these versions have been tried; others may work):
+**Tested with** (only these versions have been tested; others may work):
 
 | | Versions |
 |---|---|
@@ -164,7 +163,7 @@ the limit is the code. The exceptions, all on purpose:
 - **Logins:** Cisco IOL is read over SSH with containerlab's default login (`admin` / `admin`, or `NX_IOS_USER` /
   `NX_IOS_PASSWORD`); it does not type `enable`. For the same reason `cml-xray.js` needs a user with privilege 15 in a Cisco CML lab.
 - **The CML jump host:** if nx-jump's configuration still says `<your public key>`, `cml-xray.js` writes the public key of
-  `NX_JUMP_KEY` into it and stops, wipes and starts nx-jump. When nx-jump has gone away after the routers had been read (no router read for 3 minutes and nothing on its port 22), it stops and starts nx-jump, at most once an hour and not with
+  `NX_JUMP_KEY` into it and stops, wipes and starts nx-jump. When nx-jump stops answering after the routers had been read (no router read for 3 minutes and nothing on its port 22), it stops and starts nx-jump, at most once an hour and not with
   `--jump` or `--console`. These are its only changes to the lab (the routers keep running); its other CML API calls are reads (GET, and the login).
 - **`--console` (CML, off by default):** types `enable`, `terminal length 0` and the `show` commands on the CML consoles, so they appear on the console you use. A console whose log has not changed for `--quiet-wait` (default 60 s) and does not end with a prompt (a router nobody has pressed Enter on since it booted) first gets one return, to show the prompt; a console whose log is changing (someone is on it) is not touched.
 - **Files on your machine:** the collector writes `xray-states.js` and `xray-states.sig.js` next to the page; the netlab tool writes `network-xray.json` (it holds the lab's passwords; `netlab down` removes it).
@@ -183,8 +182,7 @@ the limit is the code. The exceptions, all on purpose:
 
 The MCP `why_path` tool gives the same split in `reason_source` (`device` = the router reported it, `derived` = the IOS-XE
 collector worked it out from the printed columns, `comparison` = network-xray compared the attributes, `null`); the CLI
-`xray-query.js why` returns the stored `reason` with a `reason_source` that says where it came from (or `reason: null` and a `note`). More in
-[docs/dev/likely-questions.md](docs/dev/likely-questions.md) (§14).
+`xray-query.js why` returns the stored `reason` with a `reason_source` that says where it came from (or `reason: null` and a `note`).
 
 ## See it
 
@@ -222,11 +220,11 @@ replayed in the browser with no backend (steady → link down / router isolated 
 
 ![Recorded quick start (recorded with the old name demo.sh): git clone, ./demo.sh, open the browser, click a router, Ctrl-C and destroy](docs/quickstart.gif)
 
-**You need:** Linux (or Windows with **WSL2** — [WSL2 guide](docs/windows-wsl2.md) — or a Linux VM) · **Docker** · **[containerlab](https://containerlab.dev/install/)** · **Node.js 18+** · about **2 GB of free memory** (each FRR router is a small container; measured with `docker stats` on FRR 8.4: about 20 MB per router, and the network-xray container about 30 MB between reads and, while it reads the routers (one Node.js reader per router), up to about 110 MB with 3 routers and 260 MB with 10; a memory limit on the container should be above that peak, e.g. `docker run --memory 300m` or `deploy.resources.limits.memory: 300m` in compose for up to 10 routers) · your user can run `docker` without `sudo` (the `docker` group: [how](docs/troubleshooting.md#docker-socket-permission)).
+**You need:** Linux (or Windows with **WSL2** — [WSL2 guide](docs/windows-wsl2.md) — or a Linux VM) · **Docker** · **[containerlab](https://containerlab.dev/install/)** · **Node.js 18+** · about **2 GB of free memory** ([memory figures](#before-you-run-it)) · your user can run `docker` without `sudo` (the `docker` group: [how](docs/troubleshooting.md#docker-socket-permission)).
 
 **Which way?** **First time? To try an example lab, use `xray.sh` below:** it deploys the lab and serves the page on port **8080**. To look at a lab that is **already running**, use the `docker run` line at the top (port **8600**) instead — `xray.sh` deploys the lab again (`containerlab deploy --reconfigure`), which wipes anything you changed by hand (or run `./xray.sh --attach <lab.clab.yml>`, which graphs the running lab without redeploying it). A problem downloaded from Releases runs with its own `run.sh` (port **50080**).
 
-> **Before you start:** use a lab machine — containerlab runs with `sudo`. `xray.sh` serves the page on this machine only (`127.0.0.1`, port 8080 by default). To open it from other machines, add `--bind 0.0.0.0`; the page has no login, so anyone who can reach the machine can then see the lab — keep it on a trusted network. `--interval <seconds>` reads the routers less often (default 1). [More](#security-notes)
+> **Before you start:** use a lab machine; see [security notes](#security-notes). `--interval <seconds>` reads the routers less often (default 1).
 
 ```bash
 git clone https://github.com/rclab-dev/network-xray.git
@@ -255,7 +253,7 @@ No git? Download one problem as a folder from the **[Releases](https://github.co
 
 **Labs started another way (e.g. with netlab):** `xray.sh` redeploys the lab, which would wipe the configuration netlab pushed, so don't use it there. Start the lab as usual (`netlab up`), then, in the lab folder, run the collector and the graph yourself:
 
-> **Before you start:** the graph below binds to `127.0.0.1:8080`. If you change it to `0.0.0.0:8080` for remote access, it has no login — keep the machine on a trusted network. [More](#security-notes)
+> **Before you start:** see [security notes](#security-notes).
 
 ```bash
 node <network-xray>/clab-xray-collect.js clab.yml <network-xray> bgp --exclude-mgmt --watch &
@@ -269,7 +267,7 @@ A node labelled `graph-hide` with no links (nrx's graphite web view, which hides
 
 <a id="netlab-tool"></a>
 
-> **Before you start (netlab tool / `docker run`):** the container is given the **Docker socket (root-equivalent on the host)** — lab machines only. Its page has no login: the `docker run` example below publishes it on this machine only (`127.0.0.1`), and the netlab defaults file does too. With netlab, `network-xray.json` holds the lab's values, passwords included, while the lab is up (with network-xray's `netlab-defaults.yml`, `netlab down` removes it). With `docker run`, `-p 127.0.0.1:8600:8600` (instead of `-p 8600:8600`) opens the page to this machine only. [More](#security-notes)
+> **Before you start:** see [security notes](#security-notes).
 
 **netlab tool (Docker image):** network-xray also comes as a container that **netlab starts for you** next to the lab. In your netlab topology, add <!-- nx_netlab_tool -->
 ```yaml
@@ -277,23 +275,17 @@ defaults.sources.extra: [ <network-xray>/docker/netlab-defaults.yml ]   # the to
 tools:
   network_xray:
 ```
-The bundled defaults file publishes the page on the lab host only (`-p 127.0.0.1:8600:8600`). To open it from other machines, change that `-p` line in your copy of `docker/netlab-defaults.yml` to `-p 8600:8600`; the page has no login, so use it on a trusted network only. See [image pinning](#image-pinning). [Security notes](#security-notes)
+See [image pinning](#image-pinning) and [security notes](#security-notes).
 
 **In CI:** do not keep the lab folder (`network-xray.json` and netlab's own files) as a CI artifact; it holds the lab's passwords. Stop the lab with `netlab down --cleanup`.
 On a shared machine, keep the lab folder readable by you only (for example `chmod 700 <lab folder>`); the network-xray container still reads it, as root.
 
 In netlab the tool is named `network_xray` (underscore), because tool names are also used in environment variable names; the product, repository and image keep the name network-xray.
-netlab 26.11 and later also have their own `network_xray` tool definition ([netlab's page](https://netlab.tools/extool/network_xray/)): there `tools: network_xray:` alone starts network-xray (graph and DeepDive). netlab's own definition publishes the page on all host interfaces; network-xray's defaults file above publishes it on 127.0.0.1 only. That definition does not write `network-xray.json`: the band where network-xray checks the `validate:` tests itself (below) does not appear — netlab's own results from `network_xray/validate.json` (below) still do — and a `network-xray.json` you write yourself is not removed by `netlab down`. For network-xray's own check, keep the `defaults.sources.extra` line above (its tool definition also removes the file on `netlab down`). <!-- nx_readme_builtin_tool -->
+For the built-in tool, validation results and graph rows, see the [netlab FAQ](docs/faq.md#netlab-the-tool-definition-validate-results-and-the-rows-in-the-graph).
+
 If your topology already has a `defaults.sources.extra` list (the BGP Labs do), add the file to that list instead of adding a second line. Then run `netlab up`: when the lab is configured, netlab starts `ghcr.io/rclab-dev/network-xray:1` and prints `Open http://localhost:8600/ in a browser on this host`. It finds OSPF / BGP by itself (and follows you if you add BGP later), and `netlab down` removes it. With the `multilab` plugin (`plugin: [ multilab ]`, `defaults.multilab.id: N`) each lab gets its own port, 8600 + N (the plugin is needed: without it the labs' management addresses clash). Checked as a netlab tool with FRR labs (ipSpace BGP Labs 3-rr, an OSPF example); SR Linux routers are read too (checked with containerlab). network-xray reads FRR, SR Linux and Cisco IOS-XE (containerlab kind `cisco_iol`): other devices (Linux hosts, cEOS, …) are drawn in the topology and their DeepDive says so. A router that is stopped or does not answer is drawn grey with the reason; one that stops answering keeps its last state, marked as old, and the rest of the picture keeps updating. <!-- nx_v105_readme -->
-Without netlab (any running containerlab lab): `docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$(pwd)":/lab:ro -p 127.0.0.1:8600:8600 ghcr.io/rclab-dev/network-xray:1 --topo /lab/<lab>.clab.yml` (`<lab>.clab.yml` = the topology file in the current folder, e.g. `q21-bgp-lp.clab.yml`; the page opens on this machine only; use `-p 8600:8600` to open it to other machines) — the page has no login, so use a trusted network for remote access. <a id="image-pinning"></a> You can pin the image as `ghcr.io/rclab-dev/network-xray@sha256:<digest>` (the digest is in that version's release notes; a made-up one will not pull) (see the [release page](https://github.com/rclab-dev/network-xray/releases/latest)). For the example labs (`examples/`) the problem band and **✓ Solved** show too (from the `problem.json` next to the topology); a lab without one has no band. The image is built for linux/amd64 and linux/arm64.
+Without netlab (any running containerlab lab), use the [docker run command above](#docker-run) (run it in the topology file's folder). See [security notes](#security-notes). <a id="image-pinning"></a> You can pin the image as `ghcr.io/rclab-dev/network-xray@sha256:<digest>` (the digest is in that version's release notes; a made-up one will not pull) (see the [release page](https://github.com/rclab-dev/network-xray/releases/latest)). For the example labs (`examples/`) the problem band and **✓ Solved** show too (from the `problem.json` next to the topology); a lab without one has no band. The image is built for linux/amd64 and linux/arm64.
 If `netlab up` says the lab is already running, a lab with the same name is still up from another folder (`netlab status --all`): run `netlab down` there first.
-
-**netlab validate tests on the page:** if the lab has `validate:` tests (the ipSpace BGP Labs do), the page shows them as a band above the graph — "3 / 12", one line per test (done = green ✓), **✓ Solved** when all pass — and colours the BGP session or the router a failing test is about. network-xray judges the tests itself every few seconds (FRR routers, `bgp_neighbor` and `bgp_prefix`, using the checks and messages of netlab's FRR rules for those two tests), so the band follows you while you configure. Tests it does not read (ping, OSPF, `show`/`valid`, other devices) stay grey and keep ✓ Solved off — run `netlab validate` for those. Right after the lab starts the band waits instead of judging too early (these waits are network-xray's own, so for a short time its verdict can differ from `netlab validate`): no ✓ Solved for 60 s, a check that a route is *not* there waits until the router's BGP sessions have been up for 30 s (or the test's `wait:`), and ✓ Solved needs all checks to keep passing for 20 s. BGP Labs: use a copy from 2026-10-15 or later (bgplab commit 02b8860) — with an older copy `netlab validate` cannot run the tests that use `bgp.originate` on netlab 26.x. <!-- nx_v105_readme_final --> The tool definition makes `netlab create` / `netlab up` also write `network-xray.json` (the lab data the tests refer to) for this. While the lab is up, that file holds what netlab writes about the lab, passwords in the topology included (it is not shown on the page); `netlab down` removes it — stop the lab with `netlab down` (not only `docker kill` or a power-off), or delete the file yourself. If `netlab up` fails part-way, the tool's clean-up does not run either: delete `network-xray.json` yourself. <!-- nx_review_1017 --> <!-- nx_netlab_validate -->
-
-<!-- nx_netlab_json -->
-**netlab's results come first:** if the lab folder has `network_xray/validate.json` (the output of `netlab validate --format json`, netlab 26.11 or later), the band shows those results as they are — netlab's own verdict, in netlab's words, for every test kind and every device, under "netlab validate results" with how old the results are. When the file gets old, the band stays and is dimmed, with its age shown. Only without the file does network-xray check the `bgp_neighbor` / `bgp_prefix` tests itself (above) — a guide while you configure, not netlab's verdict. network-xray does not run `netlab validate`. With netlab 26.11 or later, netlab's `network_xray` tool keeps the file up to date: `tools: { network_xray: { validate: True } }` runs it every `validate_interval` seconds (default 30) while the lab is up ([netlab's page](https://netlab.tools/extool/network_xray/#validation-results)). This only helps when the topology has `validate:` tests: without them there are no results for the band to show. Otherwise run it yourself in the lab folder, for example: `mkdir -p network_xray; while sleep 30; do netlab validate --format json > network_xray/validate.json.tmp && mv network_xray/validate.json.tmp network_xray/validate.json; done` (each run logs in to the devices, which is heavy on a large lab: pick the interval yourself).
-
-**Rows in the graph:** a netlab lab opens with its routers in rows — top row = groups named like `provider` / `isp*` / `spine(s)` / `external`, bottom row = `leaf(s)` / `customer(s)` / `host(s)` …, the rest in between (`external` is looked at last: in the BGP Labs it means "pre-configured", so a customer router in it can land on top — set the rows as below). To set the rows yourself, give nodes containerlab's `graph-level` label (1 = top row; it wins over the group names): in netlab `nodes.s1.clab.labels: { graph-level: 1 }` (only with this repository's tool definition — the `defaults.sources.extra` line above — which allows `clab.labels`; without it netlab stops at that line), in a containerlab topology `labels: { graph-level: 1 }` under the node. Horizontal / Vertical re-arrange the rows; nodes you drag keep their place in this browser. <!-- nx_netlab_tiers -->
 <a id="security-notes"></a>
 ### Security notes
 
@@ -332,9 +324,9 @@ topology:
         - 127.0.0.1:8600:8600
 ```
 
-When the lab is up, run `sudo containerlab deploy -t xray.clab.yml`, then use **Open Port in Browser** on the node `xray` in the extension (for a lab on this machine it opens `http://localhost:8600`; over Remote SSH, VS Code forwards it). `sudo containerlab destroy -t xray.clab.yml --cleanup` removes only the viewer; the lab keeps running. It is the same container as the `docker run` line above: it is given the Docker socket (root-equivalent on the host, lab machines only), and `127.0.0.1:8600:8600` keeps the page on this machine ([Security notes](#security-notes)). Checked with containerlab 0.83.0 (example q21: the page and the routers' state).
+When the lab is up, run `sudo containerlab deploy -t xray.clab.yml`, then use **Open Port in Browser** on the node `xray` in the extension (for a lab on this machine it opens `http://localhost:8600`; over Remote SSH, VS Code forwards it). `sudo containerlab destroy -t xray.clab.yml --cleanup` removes only the viewer; the lab keeps running. It is the same container as the `docker run` line above; see [security notes](#security-notes). Checked with containerlab 0.83.0 (example q21: the page and the routers' state).
 
-The containerlab Web app has the same action (the node's **Open Browser** in its explorer), and so does the extension when it is connected to a remote lab host, but they open the port on the name of the lab host they are connected to (`http://<lab host>:8600`), so with `127.0.0.1:8600:8600` the page opens only in a browser on the lab host itself. To open it from another machine, publish `8600:8600` instead (the page has no login: a trusted network only).
+The containerlab Web app has the same action (the node's **Open Browser** in its explorer), and so does the extension when it is connected to a remote lab host, but they open the port on the name of the lab host they are connected to (`http://<lab host>:8600`), so with `127.0.0.1:8600:8600` the page opens only in a browser on the lab host itself. To open it from another machine, publish `8600:8600` instead ([security notes](#security-notes)).
 
 <!-- nx_readme_iosxe (2026-10-29 / 2026-10-30) -->
 ## Cisco IOS-XE (IOL)
@@ -348,15 +340,19 @@ can mix FRR, SR Linux and IOL. Example labs: `examples/q5-ospf-iol`, `examples/q
 - **Login:** containerlab's defaults (`admin` / `admin`); set `NX_IOS_USER` / `NX_IOS_PASSWORD` if yours differ. The password is handed to ssh through an askpass file, never on the command line.
 - **What is read** (plain text, every 10 s by default — change it with `NX_IOS_INTERVAL` (seconds)): `show ip ospf neighbor`, `show ip ospf interface` (brief and full),
   `show ip interface brief`, `show ip route`, `show ip bgp summary`, `show ip bgp`, `show ip protocols`, `show bridge-domain`, `show vrf`. ECMP routes, unnumbered interfaces (`ip unnumbered Loopback0`) and OSPF on a bridge-domain interface (`BDI`, shown as e.g. `Ethernet0/2 (BDI500)`) are read.
-  **VRFs are not read yet** — only the global routing table is read, so routes and neighbors inside a VRF are not shown; a lab with VRFs is told so, with their names (from `show vrf`; the management VRF is ignored).
+  **VRFs are not read yet** — only the global routing table is read, so routes and neighbors inside a VRF are not shown; the page says so for a lab with VRFs, with their names (from `show vrf`; the management VRF is ignored).
 - **When something cannot be read** (output cut by `--More--`, a command the image does not know, an empty answer, a line no parser understands) the state carries
   `parse_warnings` and the page shows how many — it does not guess.
 - **Differences from FRR you will see:** IOS's `show ip route` lists only the chosen routes, so the routing table has no "candidate" rows. A shut-down OSPF interface is drawn red, and the OSPF heading counts only the interfaces that are up.
-- In containerlab, only `cisco_iol` has been tried on a real lab; other IOS-XE kinds (`cisco_c8000v`, `cisco_csr1000v`, `cisco_cat9kv`) are not read yet. (In CML, `cml-xray.js` sends more IOS node types to the same reader — see [Cisco CML2](#cisco-cml2-cml-free-works).)
+- In containerlab, only `cisco_iol` has been tested on a real lab; other IOS-XE kinds (`cisco_c8000v`, `cisco_csr1000v`, `cisco_cat9kv`) are not read yet. (In CML, `cml-xray.js` sends more IOS node types to the same reader — see [Cisco CML2](#cisco-cml2-cml-free-works).)
 
 ## Cisco CML2 (CML-Free works)
 
 Already have a lab in **Cisco Modeling Labs** (CML2, including CML-Free)? Open it without containerlab or Docker.
+
+- **On your PC:** Node.js 18 or later, git, and the OpenSSH client (`ssh`, `ssh-keygen`; included in current Windows, macOS and Linux), with CML reachable from it.
+- **In the lab:** the jump host `nx-jump` (Alpine) on an External Connector set to System Bridge (it gets an address on your LAN by DHCP), an unmanaged switch `nx-mgmt`, and on each router `Ethernet0/0` on that switch in a management VRF, SSH, and a user with privilege 15 ([docs/cml.md](docs/cml.md)).
+- **CML-Free:** from CML 2.11, 5 routers and the jump host fit; up to CML 2.10, 4 routers and the jump host ([node limits](docs/cml.md)).
 
 The default SSH reader needs a small management network with the jump host `nx-jump`. Start from [templates/cml/empty-mgmt.yaml](templates/cml/empty-mgmt.yaml), add it by hand ([instructions](docs/cml.md)), or use `node scripts/cml-pack.js mgmt`: it requires both broken and solved lab files, not a single file ([cml-pack guide](docs/cml-pack.md)). Alternatively, `--console` reads through CML consoles without that network; commands appear there, and active consoles are left alone ([details](#read-only)).
 
@@ -401,12 +397,12 @@ The environment wins over what `--setup` kept.
 </details> <!-- nx_cml_ease -->
 
 - **What it does:** reads the lab's nodes and links from the CML REST API and serves the same graph + DeepDive page as for containerlab. It also writes `xray-states.json` next to `xray-states.js` in `--out` (the same document as for containerlab, for Grafana or a script; `--no-json` turns it off). The IOS nodes are read over **SSH on the lab's management network** with read-only
-  `show` commands (the same reader as IOL in containerlab) every 10 s (`--interval`). Tried on a real CML 2.11 lab: `iol-xe`. The reader also accepts `ioll2-xe`, `iosv`, `iosvl2`, `csr1000v` and `cat8000v`, but these have not been tried on a real lab. Other nodes are drawn but not read.
+  `show` commands (the same reader as IOL in containerlab) every 10 s (`--interval`). Tested on a real CML 2.11 lab: `iol-xe`. The same reader is used for `ioll2-xe`, `iosv`, `iosvl2`, `csr1000v` and `cat8000v`, which have not been tested on a real lab yet. Other nodes are drawn but not read.
 - **Default SSH mode:** nothing is typed on the CML consoles. Use them exactly as you would without network-xray. One SSH session per router stays open, so the router logs the login (`%SEC_LOGIN-5-LOGIN_SUCCESS` ...) once when cml-xray starts, not every round.
 - **Read only:** it sends `show` commands and API GETs. It never configures a router. It changes the lab only on nx-jump: to put your public key into it (above, while it still says `<your public key>`), and to restart it when it cannot be reached - no router read for 3 minutes and nothing answering on the jump host's port 22, after the routers had been read - at most once an hour, and not with `--jump` or `--console` (the routers keep running; the page and the terminal say so).
 - **Passwords** are taken from the environment only (never from the command line) and handed to ssh through a short-lived askpass helper.
 - **Certificates:** CML's certificate is issued by CML itself for the name `cml-controller`, so a normal check fails. `--save-cert <file>` saves the certificate CML shows (nothing else is sent; compare the fingerprint with CML if you can), and `CML_CA_FILE=<file>` then accepts that one certificate only (a real CA in `CML_CA_FILE` is checked as usual). `--insecure` skips the check (only on a network you trust). Some security software looks into HTTPS and shows its own certificate: cml-xray then says who issued what it sees. Configure that software to allow the connection to CML; use `--insecure` only as a last resort.
-- Port / address: `--port 8710`, `--listen 127.0.0.1` (this PC only; `0.0.0.0` to open it from another machine — by its IP address: the page answers to `localhost` and IP addresses only, and serves only its own files). The page has no login: with `0.0.0.0` anyone who can reach this PC can see the lab's state (the Pause button works from this PC only).
+- Port / address: `--port 8710`, `--listen 127.0.0.1` (this PC only; `0.0.0.0` to open it from another machine — by its IP address: the page answers to `localhost` and IP addresses only, and serves only its own files). See [security notes](#security-notes); the Pause button works from this PC only.
 
 ### Add a management network to a CML lab
 
@@ -453,7 +449,7 @@ The same X-Ray visualizations power **[RouteCrushLab](https://routecrushlab.com/
 hands-on FRR network-troubleshooting labs you run in your browser to see *why* a
 network behaves the way it does. No install, no signup.
 
-→ **[Start with a BGP best-path lab (English, beta)](https://routecrushlab.com/lab/tl/q21?try=guest&lang=en&ref=oss)**
+→ **[Start with a BGP best-path lab](https://routecrushlab.com/)**
 Two ISPs advertise the same route — watch why traffic takes the slow one, then fix it.
 
 ## Open the gallery locally
@@ -532,11 +528,12 @@ network-xray は、BGP がなぜその経路を選んだか、OSPF の隣接が�
 **試し方は 3 つ** — まず 1。自分で壊して直したくなったら 2:
 1. **見るだけ — すぐ開く・準備なし** — 上の記録済みのデモ、または [記録済みの 30 秒動画](https://rclab-dev.github.io/network-xray/docs/demo-30s.mp4) (1.4 MB・Local Preference を 1 つ変えると最良経路が変わる様子)。自分のルータの出力を貼るページもあります: [`frr-paste.html`](https://rclab-dev.github.io/network-xray/frr-paste.html) (OSPF・経路)・[`bgp-paste.html`](https://rclab-dev.github.io/network-xray/bgp-paste.html) (BGP)。どれもブラウザの中だけで動きます。
 2. **ルータを変えてみる — GitHub Codespaces・2〜3 分ほど** — 本物の 3 台の FRR のラボをブラウザで動かし、設定も変えられます: [ライブ (live) ラボ — GitHub Codespaces](#-ライブ-live-ラボ--github-codespaces)。
-3. **自分の稼働中の containerlab ラボ — 1 行** — ラボのフォルダで実行し、<http://localhost:8600/> を開きます:
+3. <a id="docker-run-ja"></a> **自分の稼働中の containerlab ラボ — 1 行** — ラボのフォルダで実行し、<http://localhost:8600/> を開きます:
    ```bash
    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$(pwd)":/lab:ro -p 127.0.0.1:8600:8600 ghcr.io/rclab-dev/network-xray:1 --topo /lab/<lab>.clab.yml
    ```
-   **動かす前に:** メモリ — FRR のルータ 1 台 20 MB ほど + network-xray は取得の合間は 30 MB ほど・ルータの状態を取得する間 (ルータ 1 台に取得プロセス 1 つ) は 3 台で最大 110 MB ほど・10 台で 260 MB ほど。Windows — WSL2 の中で ([WSL2 の手引き](docs/ja/windows-wsl2.md))。状態を取得できるルータ — FRR・Nokia SR Linux・Cisco IOL ([表](#いつ使うか))。`.clab.yml` は変えません (フォルダは読み取り専用でマウント)。
+   <a id="before-you-run-it-ja"></a>
+   **動かす前に:** メモリ — FRR のルータ 1 台 20 MB ほど + network-xray は取得の合間は 30 MB ほど・ルータの状態を取得する間 (ルータ 1 台に取得プロセス 1 つ) は 3 台で最大 110 MB ほど・10 台で 260 MB ほど (コンテナにメモリの上限を掛ける時はこのピークより上に。例: ルータ 10 台までなら `docker run --memory 300m`・compose なら `deploy.resources.limits.memory: 300m`)。Windows — WSL2 の中で ([WSL2 の手引き](docs/ja/windows-wsl2.md))。状態を取得できるルータ — FRR・Nokia SR Linux・Cisco IOL ([表](#いつ使うか))。`.clab.yml` は変えません (フォルダは読み取り専用でマウント)。
    [イメージの固定](#image-pinning-ja) と [セキュリティの注意](#security-notes-ja) を参照してください。
 
 > [!CAUTION]
@@ -558,7 +555,7 @@ BGP の Router ID の重複 (OSPF で隣接が無く両端の router ID が同�
 - [HandsOn Pack](docs/ja/problem-format.md) は、演習を配布するための問題の形式です。
 - 同じ状態を [MCP](docs/ja/mcp.md#よくある使い方) から使ったり、[Grafana](docs/ja/embed.md#grafana-に入れる) に埋め込んだりできます。
 
-**ライブ (live) の例題ラボ** — clone して `./xray.sh examples/q21-bgp-lp/q21.clab.yml` を実行します (q21 = 例題 21 番・BGP の Local Preference のラボ。[クイックスタート](#クイックスタート-containerlab-で例題を動かす)。`xray.sh` は既定で `127.0.0.1` で待ち受け、ログインはありません。[セキュリティ](#security-notes-ja) を参照してください)。
+**ライブ (live) の例題ラボ** — clone して `./xray.sh examples/q21-bgp-lp/q21.clab.yml` を実行します (q21 = 例題 21 番・BGP の Local Preference のラボ。[クイックスタート](#クイックスタート-containerlab-で例題を動かす)。[セキュリティ](#security-notes-ja) を参照してください)。
 
 ### ▶ ライブ (live) ラボ — GitHub Codespaces
 
@@ -690,8 +687,7 @@ Cisco IOL は `show` (IOL には自分の SSH の session だけの設定 `termi
 
 MCP の `why_path` も同じ区別を `reason_source` (`device` = ルータが報告・`derived` = IOS-XE の collector が表示の列から割り出した・
 `comparison` = network-xray が属性を比べた・`null`) で返します。CLI の `xray-query.js why` は、保存された
-`reason` と、それがどこから来たかを書いた `reason_source` を返します (理由が無ければ `reason: null` と `note`)。詳しくは
-[docs/dev/likely-questions.md](docs/dev/likely-questions.md) (§14・英語)。
+`reason` と、それがどこから来たかを書いた `reason_source` を返します (理由が無ければ `reason: null` と `note`)。
 
 ## 見る
 
@@ -721,11 +717,11 @@ MCP の `why_path` も同じ区別を `reason_source` (`device` = ルータが�
 
 ![記録済みのクイックスタート (前の名前 demo.sh で録った物): git clone → ./demo.sh → ブラウザで開く → ルータをクリック → Ctrl-C と destroy](docs/quickstart.gif)
 
-**必要なもの:** Linux (または Windows の **WSL2** ([WSL2 の手引き](docs/ja/windows-wsl2.md))・Linux の VM)・**Docker**・**[containerlab](https://containerlab.dev/install/)**・**Node.js 18 以上**・空きメモリ **2 GB ほど** (FRR のルータ 1 台が小さなコンテナ 1 つ。FRR 8.4 で `docker stats` で測った値: ルータ 1 台 20 MB ほど・network-xray のコンテナは取得の合間は 30 MB ほど・ルータの状態を取得する間 (ルータ 1 台に Node.js の取得プロセス 1 つ) は 3 台で最大 110 MB ほど・10 台で 260 MB ほど。コンテナにメモリの上限を掛ける時は、このピークより上に。例: ルータ 10 台までなら `docker run --memory 300m`・compose なら `deploy.resources.limits.memory: 300m`)・自分のユーザで `sudo` なしに `docker` が使えること (`docker` グループ: [やり方](docs/ja/troubleshooting.md#docker-socket-permission))。
+**必要なもの:** Linux (または Windows の **WSL2** ([WSL2 の手引き](docs/ja/windows-wsl2.md))・Linux の VM)・**Docker**・**[containerlab](https://containerlab.dev/install/)**・**Node.js 18 以上**・空きメモリ **2 GB ほど** ([メモリの目安](#before-you-run-it-ja))・自分のユーザで `sudo` なしに `docker` が使えること (`docker` グループ: [やり方](docs/ja/troubleshooting.md#docker-socket-permission))。
 
 **どちらで始めるか:** **初めてなら下の `xray.sh` を。** 例題のラボで試すなら下の `xray.sh` (ラボを立てて、画面はポート **8080**)。**もう動いている**ラボを見るなら、上の `docker run` の 1 行 (ポート **8600**) を使ってください — `xray.sh` はラボを作り直す (`containerlab deploy --reconfigure`) ので、手で変えた設定は消えます (`./xray.sh --attach <ラボ>.clab.yml` なら、動いているラボを作り直さずに繋げます)。Releases からダウンロードした 1 問は、その中の `run.sh` で動きます (ポート **50080**)。
 
-> **始める前に:** ラボ用のマシンで使ってください — containerlab は `sudo` で動きます。`xray.sh` はこのマシンの中だけ (`127.0.0.1`、既定ポート: 8080) で画面を配信します。ほかのマシンから開く時は `--bind 0.0.0.0` を付けます。画面にログインは無いので、そのマシンに届く人なら誰でもラボを見られます。信頼できるネットワークの中で使ってください。`--interval <秒>` でルータの状態を取得する間隔を延ばせます (既定 1)。[詳しく](#security-notes-ja)
+> **始める前に:** ラボ用のマシンで使ってください。[セキュリティの注意](#security-notes-ja) を参照してください。`--interval <秒>` でルータの状態を取得する間隔を延ばせます (既定 1)。
 
 ```bash
 git clone https://github.com/rclab-dev/network-xray.git
@@ -754,7 +750,7 @@ git を使わない場合は **[Releases](https://github.com/rclab-dev/network-x
 
 **別の方法で立てたラボ (netlab など):** `xray.sh` はラボを作り直すので、netlab が入れた設定が消えます。こちらは使わず、いつもどおり (`netlab up`) ラボを立ててから、ラボのフォルダで collector と図を手で起動してください:
 
-> **始める前に:** 下の図は `127.0.0.1:8080` で待ち受けます。ほかのマシンから開くため `0.0.0.0:8080` に変える場合、ログインはないため信頼できるネットワークの中で使ってください。[詳しく](#security-notes-ja)
+> **始める前に:** [セキュリティの注意](#security-notes-ja) を参照してください。
 
 ```bash
 node <network-xray>/clab-xray-collect.js clab.yml <network-xray> bgp --exclude-mgmt --watch &
@@ -768,7 +764,7 @@ topology の `prefix:` はどれでも動きます (書かない・`clab`・`""`
 
 <a id="netlab-tool-ja"></a>
 
-> **始める前に (netlab の tool / `docker run`):** コンテナには **Docker ソケット (ホスト上の root 権限と同等)** を渡します — ラボ用のマシンでだけ。画面にはログインがありません。下の `docker run` の例はこのマシンの中だけ (`127.0.0.1`) に公開し、netlab の defaults ファイルも同じです。netlab では、ラボを立てている間 `network-xray.json` にラボの値 (パスワードも) が入ります (network-xray の `netlab-defaults.yml` を使う時は `netlab down` で消えます)。`docker run` なら `-p 8600:8600` の代わりに `-p 127.0.0.1:8600:8600` で、このマシンの中からだけ開けます。[詳しく](#security-notes-ja)
+> **始める前に:** [セキュリティの注意](#security-notes-ja) を参照してください。
 
 **netlab の tool として (Docker のイメージ):** network-xray はコンテナとしても動き、**netlab がラボと一緒に起動**します。netlab の topology に次を足して
 ```yaml
@@ -776,23 +772,17 @@ defaults.sources.extra: [ <network-xray>/docker/netlab-defaults.yml ]   # tool �
 tools:
   network_xray:
 ```
-同梱の defaults ファイルは画面をラボのマシンの中だけに公開します (`-p 127.0.0.1:8600:8600`)。ほかのマシンから開く時は、手元の `docker/netlab-defaults.yml` の `-p` の行を `-p 8600:8600` に変えます。ログインはないため、信頼できるネットワークの中で使ってください。[イメージの固定](#image-pinning-ja) も参照してください。[セキュリティ](#security-notes-ja)
+[イメージの固定](#image-pinning-ja) と [セキュリティの注意](#security-notes-ja) を参照してください。
 
 **CI で使う時:** ラボのフォルダ (`network-xray.json` と netlab のファイル) を CI の成果物に入れないでください。ラボのパスワードが入ります。止める時は `netlab down --cleanup`。
 共有のマシンでは、ラボのフォルダを自分だけが読める様にしてください (例 `chmod 700 <ラボのフォルダ>`)。network-xray のコンテナは root で状態を取得するので、そのままで動きます。
 
 netlab では tool の名前は `network_xray` (アンダースコア) です。netlab の tool の名前は環境変数の名前にも使われるためです。製品・リポジトリ・イメージの名前は network-xray のままです。
-netlab 26.11 以降には、netlab 自身の `network_xray` の tool の定義もあります ([netlab のページ](https://netlab.tools/extool/network_xray/))。そこでは `tools: network_xray:` だけで network-xray が起動します (図と DeepDive)。netlab 自身の定義は画面をホストのすべての IF で開きます。network-xray の defaults ファイル (上) は 127.0.0.1 だけです。ただしこの定義は `network-xray.json` を書きません。network-xray が `validate:` の検査を自分で見るバナー (下) は出ません — `network_xray/validate.json` からの netlab 自身の結果 (下) は出ます。自分で書いた `network-xray.json` は `netlab down` で消えません。network-xray が自分で見るバナーを出すには、上の `defaults.sources.extra` の 1 行を残してください (その tool の定義は `netlab down` でファイルも消します)。<!-- nx_readme_builtin_tool -->
+組み込みの tool・validate の結果・図の行の並びは [netlab の FAQ](docs/ja/faq.md#netlab-tool-の定義validate-の結果図の行) を参照してください。
 (topology に `defaults.sources.extra` の一覧が既にある時 — BGP Labs はそう — は、2 行目を作らずその一覧に足してください)。`netlab up` すると、ラボの設定が終わった後に netlab が `ghcr.io/rclab-dev/network-xray:1` を起動し、`Open http://localhost:8600/ in a browser on this host` と案内します。OSPF / BGP は自分で見分けます (後から BGP を足しても追いかけます)。`netlab down` で一緒に片付きます。`multilab` プラグイン (`plugin: [ multilab ]`・`defaults.multilab.id: N`) を使うと、ラボごとに 8600 + N の番号になります (プラグインが要ります。無いとラボどうしの管理用の IP がぶつかります)。netlab の tool として確かめたのは FRR のラボ (ipSpace の BGP Labs の 3-rr・OSPF の例)。SR Linux の状態も取得できます (containerlab で確かめ済)。network-xray が中の状態を取得するのは FRR・SR Linux・Cisco IOS-XE (containerlab の kind `cisco_iol`) です。ほかの機器 (Linux のホスト・cEOS など) は全体図に出て、DeepDive にもそう出ます。止まっている・応答の無いルータは理由を添えて灰色で出ます。応答が無くなったルータは最後に取得できた状態を「古い」と印を付けて残し、ほかのルータは書き換わり続けます。
-netlab を使わない場合 (動いている containerlab のラボなら何でも): `docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$(pwd)":/lab:ro -p 127.0.0.1:8600:8600 ghcr.io/rclab-dev/network-xray:1 --topo /lab/<lab>.clab.yml` (画面はこのマシンの中からだけ開けます。ほかのマシンから開く時は `-p 8600:8600`) — ログインはないため、ほかのマシンに公開する時は信頼できるネットワークで使ってください。<a id="image-pinning-ja"></a> イメージは `ghcr.io/rclab-dev/network-xray@sha256:<digest>` (digest はその版のリリースノートに書いた値。作った値では取得できません) で固定できます ([リリースページ](https://github.com/rclab-dev/network-xray/releases/latest))。例題 (`examples/`) なら問題のバナーと **✓ Solved** も出ます (topology の隣の `problem.json` から)。それが無いラボにはバナーは出ません。image は linux/amd64 と linux/arm64 です。
+netlab を使わない場合 (動いている containerlab のラボなら何でも) は、[上の docker run の行](#docker-run-ja) を topology のファイルのフォルダで実行します。[セキュリティの注意](#security-notes-ja) を参照してください。<a id="image-pinning-ja"></a> イメージは `ghcr.io/rclab-dev/network-xray@sha256:<digest>` (digest はその版のリリースノートに書いた値。作った値では取得できません) で固定できます ([リリースページ](https://github.com/rclab-dev/network-xray/releases/latest))。例題 (`examples/`) なら問題のバナーと **✓ Solved** も出ます (topology の隣の `problem.json` から)。それが無いラボにはバナーは出ません。image は linux/amd64 と linux/arm64 です。
 `netlab up` が「already running」と言う時は、同じ名前のラボが別のフォルダで動いたままです (`netlab status --all`)。先にそこで `netlab down` してください。
 
-**netlab validate の検査をページに:** ラボに `validate:` の検査がある時 (ipSpace の BGP Labs はある)、図の上にバナーで出します — 「3 / 12」・検査ごとに 1 行 (済んだ物は緑の ✓)・全部通ると **✓ Solved**。不合格 (失敗) となっているテスト項目に関連する BGP セッションやルータにも色が付きます。network-xray が数秒ごとに自分で判定するので (FRR のルータ・`bgp_neighbor` と `bgp_prefix`・netlab の FRR 用の規則からこの 2 種の判定と文を写した物)、設定している間もバナーが追いかけます。network-xray が取得しない検査 (ping・OSPF・`show`/`valid`・ほかの機器) は灰色のままで ✓ Solved を出しません — それは `netlab validate` で確かめてください。ラボを立てた直後は、早すぎる判定をしないようバナーが待ちます (この待ちは network-xray 独自なので、少しの間 `netlab validate` と判定が違うことがあります): 60 秒は ✓ Solved を出さず、経路が「無い」ことの検査はそのルータの BGP が確立して 30 秒 (検査に `wait:` があればその秒数) たってから判定し、✓ Solved は全部の合格が 20 秒続いた時だけ出します。BGP Labs は 2026-10-15 以降の写し (bgplab の commit 02b8860 以降) を使ってください — それより古い写しでは、netlab 26.x の `netlab validate` が `bgp.originate` を使う検査を実行できません。このため tool の定義は `netlab create` / `netlab up` に `network-xray.json` (検査が参照するラボの値) も書かせます。ラボを立てている間、このファイルには netlab が書くラボの値がそのまま入ります (topology のパスワードも。画面には出ません)。`netlab down` で消えます — ラボは `netlab down` で止めてください (`docker kill` や電源断だけだと残ります。その時は手で消してください)。`netlab up` が途中で失敗した時も片付けは走らないので、`network-xray.json` を手で消してください。 <!-- nx_netlab_validate -->
-
-<!-- nx_netlab_json -->
-**netlab の結果が先:** ラボのフォルダに `network_xray/validate.json` (`netlab validate --format json` の出力・netlab 26.11 以降) があれば、バナーはその結果をそのまま出します — netlab 自身の判定を netlab の言葉で、検査の種類も機種も全部。バナーには「netlab validate の結果」と、結果がどれだけ前の物かが出ます。ファイルが古くなってもバナーは消えず、薄くなって経過が出ます。ファイルが無い時だけ、network-xray が `bgp_neighbor` / `bgp_prefix` の検査を自分で見ます (上のとおり) — 設定している間の目安で、netlab の判定ではありません。network-xray は `netlab validate` を実行しません。netlab 26.11 以降なら、netlab の `network_xray` の tool がファイルを新しく保ちます: `tools: { network_xray: { validate: True } }` で、ラボを立てている間 `validate_interval` 秒ごと (既定 30) に実行します ([netlab のページ](https://netlab.tools/extool/network_xray/#validation-results))。これが役に立つのは topology に `validate:` の検査がある時だけです。無ければバナーに出す結果がありません。それ以外は、ラボのフォルダで自分で実行してください。例: `mkdir -p network_xray; while sleep 30; do netlab validate --format json > network_xray/validate.json.tmp && mv network_xray/validate.json.tmp network_xray/validate.json; done` (1 回ごとに機器にログインするので、大きなラボでは重くなります。間隔は自分で選んでください)。
-
-**トポロジ図の行配置:** netlab のラボでは、ルータを行ごとに並べて表示します — 上の段 = `provider` / `isp*` / `spine(s)` / `external` のような名前のグループ、下の段 = `leaf(s)` / `customer(s)` / `host(s)` など、その他は間 (`external` は最後に見ます: BGP Labs では「設定済みの機器」の意味なので、客のルータが上に来ることがあります — その時は次の指定で直せます)。段を自分で決めるには、ノードに containerlab の `graph-level` ラベルを付けます (1 = 上の段・グループ名より優先): netlab では `nodes.s1.clab.labels: { graph-level: 1 }` (この repository の tool の定義 = 上の `defaults.sources.extra` の行を使う時だけ。それが `clab.labels` を使えるようにしています。無いと netlab がその行で止まります)、containerlab の topology ではノードの下に `labels: { graph-level: 1 }`。Horizontal / Vertical で段のまま並べ直し、ドラッグした位置はこのブラウザが覚えます。 <!-- nx_netlab_tiers -->
 <a id="security-notes-ja"></a>
 ### セキュリティの注意
 
@@ -830,9 +820,9 @@ topology:
         - 127.0.0.1:8600:8600
 ```
 
-ラボが動いている所で `sudo containerlab deploy -t xray.clab.yml` を実行し、拡張でノード `xray` の **Open Port in Browser** を使います (このマシンのラボなら `http://localhost:8600` が開きます。Remote SSH では VS Code が転送します)。`sudo containerlab destroy -t xray.clab.yml --cleanup` で消えるのは画面の側だけで、ラボは動いたままです。上の `docker run` の 1 行と同じコンテナです: Docker ソケット (ホスト上の root 権限と同等・ラボ用のマシンでだけ) を渡し、`127.0.0.1:8600:8600` で画面をこのマシンの中だけに置きます ([セキュリティの注意](#security-notes-ja))。containerlab 0.83.0 で確かめました (例題 q21: 画面とルータの状態)。
+ラボが動いている所で `sudo containerlab deploy -t xray.clab.yml` を実行し、拡張でノード `xray` の **Open Port in Browser** を使います (このマシンのラボなら `http://localhost:8600` が開きます。Remote SSH では VS Code が転送します)。`sudo containerlab destroy -t xray.clab.yml --cleanup` で消えるのは画面の側だけで、ラボは動いたままです。上の `docker run` の 1 行と同じコンテナです ([セキュリティの注意](#security-notes-ja))。containerlab 0.83.0 で確かめました (例題 q21: 画面とルータの状態)。
 
-containerlab の Web app にも同じ操作 (explorer のノードの **Open Browser**) があり、拡張も遠くのラボのホストに繋いでいる時は同じですが、繋いでいるラボのホストの名前でポートを開きます (`http://<ラボのホスト>:8600`)。`127.0.0.1:8600:8600` だと、ラボのホスト自身のブラウザでだけ開けます。ほかのマシンから開く時は `8600:8600` で公開してください (画面にログインは無いので、信頼できるネットワークでだけ)。
+containerlab の Web app にも同じ操作 (explorer のノードの **Open Browser**) があり、拡張も遠くのラボのホストに繋いでいる時は同じですが、繋いでいるラボのホストの名前でポートを開きます (`http://<ラボのホスト>:8600`)。`127.0.0.1:8600:8600` だと、ラボのホスト自身のブラウザでだけ開けます。ほかのマシンから開く時は `8600:8600` で公開してください ([セキュリティの注意](#security-notes-ja))。
 
 ## Cisco IOS-XE (IOL)
 
@@ -853,6 +843,10 @@ network-xray は containerlab の **Cisco IOS-XE** のルータの状態も取�
 ## Cisco CML2 (CML-Free でも)
 
 **Cisco Modeling Labs** (CML2・CML-Free も) にラボがあるなら、containerlab も Docker も無しで開けます。
+
+- **自分の PC:** Node.js 18 以上・git・OpenSSH のクライアント (`ssh`・`ssh-keygen`。今の Windows・macOS・Linux には入っています)。PC から CML に届くこと。
+- **ラボの中:** 中継ノード `nx-jump` (Alpine) を System Bridge の External Connector につなぐ (LAN の DHCP で IP アドレスを取ります)・管理なしのスイッチ `nx-mgmt`・各ルータの `Ethernet0/0` をそのスイッチにつなぎ、管理用の VRF・SSH・privilege 15 のユーザ ([docs/ja/cml.md](docs/ja/cml.md))。
+- **CML-Free:** CML 2.11 からはルータ 5 台 + nx-jump、CML 2.10 まではルータ 4 台 + nx-jump が入ります ([台数の枠](docs/ja/cml.md))。
 
 既定の SSH での取得には、中継ノード `nx-jump` の入った小さな管理用ネットワークが要ります。[templates/cml/empty-mgmt.yaml](templates/cml/empty-mgmt.yaml) から始めるか、手で足すか ([手順](docs/ja/cml.md))、`node scripts/cml-pack.js mgmt` を使います (壊れた版と直した版の 2 つのファイルが要り、1 つだけでは動きません・[cml-pack の手引き](docs/ja/cml-pack.md))。そのネットワークが無い時は `--console` で CML のコンソール越しに取得できます (コマンドはコンソールに出ます・人が使っているコンソールには触りません・[詳しく](#読み取り専用-その意味と例外))。
 
@@ -911,8 +905,7 @@ node cml-xray.js --lab "<CML でのラボのタイトル>"
   HTTPS の中を見るセキュリティのツールが入っていると、そのツールの証明書が見えます: cml-xray は見えた証明書の発行者を出します。その時は
   ツールに CML を通してもらってください (`--insecure` は最後の手)。
 - ポート / アドレス: `--port 8710`・`--listen 127.0.0.1` (この PC だけ。ほかのマシンから開くなら `0.0.0.0` にして IP アドレスで開く: ページは
-  `localhost` と IP アドレスにだけ答え、ページのファイルしか返しません)。ページにログインはありません: `0.0.0.0` にすると、この PC に届く人は
-  誰でもラボの状態を見られます (一時停止のボタンはこの PC からだけ)。
+  `localhost` と IP アドレスにだけ答え、ページのファイルしか返しません)。[セキュリティの注意](#security-notes-ja) を参照してください (一時停止のボタンはこの PC からだけ)。
 
 ### CML のラボに管理用ネットワークを足す
 
@@ -957,7 +950,7 @@ node cml-xray.js --lab "<CML でのラボのタイトル>"
 
 同じ X-Ray の可視化が **[RouteCrushLab](https://routecrushlab.com/?ref=oss&lang=ja)** で動いています — ブラウザで動かす FRR のトラブルシュートのラボで、ネットワークが*なぜ*そう動くかを見られます。インストール不要・登録不要。
 
-→ **[BGP の best path のラボから始める](https://routecrushlab.com/lab/tl/q21?try=guest&lang=ja&ref=oss)**
+→ **[BGP の best path のラボから始める](https://routecrushlab.com/)**
 2 つの ISP が同じ経路を広告します — なぜ遅い方を通るのかを見て、直してください。
 
 ## ギャラリーを手元で開く
