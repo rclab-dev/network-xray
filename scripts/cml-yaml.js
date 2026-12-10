@@ -87,14 +87,14 @@ function parse(text) {
       return null;
     }
     if (rest[0] === '"' || rest[0] === "'") {   // a quoted value may go on over more lines
-      var q = rest[0], acc = rest;
-      while (!closed(acc, q)) {
+      var q = rest[0], raw = [rest];
+      while (!closed(raw.join('\n'), q)) {
         if (pos >= lines.length) throw YamlError('unclosed ' + q, n);
-        var nx = lines[pos++].raw.trim();
-        acc += (nx === '' ? '\n' : (/\n$/.test(acc) ? '' : ' ')) + nx;
+        raw.push(lines[pos++].raw.replace(/^\s+/, ''));
       }
-      if (q === '"') acc = acc.replace(/\\\n\s*/g, '');
-      return scalar(acc.replace(/ ?\n ?/g, '\n'), n);
+      if (raw.length === 1) return scalar(rest, n);
+      var all = raw.join('\n');
+      return quotedMulti(all.slice(1, closeAt(all, q)), q, n);
     }
     if (rest[0] === '[' || rest[0] === '{') return scalar(rest, n);
     var parts = [rest];   // a plain value folded over the next more-indented lines
@@ -108,6 +108,37 @@ function parse(text) {
       parts.push(tr); pos++;
     }
     return scalar(parts.join(' ').replace(/ \n /g, '\n').replace(/ \n/g, '\n'), n);
+  }
+  function closeAt(s, q) {   // the index of the closing quote
+    for (var k = 1; k < s.length; k++) {
+      if (q === '"' && s[k] === '\\') { k++; continue; }
+      if (s[k] === q) { if (q === "'" && s[k + 1] === "'") { k++; continue; } return k; }
+    }
+    return s.length;
+  }
+  /* a quoted value over several lines (the lines after the first already without their indent): a line break is a space,
+     an empty line is a newline; in "double quotes" a \ at the end of a line joins the next line with nothing between, and
+     the escapes are YAML's (\  is a space, \t a tab, \xHH, \uHHHH ...) */
+  function quotedMulti(body, q, n) {
+    var L = body.split('\n'), out = '';
+    for (var i = 0; i < L.length; i++) {
+      var line = L[i], joined = false;
+      if (q === '"') { var bs = /\\*$/.exec(line)[0].length; if (bs % 2 === 1) { line = line.slice(0, -1); joined = true; } }
+      if (i < L.length - 1 && !joined) line = line.replace(/[ \t]+$/, '');
+      out += q === '"' ? unescapeDq(line, n) : line.replace(/''/g, "'");
+      if (i === L.length - 1 || joined) continue;
+      var empties = 0; while (i + 1 < L.length - 1 && L[i + 1] === '') { empties++; i++; }
+      out += empties ? new Array(empties + 1).join('\n') : ' ';
+    }
+    return out;
+  }
+  function unescapeDq(s, n) {
+    var map = { '0': '\0', a: '\x07', b: '\b', t: '\t', '\t': '\t', n: '\n', v: '\v', f: '\f', r: '\r', e: '\x1b', ' ': ' ', '"': '"', '/': '/', '\\': '\\', N: '\x85', _: '\xa0', L: ' ', P: ' ' };
+    return s.replace(/\\(x[0-9a-fA-F]{2}|u[0-9a-fA-F]{4}|U[0-9a-fA-F]{8}|.)/g, function (m, e) {
+      if (e.length > 1) return String.fromCodePoint(parseInt(e.slice(1), 16));
+      if (e in map) return map[e];
+      throw YamlError('an escape it does not read: \\' + e, n);
+    });
   }
   function closed(s, q) {
     for (var k = 1; k < s.length; k++) {

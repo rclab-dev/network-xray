@@ -306,3 +306,34 @@ test('build: every SSH public key type and a private key block stop it', functio
   fs.writeFileSync(yf, orig);
   assert.ok(pack.build(w.out, path.join(w.dir, 'd'), {}).files.length >= 4);
 });
+
+test('cml-yaml: a "double quoted" value over lines as CML writes it (\\ at a line end joins, "\\ " keeps a space, \\n escapes)', function () {
+  var t = 'lab:\n  notes: "# Guide\\n\\nStep 1 configure\\\n    \\ VLANs on SW1\\n\\tdone\\n\\\n    \\nNext line\n    and folded"\n  title: x\n';
+  var d = Y.parse(t);
+  assert.strictEqual(d.lab.notes, '# Guide\n\nStep 1 configure VLANs on SW1\n\tdone\n\nNext line and folded');
+  assert.strictEqual(d.lab.title, 'x');
+  assert.strictEqual(Y.parse("a: 'one\n  two\n\n  three'\n").a, 'one two\nthree', 'single quotes fold the same way');
+  assert.throws(function () { Y.parse('a: "bad \\q escape\n  more"\n'); }, /an escape it does not read/);
+});
+
+test('mgmt: every port used on iosv / iosvl2 -> one port is added with the name CML uses; a switch port gets no switchport', function () {
+  var lab = function (def, labels, linkAll) {
+    var d = Y.parse(labYaml().replace(/iol-xe/g, def));
+    d.nodes.forEach(function (n) { n.interfaces = labels.map(function (l, k) { return { id: 'i' + k, label: l, type: 'physical', slot: k }; }); n.configuration[0].content = 'hostname ' + n.label + '\nend'; });
+    d.links = linkAll ? labels.map(function (l, k) { return { id: 'l' + k, n1: 'n0', i1: 'i' + k, n2: 'n1', i2: 'i' + k }; }) : [];
+    return Y.dump(d);
+  };
+  var v = lab('iosv', ['GigabitEthernet0/0', 'GigabitEthernet0/1'], true), p = tmpPair(v, v);
+  var r = pack.mgmt(p.b, p.s, { iosPassword: 'a' });
+  assert.deepStrictEqual(r.meta.mgmt.routers.map(function (x) { return [x.port, x.added_port]; }), [['GigabitEthernet0/2', true], ['GigabitEthernet0/2', true]]);
+  var labels = []; for (var k = 0; k < 5; k++) labels.push('GigabitEthernet' + Math.floor(k / 4) + '/' + (k % 4));
+  var sw = lab('iosvl2', labels, true), p2 = tmpPair(sw, sw);
+  var r2 = pack.mgmt(p2.b, p2.s, { iosPassword: 'a' });
+  assert.strictEqual(r2.meta.mgmt.routers[0].port, 'GigabitEthernet1/1', 'iosvl2 names its ports 0/0..0/3, 1/0..');
+  assert.ok(/\ninterface GigabitEthernet1\/1\n no switchport\n vrf forwarding MGMT\n/.test(r2.broken.nodes[0].configuration[0].content));
+  var full = []; for (k = 0; k < 16; k++) full.push('GigabitEthernet0/' + k);
+  var f16 = lab('iosv', full, true), p3 = tmpPair(f16, f16);
+  stop(function () { pack.mgmt(p3.b, p3.s, { iosPassword: 'a' }); }, /iosv has no more \(16\)/);
+  var own = labYaml({ r1cfg: ['hostname r1', 'username me secret x', 'end'] }), p4 = tmpPair(own, own);
+  stop(function () { pack.mgmt(p4.b, p4.s, { iosPassword: 'a' }); }, /--keep-login: your login stays as it is and only the management port and SSH are added \(then set NX_IOS_USER \/ NX_IOS_PASSWORD/);
+});

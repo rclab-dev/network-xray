@@ -93,6 +93,13 @@ function canonIf(n) {   // "e0/0", "Eth0/0", "Gi1" -> the label CML uses
 }
 
 /* a free physical port for the management network, the same in both files */
+const ADD_PORT = {   // the port names CML gives these node types, slot by slot, and how many they can have
+  'iol-xe': { max: 32, name: s => 'Ethernet' + Math.floor(s / 4) + '/' + (s % 4) },
+  'ioll2-xe': { max: 32, name: s => 'Ethernet' + Math.floor(s / 4) + '/' + (s % 4) },
+  iosv: { max: 16, name: s => 'GigabitEthernet0/' + s },
+  iosvl2: { max: 16, name: s => 'GigabitEthernet' + Math.floor(s / 4) + '/' + (s % 4) }
+};
+const L2_DEFS = ['ioll2-xe', 'iosvl2'];   // switches: a port is a switchport until "no switchport"
 function pickPort(docs, label, wanted) {
   const nodes = docs.map(d => byLabel(d)[label]);
   const used = new Set();
@@ -107,9 +114,12 @@ function pickPort(docs, label, wanted) {
   if (first && !used.has(first.label)) return { label: first.label, add: false };
   const free = phys.filter(i => !used.has(i.label));
   if (free.length) return { label: free[free.length - 1].label, add: false };
-  if (nodes[0].node_definition === 'iol-xe' || nodes[0].node_definition === 'ioll2-xe') {   // add one more port
+  /* every port is used: add one more, named as CML names that node type's ports, up to what the node type has */
+  const def = nodes[0].node_definition, add = ADD_PORT[def];
+  if (add) {
     const slot = phys.reduce((m, i) => Math.max(m, typeof i.slot === 'number' ? i.slot : -1), -1) + 1;
-    return { label: 'Ethernet' + Math.floor(slot / 4) + '/' + (slot % 4), add: true, slot: slot };
+    if (slot < add.max) return { label: add.name(slot), add: true, slot: slot };
+    die(label + ': every port is used by the lab and ' + def + ' has no more (' + add.max + ') - free one in CML or pass --mgmt-port');
   }
   die(label + ': every port is used by the lab - add a port in CML or pass --mgmt-port');
 }
@@ -161,14 +171,14 @@ function jumpConfig(net) {
   ].join('\n');
 }
 
-function routerMgmtLines(port, ip, cfg, opt) {
+function routerMgmtLines(port, ip, cfg, opt, def) {
   const host = /^hostname\s+(\S+)/m.exec(cfg);
   const factoryName = !host || host[1] === 'Router';   // IOS makes no default key under "Router"
   const key = factoryName
     ? ['crypto key generate rsa general-keys label nx-ssh modulus 3072', 'ip ssh rsa keypair-name nx-ssh']
     : ['crypto key generate rsa modulus 3072'];
   const lines = ['vrf definition MGMT', ' address-family ipv4', ' exit-address-family',
-    'interface ' + port, ' vrf forwarding MGMT', ' ip address ' + ip + ' 255.255.255.0', ' no shutdown'];
+    'interface ' + port].concat(L2_DEFS.indexOf(def) >= 0 ? [' no switchport'] : [], [' vrf forwarding MGMT', ' ip address ' + ip + ' 255.255.255.0', ' no shutdown']);
   if (!/^ip domain[ -]name\s/m.test(cfg)) lines.push('ip domain name lab.local');
   lines.push.apply(lines, key);
   lines.push('ip ssh version 2');
@@ -281,9 +291,9 @@ function mgmt(brokenFile, solvedFile, opt) {
       const iface = r.interfaces.find(i => i.label === pt.label);
       d.links.push({ id: 'l' + lid++, n1: sw.id, i1: 'i' + (k + 1), n2: r.id, i2: iface.id });
       const cfg = configText(r);
-      if (!opt.keepLogin && /^(username\s|line vty)/m.test(cfg)) die(r0.label + ': the lab configures its own login (username / line vty) - pass --keep-login to keep it');
+      if (!opt.keepLogin && /^(username\s|line vty)/m.test(cfg)) die(r0.label + ': the lab configures its own login (username / line vty) - pass --keep-login: your login stays as it is and only the management port and SSH are added (then set NX_IOS_USER / NX_IOS_PASSWORD to that login for cml-xray)');
       if (/^vrf definition MGMT\b|^ip vrf MGMT\b/m.test(cfg)) die(r0.label + ': the lab already has a VRF named MGMT');
-      setConfigText(r, addToConfig(cfg, routerMgmtLines(pt.label, ips[r0.label], cfg, opt)));
+      setConfigText(r, addToConfig(cfg, routerMgmtLines(pt.label, ips[r0.label], cfg, opt, r.node_definition)));
     });
     d.lab = d.lab || {};
     const note = 'nx-jump, nx-mgmt and nx-lan are the management network: network-xray reads the routers over SSH through nx-jump ('
