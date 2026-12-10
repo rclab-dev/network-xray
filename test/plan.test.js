@@ -198,9 +198,10 @@ test('checks[]: each condition met now or not, with the lines tied to it (real q
   assert.deepEqual(r.checks.map((c) => c.met_now), [false, false, false]);
   assert.deepEqual(r.checks.map((c) => c.lines), [[2, 3], [2, 3], [4]], 'eth2 conditions <- the area lines; the eth1 route <- the static');
   const q = explainPlan(REAL('q21-bgp-lp'), 'r1', 'route-map LOW-LP permit 10\n set local-preference 90', { problem: PROB('q21-bgp-lp') });
-  const best = q.checks.filter((c) => !c.met_now)[0];
-  assert.ok(best && /best/.test(JSON.stringify(best.condition)), 'the best-path condition is not met now');
-  assert.deepEqual(best.lines, [], 'no line of the plan is tied to it (the route-map line is ?)');
+  const route = q.checks.filter((c) => !c.met_now)[0];
+  assert.ok(route && /routing_table.*"out_iface","eq","eth1"/.test(JSON.stringify(route.condition)), 'the route out of eth1 (towards r2) is not met now');
+  assert.deepEqual(route.lines, [], 'no line of the plan is tied to it (the route-map line is ?)');
+  assert.deepEqual(q.checks.map((c) => c.met_now), [false, true], 'the backup path through r3 is there already');
   const panel = require('../xray-node-panel.js').toHtml(REAL('q12-ospf-static').r1, { figure: true, plan: r });
   assert.match(panel, /The check now/);
   assert.match(panel, /✕ not met<\/span> r1 routing_table some prefix=3\.3\.3\.3\/32 out_iface=eth1 <span class="xnp-plan-why">← ip route 3\.3\.3\.3\/32 10\.10\.0\.20 120<\/span>/);
