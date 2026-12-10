@@ -20,6 +20,11 @@ drawn as a cylinder or a box); it never changes what they say. These are the rul
 | What a line of a proposed fix is for | **Proposed fix** panel: each line with `fixes` / `for a requirement` / `no link found` / `?` and why; the link it touches marked `· fix` / `· for a requirement` | `explain_plan`: `tag` and `because` per line |
 | Changed since a kept state | **Changed since the baseline** (the page), **What changed on \<router\>** (render `--before`) | `changes[]` (diff / state_diff) |
 
+On the DeepDive page, **What's wrong**, the change since a kept state and the readings (such as "Hello sent, no
+neighbor") are in the **💡 Hints** window: drag it by its title, fold it, or hide it; the **💡 Hints** button next to
+Close shows it again. The Routing Engine panel keeps the device state, one name and value per row. On, off and the
+moved place last only while the page is open (nothing is saved). On a narrow screen the window sits at the bottom.
+
 Rules behind the table:
 
 1. **The winner is the router's.** network-xray never picks a path; it marks the one the router marked best and explains

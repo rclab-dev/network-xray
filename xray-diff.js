@@ -233,9 +233,9 @@
       ospf_adjacency_new: 'OSPF の neighbor が増えた', ospf_if_joined: 'OSPF に入った', bgp_session_up: 'BGP', bgp_peer_added: 'BGP の相手が増えた',
       route_added: '経路が増えた', iface_address: 'アドレス' }
   };
-  var TONE = { node_removed: 'bad', node_unread: 'bad', iface_down: 'bad', ospf_if_left: 'bad', ospf_if_value: 'bad', bgp_peer_removed: 'bad',
+  var TONE = { node_removed: 'bad', node_unread: 'bad', iface_down: 'bad', ospf_if_left: 'bad', bgp_peer_removed: 'bad',
     ospf_adjacency_lost: 'bad', bgp_session_down: 'bad', route_removed: 'bad', iface_up: 'good', ospf_adjacency_up: 'good',
-    bgp_session_up: 'good', ospf_adjacency_new: 'good' };
+    bgp_session_up: 'good', ospf_adjacency_new: 'good' };   /* ospf_if_value (a value that changed) = note (yellow): a change is not bad by itself (hello 10 -> 5 was the fix) */
   var base = null, listeners = [];
   function fire() { listeners.slice().forEach(function (fn) { try { fn(base); } catch (e) {} }); }
   function setBaseline(states) {

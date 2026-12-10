@@ -11,7 +11,7 @@ rclab-dev/network-xray には、テレメトリも、アクセス解析も、ア
 
 - 頁が読み込む物は、あなたが起こした graph のサーバ (`./xray.sh`・コンテナ・`containerlab graph`) からだけです: 頁・
   スクリプト・スタイル・フォント・`xray-states.js`。CDN・Web フォント・アクセス解析はありません。
-- **例外 1 つ (押した時だけ):** RouteCrushLab の問題 (RCL のリンクのある `problem.json`) を解いた後に出る **Preview**
+- **例外 1 つ (押した時だけ):** RouteCrushLab の問題 (RCL のリンクのある `problem.json`) を解いた後に出る **サンプル動画を見る**
   のボタンは、`https://routecrushlab.com/static/pip/` の短い動画を再生します。ボタンを押すまでは何も取りに行きません。
 
 ## ルータを読む (collector)

@@ -1042,7 +1042,7 @@ window.__initNeXtOverview = function (data) {
     sc.appendChild(tx);
     if (pj.rcl_qid && nxIsRclLink(u)) {   /* nx_solved_cta_rcl_only (v1.0.12): another package cannot put the RouteCrushLab preview next to its own link */
       var b = document.createElement('button'); b.type = 'button'; b.className = 'nxp-solved-prev';
-      b.textContent = L === 'ja' ? '\u25b6 \u52d5\u753b\u3067\u898b\u308b' : '\u25b6 Preview';
+      b.textContent = L === 'ja' ? '\u25b6 \u30b5\u30f3\u30d7\u30eb\u52d5\u753b\u3092\u898b\u308b' : '\u25b6 Watch a sample video';
       b.onclick = function(){ nxSolvedPip(u); }; sc.appendChild(b);
     }
   }

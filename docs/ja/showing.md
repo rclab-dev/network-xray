@@ -19,6 +19,10 @@ network-xray は同じ状態をいくつかの形で見せます: DeepDive (頁�
 | 直す案の各行が何のためか | **Proposed fix** の欄: 各行に `fixes` / `for a requirement` / `no link found` / `?` とわけ。触る線に `· fix` / `· for a requirement` | `explain_plan`: 行ごとの `tag` と `because` |
 | 控えた状態から変わった | **Changed since the baseline** (頁)・**What changed on \<router\>** (render の `--before`) | `changes[]` (diff / state_diff) |
 
+DeepDive の頁では、**What's wrong** (問題のある所)・控えた状態からの変化・読み (「Hello 送信中・相手なし」等) は **💡 ヒント** の窓に出ます:
+見出しをつまんで動かす・たたむ・消す。消しても Close の隣の **💡 ヒント** の釦でまた出せます。Routing Engine の欄は機器の状態
+(1 行に名前と値) だけ。ON / OFF と動かした位置は頁を開いている間だけ覚えます (どこにも保存しません)。幅の狭い画面では窓は画面の下に出ます。
+
 決まりの元:
 
 1. **勝ちはルータが決めたもの。** network-xray は経路を選びません。ルータが best とした物に印を付け、データの属性からわけを説明します。

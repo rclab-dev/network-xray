@@ -12,7 +12,7 @@ that is not listed below. It reads the source text: it finds the known patterns,
 - Everything the page loads comes from the graph server you started (`./xray.sh`, the container, or `containerlab graph`):
   the page, its scripts, styles, fonts and `xray-states.js`. No CDN, no web fonts, no analytics.
 - **One exception, only when you press it:** on a RouteCrushLab problem (a `problem.json` with an RCL link), once it is
-  solved, a **Preview** button can play a short video from `https://routecrushlab.com/static/pip/`. Nothing is fetched
+  solved, a **Watch a sample video** button can play a short video from `https://routecrushlab.com/static/pip/`. Nothing is fetched
   before you press the button.
 
 ## Reading the routers (the collector)
