@@ -89,7 +89,7 @@ Not affiliated with or endorsed by Cisco. CML and IOS are trademarks of Cisco.
 - It only sends `show` commands to routers and collects the output. It does not change their configuration. It only reads from the CML API (GET).
 - It only displays what it collects on your PC (`http://127.0.0.1:8710/`). It does not send it to an external service.
 - It does not save passwords. `--setup` only remembers the CML address, user, certificate file, and key file locations (`~/.network-xray/cml.json`).
-- It changes the lab in one place: it replaces `<your public key>` in the X-Ray jump host `nx-jump` configuration with your public key (and recreates only nx-jump at that point = Wipe → Start). Also, from v1.9.3, if cml-xray cannot reach nx-jump for three minutes after a first successful read, it restarts nx-jump only (→ [35](#q35)). The routers are not changed.
+- It changes the lab in one place: it replaces `<your public key>` in the X-Ray jump host `nx-jump` configuration with your public key (and recreates only nx-jump at that point = Wipe → Start). Also, from v1.9.3, if no router has been read for three minutes after a first successful read and nx-jump does not answer on port 22, cml-xray restarts nx-jump only (at most once an hour; not with `--console` or `--jump`; → [35](#q35)). The routers are not changed.
 - The jump host `nx-jump` is a small Linux host that lets your PC reach the routers' management links (`Ethernet0/0`). It accepts your key, not a password. If you do not need it, use `lab-plain.yaml` (no jump host; cml-pack makes it).
 
 ### <a id="q2"></a>2. Which CML versions work? Is CML-Free enough? What are the PC requirements and cost?
@@ -244,7 +244,7 @@ This means X-Ray cannot collect the state of that router. If it is still startin
 
 ### <a id="q35"></a>35. After the lab ran for a long time, X-Ray stopped responding / every router turned gray
 
-In labs started with v1.9.3 or later, cml-xray follows the jump host `nx-jump` (when its address changes, the log shows `jump host nx-jump moved: <old> -> <new>`), and if it cannot reach it for three minutes after a first successful read, it restarts `nx-jump` automatically (at most once an hour; not with `--console` or `--jump`). Labs started earlier are also restarted automatically, on the same conditions, by cml-xray v1.9.3 or later (wait a moment; it polls again). If that does not bring it back, Stop and then Start `nx-jump` only in CML (the routers keep running). Leave cml-xray running; it polls again shortly.
+In labs started with v1.9.3 or later, cml-xray follows the jump host `nx-jump` (when its address changes, the log shows `jump host nx-jump moved: <old> -> <new>`), and if no router has been read for three minutes after a first successful read and `nx-jump` does not answer on port 22, it restarts `nx-jump` automatically (at most once an hour; not with `--console` or `--jump`). Labs started earlier are also restarted automatically, on the same conditions, by cml-xray v1.9.3 or later (wait a moment; it polls again). If that does not bring it back, Stop and then Start `nx-jump` only in CML (the routers keep running). Leave cml-xray running; it polls again shortly.
 
 ### <a id="q36"></a>36. A message above a router says it is not read (unsupported configuration)
 

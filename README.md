@@ -2,7 +2,7 @@
 
 <img src="docs/logo/logo.svg" width="96" alt="network-xray logo">
 
-network-xray explains why BGP chose a path and why an OSPF adjacency is not Full, from the live state of the routers in a containerlab, netlab or Cisco CML2 lab (FRR, Nokia SR Linux, Cisco IOS-XE). It only reads (`show` commands), changes no configuration and needs no agent on the routers. Click a router to open its **DeepDive**, the per-router panel.
+network-xray explains why BGP chose a path and why an OSPF adjacency is not Full, from the live state of the routers in a containerlab, netlab or Cisco CML2 lab (FRR, Nokia SR Linux, Cisco IOS-XE). It only reads (`show` commands; `info from state` on SR Linux), changes no configuration and needs no agent on the routers. Click a router to open its **DeepDive**, the per-router panel.
 
 - **Why is an OSPF adjacency not coming up?** It names the value that differs between the two ends, e.g. `r1 Ethernet0/1 ⇔ r2 Ethernet0/1: OSPF no adjacency — hello 10 ⇔ 5, dead 40 ⇔ 20`.
 - **Why did BGP pick this path?** It shows the candidates each router had, the winner and the reason (here, Local Preference).
