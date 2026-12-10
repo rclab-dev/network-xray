@@ -12224,11 +12224,19 @@ function _xrayUnifiedReClearHost0(host) {
   try {
     var re = document.getElementById("de-re-panel"), sv = host && host.querySelector("svg"), de = re && re.parentElement;
     if (!re || !sv || !de) return;
-    var ts = sv.querySelectorAll("text"), hn = ts.length ? ts[ts.length - 1] : null;
+    /* nx_simple_re_host_text (v1.9.3): the hostname is the text that reads the router's name (not just the last text:
+       on a solved CML lab the last text can be a route label or an empty one); when none reads it, the last non-empty text */
+    var ts = [].slice.call(sv.querySelectorAll("text")), name = String(window._xrayTargetNode || "").replace(/^topo-node-/, "");
+    var hn = ts.filter(function (t) { return name && (t.textContent || "").trim() === name; })[0] ||
+      ts.filter(function (t) { return (t.textContent || "").trim(); }).pop() || null;
     if (!hn) return;
     var hr = hn.getBoundingClientRect(), rr = re.getBoundingClientRect(), dr = de.getBoundingClientRect();
     if (!hr.width || !rr.width) return;
-    if (Math.min(rr.right, hr.right) - Math.max(rr.left, hr.left) > 6 && rr.top < hr.bottom && rr.bottom > hr.top) re.style.top = Math.ceil(hr.bottom - dr.top + 6) + "px";
+    if (Math.min(rr.right, hr.right) - Math.max(rr.left, hr.left) > 6 && rr.top < hr.bottom && rr.bottom > hr.top) {
+      /* never push the panel out of the DeepDive: keep at least its title row inside */
+      var top = Math.ceil(hr.bottom - dr.top + 6), maxTop = Math.max(0, Math.floor(dr.height - 60));
+      re.style.top = Math.min(top, maxTop) + "px";
+    }
   } catch (_e) {}
 }
 
