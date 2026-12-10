@@ -88,6 +88,9 @@ test('--check: each failure stops there with its number and a fix line; the rest
   assert.strictEqual(lines(r1), 'NG C1');
   var t1 = cml.checkText(r1, 'q5');
   assert.ok(/NG  \[C1\] cannot reach CML at 192\.0\.2\.10/.test(t1) && /fix: CML_HOST is the address only/.test(t1) && /-   \[C9\] \(not checked\)/.test(t1) && /not ready/.test(t1));
+  assert.ok(/more: https:\/\/github\.com\/rclab-dev\/network-xray\/blob\/main\/docs\/cml-faq\.md#c1/.test(t1), 'an NG line points at its FAQ answer');
+  var faq = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs', 'cml-faq.md'), 'utf8');
+  ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9'].forEach(function (c) { assert.ok(faq.indexOf('<a id="' + c + '"></a>') >= 0, 'docs/cml-faq.md has #' + c); });
   var r2 = await cml.runCheck(checkApi({ ping: Object.assign(new Error('self-signed certificate in certificate chain'), { code: 'SELF_SIGNED_CERT_IN_CHAIN' }) }), { lab: 'q5' });
   assert.strictEqual(lines(r2), 'ok C1,NG C2');
   assert.strictEqual(lines(await cml.runCheck(checkApi({ login: true }), { lab: 'q5' })), 'ok C1,ok C2,NG C3');

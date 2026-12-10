@@ -80,6 +80,8 @@ text is empty, or if the check does not tell the two labs apart.
 each one's `Ethernet0/0` to a free port of `nx-mgmt`, and copy r1's management lines with the next address. Building
 your lab without these nodes and letting `mgmt` add them is just as good.
 
+When something does not work: the [CML FAQ](cml-faq.md) (the `--check` codes [C1]–[C9] link to their answers).
+
 ## What it does not do
 
 - It does not include CML or IOS images: the lab files name the node types only. The people who get your lab need

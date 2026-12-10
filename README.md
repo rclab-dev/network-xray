@@ -413,6 +413,7 @@ Start the lab in CML first, then open **http://127.0.0.1:8710/**. The view fills
 
 - **`--setup`** asks CML's address (like `192.0.2.10`, no `https://`) and user, shows the certificate CML gives with its fingerprint (compare it with CML, then keep it), and makes a key for the lab's jump host (`~/.ssh/nx_jump`, readable by you only). It writes these places to `~/.network-xray/cml.json` and keeps **no password**: each run asks for it.
 - **`--check`** reads only. Each line is `ok` or `NG` with a number (`[C1]`..`[C9]`: CML answers, its certificate, the login, the lab, one lab with that title, started, its nodes up, nx-jump, your key) and, for `NG`, how to fix it.
+- **Something does not work?** The [CML FAQ](docs/cml-faq.md) has the messages cml-xray prints as its headings, and each `--check` code ([C1]–[C9]) links to its answer. <!-- nx_cml_faq -->
 - **The lab needs a small management network** for network-xray to reach the routers (below). `node scripts/cml-pack.js mgmt` adds it to your lab files ([docs/cml-pack.md](docs/cml-pack.md)).
 
 <details><summary>Without <code>--setup</code>: the same values in the environment (scripts, CI)</summary>
@@ -1556,6 +1557,7 @@ node cml-xray.js --lab "<CML でのラボのタイトル>"          # CML のパ
 
 - **`--setup`** は CML の IP アドレス (`192.0.2.10` の形・`https://` は付けない) とユーザを聞き、CML が見せる証明書をフィンガープリントつきで見せ (CML の画面と比べてから残す)、ラボの中継ノード (nx-jump) に入る鍵 (`~/.ssh/nx_jump`・自分だけ読める) を作ります。場所を `~/.network-xray/cml.json` に書き、**パスワードは残しません** (打つたびに聞きます)。
 - **`--check`** は読むだけです。1 行ずつ `ok` か `NG` と番号 (`[C1]`〜`[C9]`: CML が答える・証明書・ログイン・ラボ・同じラボ名が 1 つ・Start 済み・ノードが上がっている・nx-jump・鍵)、`NG` には直し方が付きます。
+- **うまく動かない時:** [CML 版の FAQ](docs/ja/cml-faq.md) は cml-xray が出す文をそのまま見出しにしています。`--check` の番号 ([C1]〜[C9]) からも答えに飛べます。 <!-- nx_cml_faq -->
 - **ラボには小さな管理用ネットワークが要ります** (network-xray がルータに届くため・下)。`node scripts/cml-pack.js mgmt` がラボのファイルに足します ([docs/ja/cml-pack.md](docs/ja/cml-pack.md))。
 
 <details><summary><code>--setup</code> を使わない時: 同じ値を環境変数で (スクリプト・CI)</summary>
