@@ -157,7 +157,7 @@ test('the command line: mgmt writes broken.yaml, solved.yaml, cml-pack.json; a s
   var script = path.join(__dirname, '..', 'scripts', 'cml-pack.js');
   var r = cp.spawnSync(process.execPath, [script, 'mgmt', p.b, p.s, '--out', out], { encoding: 'utf8' });
   assert.strictEqual(r.status, 0, r.stderr);
-  assert.ok(/the fix changed: r2 \(2 lines\)/.test(r.stdout));
+  assert.ok(/the fix changed: r2 \(1 line changed\)/.test(r.stdout), 'hello 5 -> 10 is one line changed, not one removed + one added');
   ['broken.yaml', 'solved.yaml', 'cml-pack.json'].forEach(function (f) { assert.ok(fs.existsSync(path.join(out, f)), f); });
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(out, 'cml-pack.json'), 'utf8')).format, 'cml-pack/0');
   var bad = cp.spawnSync(process.execPath, [script, 'mgmt', p.b, '--out', out], { encoding: 'utf8' });

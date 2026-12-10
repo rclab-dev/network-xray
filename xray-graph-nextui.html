@@ -443,7 +443,7 @@ window.__xrayGraphBoot = function () {
       var _oL = 'en'; try { _oL = localStorage.getItem('nx-lang') || 'en'; } catch (e) {}
       var _oja = _oL === 'ja', _olist = _ust.nx_outside.map(String).join(', ');
       _onote = document.createElement('div'); _onote.className = 'nx-unread';
-      _onote._nxText = function (_oja) { return nodeId + ': ' + (_oja ? '設定に ' + _olist + ' がありますが、network-xray はこれを読みません (読む範囲の外)。下の絵にこれは出ません。' : 'its configuration uses ' + _olist + ', which network-xray does not read (outside what it reads); the picture below does not show it.'); };   /* nx_unread_lang: the language toggle writes it again */
+      _onote._nxText = function (_oja) { return nodeId + ': ' + (_oja ? '未対応の設定あり — 設定に ' + _olist + ' がありますが、network-xray はこれを取得しません (対応範囲外)。下の絵には出ません。' : 'its configuration uses ' + _olist + ', which network-xray does not read (outside what it reads); the picture below does not show it.'); };   /* nx_unread_lang: the language toggle writes it again */
       _onote.textContent = _onote._nxText(_oja);
     }
     var views = window.clabXray.deepViews(fullCfg, nodeId, { state: window.LIVE_STATES && window.LIVE_STATES[nodeId], focusPrefix: window.XRAY_PROBLEM && window.XRAY_PROBLEM.focus && window.XRAY_PROBLEM.focus.prefix });   /* nx_default_pair */

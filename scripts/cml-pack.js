@@ -403,7 +403,7 @@ function main(argv) {
     console.log('management network ' + r.meta.mgmt.net + ' added to both files in ' + opt.out);
     r.meta.mgmt.routers.forEach(x => console.log('  ' + x.node + '  ' + x.port + '  ' + x.address + (x.added_port ? '  (port added)' : '')));
     console.log('nodes: ' + r.meta.count);
-    console.log('the fix changed: ' + (r.meta.fix.length ? r.meta.fix.map(f => { const k = f.removed.length + f.added.length; return f.node + ' (' + k + (k === 1 ? ' line)' : ' lines)'); }).join(', ') : 'no configuration line - is the fix outside the routers?'));
+    console.log('the fix changed: ' + (r.meta.fix.length ? r.meta.fix.map(f => { const k = Math.max(f.removed.length, f.added.length); return f.node + ' (' + k + (k === 1 ? ' line changed)' : ' lines changed)'); }).join(', ') : 'no configuration line - is the fix outside the routers?'));
     r.meta.warnings.forEach(w => console.log('note: ' + w));
     console.log('next: import broken.yaml into CML, Start it, then: node scripts/cml-pack.js snapshot ' + opt.out + ' --as broken --lab "' + (r.meta.titles.broken || '<its title>') + '"');
     return 0;

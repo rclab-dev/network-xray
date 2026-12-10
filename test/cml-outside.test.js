@@ -21,7 +21,7 @@ test('the page says it in both languages, above the drawing, from nx_outside', f
   var page = fs.readFileSync(path.join(__dirname, '..', 'xray-graph-nextui.html'), 'utf8');
   assert.ok(/_ust\.nx_outside/.test(page), 'reads nx_outside');
   assert.ok(/which network-xray does not read \(outside what it reads\)/.test(page), 'English note');
-  assert.ok(/network-xray はこれを読みません \(読む範囲の外\)/.test(page), 'Japanese note');
+  assert.ok(/未対応の設定あり — 設定に ' \+ _olist \+ ' がありますが、network-xray はこれを取得しません \(対応範囲外\)/.test(page), 'Japanese note');
   assert.ok(/if \(_onote\) box\.insertBefore\(_onote/.test(page), 'shown above the drawing');
 });
 
