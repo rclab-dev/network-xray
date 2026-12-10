@@ -245,3 +245,26 @@ Open an issue with the "Something is wrong or missing in the picture" template, 
 (`show … json`) so it can be used as a fixture. For a router OS or version it does not read, use the "A router OS or
 version it does not read" template. Do not attach `network-xray.json`: it holds the lab's passwords. See
 [FAQ / Troubleshooting](../README.md#faq--troubleshooting).
+
+### Is it a simulator or a config checker, and how robust is the parsing?
+
+**See *why* a router chose its path.** `network-xray` turns a router's live state (`show` / JSON) into a picture of the forwarding decision — which route won, which lost, and why. The gallery pages (below) are zero-install, browser-only.
+
+Under the hood the drawing is a plain-JS library (`xray-core.js`) you can also embed in your own page — see [Embed the engine](embed.md#embed-the-engine).
+
+It is **descriptive**, not a simulator: it draws the state your feed reports. And it is
+**vendor-neutral** in its state shape — the fields it draws are standard `show`-command concepts. FRRouting,
+**Nokia SR Linux** and **Cisco IOS-XE (IOL)** are implemented today (a mixed lab renders uniformly).
+Other NOSes (Arista, Junos, …) would need their own collector that maps their `show` output to the same
+state shape (see [DATA-CONTRACT.md](../DATA-CONTRACT.md)); the IOL collector is a worked example.
+
+**Status:** network-xray supports containerlab and netlab with FRR, SR Linux and Cisco IOL (IOS-XE), and Cisco CML2 labs with `cml-xray.js` (tried on CML 2.11 with IOL).
+
+**Not a config verifier.** network-xray reads **live state** (`show` / JSON = the state the device reports) to show *why* a
+router decided as it did — it is **not** a config checker. For pre-deployment simulation from config
+(intent), use **Batfish**. Different input (state vs config), different question.
+
+**On CLI parsing.** CLI parsing is best-effort and version-fragile; the robust path is **structured
+input** (`show … json`, or the collector reading device state directly — the FRR collector already
+reads `vtysh … json`). Screen-scraped CLI is a convenience fallback — **for a vendor or version it does not read,
+please open an issue with the raw output (`show … json`) attached as a fixture**.

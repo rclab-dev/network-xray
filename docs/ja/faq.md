@@ -242,3 +242,24 @@ issue や案を歓迎します。生の出力を添えて issue を開いてく�
 (`show … json`) を付けてください。fixture として使えます。未対応のルータの OS や版については、"A router OS or
 version it does not read" のテンプレートを使います。`network-xray.json` は付けないでください。ラボのパスワードが入っています。
 [FAQ / Troubleshooting](../../README.md#faq--troubleshooting) を参照してください。
+
+### シミュレータか、設定の検証ツールか、解析はどれだけ確かか
+
+**ルータが *なぜ* その経路を選んだかを見る。** `network-xray` は、ルータの稼働状態 (`show` / JSON) をもとに、パケット転送の判断を図解します — どの経路が勝ち、どれが負け、なぜか。ギャラリーはインストール不要・ブラウザだけ。
+
+描画の中身は素の JS のライブラリ (`xray-core.js`) で、自分のページにも組み込めます — [エンジンを組み込む](embed.md#エンジンを組み込む) を見てください。
+
+**シミュレータではなく、実機の状態をそのまま描く (descriptive)**: 入力で報告された状態を描くだけで、経路の計算もプロトコルの実行も
+しません。また状態の形が**ベンダー中立**で、描く項目は標準的な `show` コマンドの概念です。
+FRRouting・**Nokia SR Linux**・**Cisco IOS-XE (IOL)** は実装済みです (混ざったラボも同じように描けます)。
+ほかの OS (Arista・Junos など) は、その `show` の出力を同じ状態の形に直す collector がそれぞれ要ります ([DATA-CONTRACT.md](../../DATA-CONTRACT.md))。IOL の collector がその例です。
+
+**現状:** containerlab と netlab の FRR・SR Linux・Cisco IOL (IOS-XE) に対応しています。Cisco CML2 のラボは `cml-xray.js` で状態を取得します (試したのは CML 2.11 と IOL)。
+
+**コンフィグ検証ツールではありません。** network-xray は**生きた状態**(`show` / JSON = 機器が報告する状態)を取得し、
+ルータが *なぜ* そう判断したかを示します — コンフィグ(意図)からの事前シミュレーションには **Batfish** を。
+入力が違い(状態 vs コンフィグ)、問いが違います。
+
+**CLI パースについて。** CLI の解析はベストエフォートで、バージョン差異に弱いため、堅牢な方法は**構造化された入力**を使うことです
+(`show … json`、またはコレクタがデバイス状態を直接取得する — FRR コレクタは既に `vtysh … json` で状態を取得します)。
+画面スクレイプの CLI は簡便なフォールバック — **状態を取得できないベンダー／版は、生の出力 (`show … json`) をテスト用データ (fixture) として issue に付けてください** 。
