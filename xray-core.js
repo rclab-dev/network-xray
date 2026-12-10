@@ -2720,6 +2720,8 @@ function _xrayHintWinCss() {
     ".nx-hw-hd{display:flex;align-items:center;gap:8px;padding:4px 8px;background:rgba(224,168,77,.16);border-bottom:1px solid rgba(224,168,77,.5);cursor:move;font:700 12px sans-serif;color:#e0a84d;border-radius:8px 8px 0 0;user-select:none;touch-action:none}" +
     ".nx-hw-sp{flex:1}.nx-hw-b{background:none;border:1px solid rgba(224,168,77,.6);border-radius:4px;padding:0 6px;font:400 11px sans-serif;color:#e0c48d;cursor:pointer}" +
     ".nx-hw-bd{padding:6px 10px}.nx-hw-bd>div{white-space:normal;overflow-wrap:anywhere}#nx-hint-win.nx-hw-fold .nx-hw-bd{display:none}" +
+    "#nx-hint-win.nx-hw-dock{position:relative;left:auto;top:auto;max-width:none;box-shadow:none;margin:8px 0;z-index:auto}" +
+    "body:not(.is-xray-deep) #nx-hint-win.nx-hw-dock{display:none!important}" +
     "#nx-hint-win.nx-hw-phone{position:fixed;left:8px!important;right:8px;top:auto!important;bottom:8px;max-width:none;width:auto;z-index:1000}" +
     "#nx-hint-win.nx-hw-phone .nx-hw-bd{max-height:30vh;overflow:auto}#nx-hint-win.nx-hw-phone .nx-hw-bd>div{white-space:normal}" +
     "#nx-hint-tg{position:absolute;z-index:63;border:1px solid #e0a84d;color:#e0a84d;background:rgba(224,168,77,.12);border-radius:6px;padding:2px 10px;font:700 12px sans-serif;cursor:pointer;pointer-events:auto}" +
@@ -2749,6 +2751,37 @@ function _xrayHintWinSplit(panel, lines) {
   });
   return out;
 }
+/* nx_hintwin_dock (v1.9.3): on a wide page the window sits under the DeepDive, outside its frame, as wide as it - nothing of the
+   drawing is covered however many rows it has. It goes after the nearest box around the DeepDive that clips (a box of fixed
+   height), else right after the DeepDive. Phones keep the window fixed to the bottom; the unified view keeps it inside. */
+function _xrayHintWinDockAt(host) {
+  if (window.innerWidth < 600 || document.body.classList.contains("xray-unified-active")) return null;
+  var e = host;
+  for (var i = 0; i < 4; i++) {
+    var p = e.parentElement; if (!p || p === document.body) break;
+    var cs = getComputedStyle(p); if (cs.overflow !== "visible" || cs.overflowY !== "visible") return p;
+    e = p;
+  }
+  return host;
+}
+/* put the window under the DeepDive (false = it stays inside: phone, unified view, or the reader dragged it onto the drawing) */
+function _xrayHintWinDockPut(w, host) {
+  var S = _xrayHintWinState(), dockAt = S.free ? null : _xrayHintWinDockAt(host);
+  w._nxHost = host;
+  if (dockAt) { if (w.parentElement !== dockAt.parentNode || w.previousElementSibling !== dockAt) dockAt.parentNode.insertBefore(w, dockAt.nextSibling); }
+  else if (w.parentElement !== host) host.appendChild(w);
+  w.classList.toggle("nx-hw-dock", !!dockAt);
+  if (dockAt) {   /* line up with the DeepDive frame */
+    var hr = host.getBoundingClientRect(), pe = w.parentElement, pr = pe.getBoundingClientRect(), pcs = getComputedStyle(pe);
+    var ml = Math.round(hr.left - pr.left - (parseFloat(pcs.paddingLeft) || 0) - (parseFloat(pcs.borderLeftWidth) || 0));
+    if (w.style.marginLeft !== ml + "px") w.style.marginLeft = ml + "px";
+    if (w.style.width !== Math.round(hr.width) + "px") w.style.width = Math.round(hr.width) + "px";
+    w.style.left = ""; w.style.top = "";
+  } else { w.style.marginLeft = ""; w.style.width = ""; }
+  var hd = w.querySelector(".nx-hw-hd"), ja = _xrayOspfIfJa();
+  if (hd && !w.classList.contains("nx-hw-phone")) hd.title = dockAt ? (ja ? "ドラッグで図の上へ動かせます" : "Drag to move it onto the drawing") : (ja ? "ダブルクリックで図の下に戻す" : "Double-click to put it back under the drawing");
+  return !!dockAt;
+}
 function _xrayHintWinRender(panel, hint, ja) {
   var host = panel.parentElement, S = _xrayHintWinState();
   var w = document.getElementById("nx-hint-win"), tg = document.getElementById("nx-hint-tg");
@@ -2760,7 +2793,7 @@ function _xrayHintWinRender(panel, hint, ja) {
     w.innerHTML = '<div class="nx-hw-hd"><span class="nx-hw-t"></span><span class="nx-hw-sp"></span><button type="button" class="nx-hw-b" data-act="fold"></button><button type="button" class="nx-hw-b" data-act="off"></button></div><div class="nx-hw-bd"></div>';
     _xrayHintWinWire(w);
   }
-  if (w.parentElement !== host) host.appendChild(w);
+  var dockAt = _xrayHintWinDockPut(w, host);   /* nx_hintwin_dock */
   try { w.style.fontFamily = getComputedStyle(panel).fontFamily; } catch (_e) {}   /* same letters as the Routing Engine panel */
   w.querySelector(".nx-hw-t").textContent = ja ? "💡 ヒント (network-xray の見立て)" : "💡 Hints (what network-xray reads)";
   w.querySelector('[data-act="fold"]').textContent = S.fold ? (ja ? "▸ ひらく" : "▸ open") : (ja ? "— たたむ" : "— fold");
@@ -2773,7 +2806,8 @@ function _xrayHintWinRender(panel, hint, ja) {
   w.classList.toggle("nx-hw-fold", !!S.fold);
   w.classList.toggle("nx-hw-phone", window.innerWidth < 600);
   w.style.display = S.on ? "" : "none";
-  if (S.x == null) {   /* nx_hintwin_place_below (v1.9.3): first place = just under the Routing Engine panel (the empty lower left), so the
+  if (dockAt) { /* nx_hintwin_dock: in the page flow */ }
+  else if (S.x == null) {   /* nx_hintwin_place_below (v1.9.3): first place = just under the Routing Engine panel (the empty lower left), so the
        cylinder and the panels on the right (BGP table, LSDB) stay seen. Where it would cover the Routing table or leave the DeepDive,
        it is folded (title only) unless the reader chose to fold / open (_xrayHintWinPlace) */
     _xrayHintWinPlace();
@@ -2807,7 +2841,7 @@ function _xrayHintWinApply() {
    after the panel's height settles, and after the panel caps run) */
 function _xrayHintWinPlace() {
   var w = document.getElementById("nx-hint-win"), panel = document.getElementById("de-re-panel"), S = _xrayHintWinState();
-  if (!w || !panel || S.x != null || w.classList.contains("nx-hw-phone") || !w.offsetParent || w.offsetParent !== panel.offsetParent) return;   /* hidden (off) or elsewhere: nothing to place */
+  if (!w || !panel || S.x != null || w.classList.contains("nx-hw-phone") || w.classList.contains("nx-hw-dock") || !w.offsetParent || w.offsetParent !== panel.offsetParent) return;   /* hidden (off) or elsewhere: nothing to place */
   var host = w.offsetParent, hr = host.getBoundingClientRect(), pr = panel.getBoundingClientRect();
   var top = pr.bottom - hr.top + 10, left = pr.left - hr.left, ww = w.offsetWidth, wh = w.offsetHeight;
   /* step past a link that comes in on the left (its line and label sit right under a capped panel) */
@@ -2849,6 +2883,14 @@ function _xrayHintWinWire(w) {
   var hd = w.querySelector(".nx-hw-hd"), drag = null;
   hd.addEventListener("pointerdown", function (ev) {
     if (ev.target.closest(".nx-hw-b") || w.classList.contains("nx-hw-phone")) return;
+    if (w.classList.contains("nx-hw-dock") && w._nxHost) {   /* nx_hintwin_dock: dragging it lifts it onto the drawing (inside the DeepDive) */
+      var host = w._nxHost, S0 = _xrayHintWinState(), hr = host.getBoundingClientRect();
+      S0.free = true; host.appendChild(w); w.classList.remove("nx-hw-dock"); w.style.marginLeft = ""; w.style.width = "";
+      var x0 = Math.min(Math.max(0, host.clientWidth - w.offsetWidth), Math.max(0, ev.clientX - hr.left - 60));
+      var y0 = Math.min(Math.max(0, host.clientHeight - w.offsetHeight), Math.max(0, ev.clientY - hr.top - 12));
+      w.style.left = x0 + "px"; w.style.top = y0 + "px"; S0.x = x0; S0.y = y0;
+      hd.title = _xrayOspfIfJa() ? "ダブルクリックで図の下に戻す" : "Double-click to put it back under the drawing";
+    }
     drag = { id: ev.pointerId, dx: ev.clientX - w.offsetLeft, dy: ev.clientY - w.offsetTop };
     try { hd.setPointerCapture(ev.pointerId); } catch (_e) {}
     ev.preventDefault();
@@ -2866,6 +2908,10 @@ function _xrayHintWinWire(w) {
   };
   hd.addEventListener("pointerup", end);
   hd.addEventListener("pointercancel", end);
+  hd.addEventListener("dblclick", function (ev) {   /* nx_hintwin_dock: back under the drawing */
+    var S = _xrayHintWinState(); if (!S.free || ev.target.closest(".nx-hw-b") || !w._nxHost) return;
+    S.free = false; S.x = null; S.y = null; _xrayHintWinDockPut(w, w._nxHost);
+  });
 }
 
 function _xrayApplyDualLinkApexTrace(s) {
