@@ -29,8 +29,10 @@
  *                             use it, else the last port the lab does not use)
  *   --ios-password <word>     the routers' login password for network-xray (default admin; the routers can be
  *                             reached only through nx-jump, which takes your key only)
- *   --keep-login              the lab already configures its own login (username / line vty): keep it and add
- *                             only the management port and SSH
+ *   --login keep|add|stop     a router whose configuration has its own login (username / line vty): keep it and add
+ *                             only the management port and SSH (keep, the default; set NX_IOS_USER / NX_IOS_PASSWORD
+ *                             to that login for cml-xray), add network-xray's admin login after it (add), or stop (stop).
+ *                             --keep-login is the same as --login keep
  *   --cml 2.10                count nodes the way CML-Free does up to 2.10 (the jump host is one of the 5)
  *   --max-nodes <n>           the node limit (default 5, CML-Free); a paid CML has more
  *
@@ -182,7 +184,7 @@ function routerMgmtLines(port, ip, cfg, opt, def) {
   if (!/^ip domain[ -]name\s/m.test(cfg)) lines.push('ip domain name lab.local');
   lines.push.apply(lines, key);
   lines.push('ip ssh version 2');
-  if (!opt.keepLogin) lines.push('username admin privilege 15 secret ' + opt.iosPassword, 'line vty 0 4', ' login local', ' transport input ssh');
+  if (!opt.keepLogin) lines.push('username admin privilege 15 secret ' + opt.iosPassword, 'line vty 0 4', ' login local', ' transport input ssh');   // keepLogin: per router, set by mgmt
   return lines;
 }
 function addToConfig(cfg, extra) {   // before a final "end", else at the end
@@ -260,7 +262,7 @@ function mgmt(brokenFile, solvedFile, opt) {
   if (routers.length > 200) die('too many routers');
   const ips = {}; routers.forEach((r, i) => { ips[r.label] = net.net + '.' + (11 + i); });
 
-  const L0 = byLabel(broken);
+  const L0 = byLabel(broken), kept = {};
   docs.forEach(d => {
     const L = byLabel(d);
     let nid = d.nodes.reduce((m, n) => Math.max(m, +String(n.id).replace(/\D/g, '') || 0), -1) + 1;
@@ -291,9 +293,11 @@ function mgmt(brokenFile, solvedFile, opt) {
       const iface = r.interfaces.find(i => i.label === pt.label);
       d.links.push({ id: 'l' + lid++, n1: sw.id, i1: 'i' + (k + 1), n2: r.id, i2: iface.id });
       const cfg = configText(r);
-      if (!opt.keepLogin && /^(username\s|line vty)/m.test(cfg)) die(r0.label + ': the lab configures its own login (username / line vty) - pass --keep-login: your login stays as it is and only the management port and SSH are added (then set NX_IOS_USER / NX_IOS_PASSWORD to that login for cml-xray)');
+      const ownLogin = /^(username\s|line vty)/m.test(cfg);   /* nx_cml_login: a router with its own login keeps it (the default) */
+      if (ownLogin && opt.login === 'stop') die(r0.label + ': the lab configures its own login (username / line vty) - pass --keep-login: your login stays as it is and only the management port and SSH are added (then set NX_IOS_USER / NX_IOS_PASSWORD to that login for cml-xray)');
       if (/^vrf definition MGMT\b|^ip vrf MGMT\b/m.test(cfg)) die(r0.label + ': the lab already has a VRF named MGMT');
-      setConfigText(r, addToConfig(cfg, routerMgmtLines(pt.label, ips[r0.label], cfg, opt, r.node_definition)));
+      if (ownLogin && opt.login !== 'add') kept[r0.label] = true;
+      setConfigText(r, addToConfig(cfg, routerMgmtLines(pt.label, ips[r0.label], cfg, Object.assign({}, opt, { keepLogin: !!kept[r0.label] }), r.node_definition)));
     });
     d.lab = d.lab || {};
     const note = 'nx-jump, nx-mgmt and nx-lan are the management network: network-xray reads the routers over SSH through nx-jump ('
@@ -308,7 +312,8 @@ function mgmt(brokenFile, solvedFile, opt) {
     titles: { broken: broken.lab && broken.lab.title || null, solved: solved.lab && solved.lab.title || null },
     count: countNote,
     fix: configDiff(broken, solved),
-    warnings: warnings.concat(net.moved ? ['the lab uses 172.31.255.0/24: the management network is ' + net.net + '.0/24'] : [])
+    login: Object.keys(kept).length ? { kept: Object.keys(kept) } : null,
+    warnings: warnings.concat(Object.keys(kept).length ? ['kept the lab\'s own login on ' + Object.keys(kept).join(', ') + ': set NX_IOS_USER / NX_IOS_PASSWORD to that login for cml-xray (--login add puts network-xray\'s admin login in instead)'] : []).concat(net.moved ? ['the lab uses 172.31.255.0/24: the management network is ' + net.net + '.0/24'] : [])
       .concat(routers.filter(r => ports[r.label].label !== 'Ethernet0/0').map(r => r.label + ': management port ' + ports[r.label].label))
   };
   return { broken: broken, solved: solved, meta: meta };
@@ -375,7 +380,8 @@ function parseOpts(argv) {
     else if (a === '--mgmt-net') opt.mgmtNet = val();
     else if (a === '--mgmt-port') opt.mgmtPort = val();
     else if (a === '--ios-password') opt.iosPassword = val();
-    else if (a === '--keep-login') opt.keepLogin = true;
+    else if (a === '--keep-login') opt.login = 'keep';
+    else if (a === '--login') { opt.login = val(); if (!/^(keep|add|stop)$/.test(opt.login)) die('--login keep, add or stop'); }
     else if (a === '--with-solved') opt.withSolved = true;
     else if (a === '--no-check') opt.noCheck = true;
     else if (a === '--as') opt.as = val();
@@ -534,6 +540,8 @@ function readme(prob, meta, withSolved) {
     '3. Open http://127.0.0.1:8710/ and fix the lab on the CML consoles. The page says ✓ Solved when the check passes.',
     '4. To stop: Stop the lab in CML (cml-xray stops too), or Ctrl+C in the cml-xray window.', '',
     'Nodes: ' + (meta.count || '') + '. nx-jump, nx-mgmt and nx-lan are only for network-xray: nx-jump takes your key only (no password).', ''];
+  if (meta.login && meta.login.kept && meta.login.kept.length)
+    L.splice(L.indexOf('node cml-xray.js --lab "' + t + '" --problem <this folder>/problem.json'), 0, 'export NX_IOS_USER=<the lab\'s user> NX_IOS_PASSWORD=\'<its password>\'   # this lab keeps its own login (' + meta.login.kept.join(', ') + ')');
   if (withSolved) L.push('`solved/lab.yaml` is the solved lab (the answer).', '');
   L.push('---', '', 'Made with network-xray\'s cml-pack. Not affiliated with or endorsed by Cisco. Cisco, CML and IOS are trademarks of Cisco Systems, Inc. No CML or IOS image is included.', '');
   return L.join('\n');

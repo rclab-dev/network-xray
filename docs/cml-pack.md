@@ -41,7 +41,9 @@ out of the lab's routing table. It picks:
 - the port: `Ethernet0/0` when your lab does not use it, else the last port it does not use (`--mgmt-port r1=Ethernet1/3`);
 - the network: `172.31.255.0/24`, or a lower `172.31.x.0/24` when your lab uses it (`--mgmt-net`);
 - the routers' login for network-xray: `admin` / `admin` (`--ios-password`); nx-jump takes a key only, so this login
-  can be reached only through it. If your lab has its own `username` / `line vty`, pass `--keep-login`.
+  can be reached only through it. A router whose configuration has its own `username` / `line vty` keeps it: only the
+  management port and SSH are added, and cml-xray then logs in with that login (`NX_IOS_USER` / `NX_IOS_PASSWORD`; the
+  README of the folder you hand out says so). `--login add` puts network-xray's admin login in instead, `--login stop` stops.
 
 It stops, saying why, when a router already uses a VRF named `MGMT`, when the two files are not the same lab, or when
 there are too many nodes for CML-Free (5 network devices from CML 2.11; up to 2.10, 5 nodes with the jump host

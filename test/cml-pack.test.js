@@ -136,9 +136,15 @@ test('mgmt stops: a management network already there, different labs, its own lo
   stop(function () { pack.mgmt(p2.b, p2.s, { iosPassword: 'a' }); }, /different links/);
   var login = labYaml({ r1cfg: ['hostname r1', 'username me secret x', 'end'] });
   var p3 = tmpPair(login, login);
-  stop(function () { pack.mgmt(p3.b, p3.s, { iosPassword: 'a' }); }, /--keep-login/);
-  var kept = pack.mgmt(p3.b, p3.s, { iosPassword: 'a', keepLogin: true });
-  assert.ok(!/username admin/.test(cfgOf(kept.broken, 'r1')));
+  var kept = pack.mgmt(p3.b, p3.s, { iosPassword: 'a' });   // the default: the lab's own login stays
+  assert.ok(!/username admin/.test(cfgOf(kept.broken, 'r1')) && /username me secret x/.test(cfgOf(kept.broken, 'r1')));
+  assert.ok(/ip ssh version 2/.test(cfgOf(kept.broken, 'r1')), 'the management port and SSH are still added');
+  assert.deepStrictEqual(kept.meta.login, { kept: ['r1'] });
+  assert.ok(kept.meta.warnings.some(function (w) { return /kept the lab's own login on r1: set NX_IOS_USER \/ NX_IOS_PASSWORD/.test(w); }));
+  assert.ok(/username admin privilege 15 secret a/.test(cfgOf(pack.mgmt(p3.b, p3.s, { iosPassword: 'a', login: 'add' }).broken, 'r1')), '--login add');
+  stop(function () { pack.mgmt(p3.b, p3.s, { iosPassword: 'a', login: 'stop' }); }, /the lab configures its own login/);
+  var plain = tmpPair(base, base);
+  assert.ok(/username admin/.test(cfgOf(pack.mgmt(plain.b, plain.s, { iosPassword: 'a' }).broken, 'r1')), 'a lab without its own login gets the admin login as before');
   var vrf = labYaml({ r1cfg: ['hostname r1', 'vrf definition MGMT', 'end'] });
   var p4 = tmpPair(vrf, vrf);
   stop(function () { pack.mgmt(p4.b, p4.s, { iosPassword: 'a' }); }, /VRF named MGMT/);
@@ -335,5 +341,8 @@ test('mgmt: every port used on iosv / iosvl2 -> one port is added with the name 
   var f16 = lab('iosv', full, true), p3 = tmpPair(f16, f16);
   stop(function () { pack.mgmt(p3.b, p3.s, { iosPassword: 'a' }); }, /iosv has no more \(16\)/);
   var own = labYaml({ r1cfg: ['hostname r1', 'username me secret x', 'end'] }), p4 = tmpPair(own, own);
-  stop(function () { pack.mgmt(p4.b, p4.s, { iosPassword: 'a' }); }, /--keep-login: your login stays as it is and only the management port and SSH are added \(then set NX_IOS_USER \/ NX_IOS_PASSWORD/);
+  stop(function () { pack.mgmt(p4.b, p4.s, { iosPassword: 'a', login: 'stop' }); }, /--keep-login: your login stays as it is and only the management port and SSH are added \(then set NX_IOS_USER \/ NX_IOS_PASSWORD/);
+  var md = pack.readme({ title_en: 'T', problem_en: 'P' }, { titles: { broken: 'lab1' }, count: '2', login: { kept: ['r1'] } }, false);
+  assert.ok(/export NX_IOS_USER=<the lab's user> NX_IOS_PASSWORD='<its password>'   # this lab keeps its own login \(r1\)\nnode cml-xray\.js --lab "lab1"/.test(md), 'the handout README says which login cml-xray uses');
+  assert.ok(!/NX_IOS_USER/.test(pack.readme({ title_en: 'T', problem_en: 'P' }, { titles: { broken: 'lab1' }, count: '2' }, false)));
 });
