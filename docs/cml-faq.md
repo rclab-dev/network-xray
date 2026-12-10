@@ -89,7 +89,7 @@ Not affiliated with or endorsed by Cisco. CML and IOS are trademarks of Cisco.
 - It only sends `show` commands to routers and collects the output. It does not change their configuration. It only reads from the CML API (GET).
 - It only displays what it collects on your PC (`http://127.0.0.1:8710/`). It does not send it to an external service.
 - It does not save passwords. `--setup` only remembers the CML address, user, certificate file, and key file locations (`~/.network-xray/cml.json`).
-- It changes the lab in one place: it replaces `<your public key>` in the X-Ray jump host `nx-jump` configuration with your public key (and recreates only nx-jump at that point = Wipe → Start).
+- It changes the lab in one place: it replaces `<your public key>` in the X-Ray jump host `nx-jump` configuration with your public key (and recreates only nx-jump at that point = Wipe → Start). Also, from v1.9.3, if cml-xray cannot reach nx-jump for three minutes after a first successful read, it restarts nx-jump only (→ [35](#q35)). The routers are not changed.
 - The jump host `nx-jump` is a small Linux host that lets your PC reach the routers' management links (`Ethernet0/0`). It accepts your key, not a password. If you do not need it, use `lab-plain.yaml` (no jump host; cml-pack makes it).
 
 ### <a id="q2"></a>2. Which CML versions work? Is CML-Free enough? What are the PC requirements and cost?
@@ -148,7 +148,7 @@ With `--setup`, you rarely need to enter environment variables.
 
 ### <a id="q12"></a>12. How do I enter `<…>` in a command?
 
-It is a placeholder for your own value. Replace it along with the `<` and `>`, and keep the surrounding `'`. Example: `--lab "<lab title>"` → `--lab "my-lab"`.
+It is a placeholder for your own value. Replace it along with the `<` and `>`, and keep the surrounding quotes (`"` or `'`). Example: `--lab "<lab title>"` → `--lab "my-lab"`.
 
 ### <a id="q13"></a>13. How do I update when a new version is released?
 
