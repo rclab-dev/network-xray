@@ -389,7 +389,7 @@ function main(argv) {
     console.log('management network ' + r.meta.mgmt.net + ' added to both files in ' + opt.out);
     r.meta.mgmt.routers.forEach(x => console.log('  ' + x.node + '  ' + x.port + '  ' + x.address + (x.added_port ? '  (port added)' : '')));
     console.log('nodes: ' + r.meta.count);
-    console.log('the fix changed: ' + (r.meta.fix.length ? r.meta.fix.map(f => f.node + ' (' + (f.removed.length + f.added.length) + ' lines)').join(', ') : 'no configuration line - is the fix outside the routers?'));
+    console.log('the fix changed: ' + (r.meta.fix.length ? r.meta.fix.map(f => { const k = f.removed.length + f.added.length; return f.node + ' (' + k + (k === 1 ? ' line)' : ' lines)'); }).join(', ') : 'no configuration line - is the fix outside the routers?'));
     r.meta.warnings.forEach(w => console.log('note: ' + w));
     console.log('next: import broken.yaml into CML, Start it, then: node scripts/cml-pack.js snapshot ' + opt.out + ' --as broken --lab "' + (r.meta.titles.broken || '<its title>') + '"');
     return 0;
@@ -439,7 +439,11 @@ function check(folder, opt) {
     if (c !== 0) return c;
   } else console.log('problem.json is there: checking it on the two states (edit it, then run check again)');
   const v = run(['check', 'verify', p.problem, p.broken, p.solved]);
-  if (v === 0) console.log('next: write the title and the problem text in ' + p.problem + ', then: node scripts/cml-pack.js build ' + folder + ' --out <folder to hand out>');
+  if (v === 0) {
+    let pj = {}; try { pj = JSON.parse(fs.readFileSync(p.problem, 'utf8')); } catch (e) {}
+    const written = (pj.title_en || pj.title_ja) && (pj.problem_en || pj.problem_ja);
+    console.log('next: ' + (written ? '' : 'write the title and the problem text in ' + p.problem + ', then: ') + 'node scripts/cml-pack.js build ' + folder + ' --out <folder to hand out>');
+  }
   return v;
 }
 
@@ -504,7 +508,7 @@ function readme(prob, meta, withSolved) {
     'node cml-xray.js --lab "' + t + '" --problem <this folder>/problem.json',
     '```', '',
     '3. Open http://127.0.0.1:8710/ and fix the lab on the CML consoles. The page says ✓ Solved when the check passes.',
-    '4. To stop: Ctrl+C in the cml-xray window first, then Stop the lab in CML (stopping the lab in CML does not stop cml-xray).', '',
+    '4. To stop: Stop the lab in CML (cml-xray stops too), or Ctrl+C in the cml-xray window.', '',
     'Nodes: ' + (meta.count || '') + '. nx-jump, nx-mgmt and nx-lan are only for network-xray: nx-jump takes your key only (no password).', ''];
   if (withSolved) L.push('`solved/lab.yaml` is the solved lab (the answer).', '');
   L.push('---', '', 'Made with network-xray\'s cml-pack. Not affiliated with or endorsed by Cisco. Cisco, CML and IOS are trademarks of Cisco Systems, Inc. No CML or IOS image is included.', '');

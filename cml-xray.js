@@ -539,7 +539,11 @@ function serve(getView) {
       send(200, MIME[path.extname(f).toLowerCase()] || 'application/octet-stream', buf);
     });
   });
-  srv.on('error', function (e) { console.error('!! cannot listen on ' + opt.listen + ':' + opt.port + ' - ' + e.message); process.exit(1); });
+  srv.on('error', function (e) {
+    console.error('!! cannot listen on ' + opt.listen + ':' + opt.port + ' - ' + e.message);
+    if (e.code === 'EADDRINUSE') console.error('   another cml-xray (or another program) uses port ' + opt.port + ': stop it (Ctrl+C in its window), or use another port: --port ' + (opt.port + 1));   /* nx_cml_port */
+    process.exit(1);
+  });
   srv.listen(opt.port, opt.listen, function () {
     var shownHost = opt.listen === '0.0.0.0' ? '<this-pc-address>' : opt.listen;
     console.log('==> open http://' + shownHost + ':' + opt.port + '/');
@@ -903,13 +907,17 @@ Collector.prototype.readCapped = function (n) {
 };
 Collector.prototype.round = function () {
   var self = this, R = iosReader(), nodes = this.nodes(), got = {}, busy = {}, nomgmt = {};
+  if (!self.t0) self.t0 = Date.now();   /* nx_cml_booting */
   return Promise.all((this.paused ? [] : this.toRead()).map(function (n) {   /* nx_cml_share: paused = nothing is sent */
     return self.readCapped(n).then(function (r) { got[n] = r; }, function (e) {
       if (e.nomgmt) { nomgmt[n] = true; if ((self.nomgmtMsg || {})[n] !== e.message) { console.log('   ' + n + ': not read - ' + e.message); (self.nomgmtMsg = self.nomgmtMsg || {})[n] = e.message; } return; }   /* nx_cml_ssh: drawn, not read */
       if (e.busy) { busy[n] = e.message; if (self.busyMsg !== n + e.message) { console.log('   ' + n + ': ' + (e.message === 'config mode' ? 'someone is configuring it (config mode) - waiting, nothing is sent' : 'not read now (' + e.message + ') - waiting, nothing is sent')); self.busyMsg = n + e.message; } return; }   /* nx_cml_share: not a failure, keep the line */   /* nx_cml_share2 */
       var msg = e.message;
       if (e.fatal) self.fatal[n] = msg;
-      if (!self.fail[n] || self.fail[n].msg !== msg) { console.error('!! ' + n + ': ' + msg); self.fail[n] = { msg: msg, count: 1 }; } else self.fail[n].count++;
+      /* nx_cml_booting: right after the start a router does not answer over SSH until it has made its key - said once, without !! */
+      var booting = !self.last[n] && /does not answer over SSH/.test(msg) && Date.now() - (self.t0 || (self.t0 = Date.now())) < 300000;
+      if (booting) { if (!self.fail[n]) { console.log('   ' + n + ': still booting (no SSH yet) - waiting; it is read once it answers'); self.fail[n] = { msg: 'booting', count: 1 }; } else self.fail[n].count++; }
+      else if (!self.fail[n] || self.fail[n].msg !== msg) { console.error('!! ' + n + ': ' + msg); self.fail[n] = { msg: msg, count: 1 }; } else self.fail[n].count++;
       if (self.cons[n]) self.cons[n].stop();
     });
   })).then(function () {
@@ -922,7 +930,7 @@ Collector.prototype.round = function () {
           states[n] = R.run(got[n].texts, n, got[n].adjStr, proto, got[n].mgmtIp || '');   /* nx_cml_ssh: the management port is left out, as in containerlab */
           if (self.nomgmtMsg) delete self.nomgmtMsg[n];
           self.last[n] = states[n]; self.lastAt[n] = new Date().toISOString();
-          if (self.fail[n]) { console.error('   ' + n + ': read again' + (self.fail[n].count > 1 ? ' (after ' + self.fail[n].count + ' failures)' : '')); delete self.fail[n]; }
+          if (self.fail[n]) { if (self.fail[n].msg === 'booting') console.log('   ' + n + ': read'); else console.error('   ' + n + ': read again' + (self.fail[n].count > 1 ? ' (after ' + self.fail[n].count + ' failures)' : '')); delete self.fail[n]; }
         } catch (e) { console.error('!! ' + n + ': ' + e.message); }
       }
       var _why = self.paused ? 'paused' : (busy[n] ? 'busy' : 'timeout');   /* nx_cml_share */
