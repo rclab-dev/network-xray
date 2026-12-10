@@ -57,8 +57,15 @@ Not affiliated with or endorsed by Cisco. CML and IOS are trademarks of Cisco.
   - [41. What order should I stop things in?](#q41)
   - [42. What is the difference between Stop / Wipe / Delete? How do I keep my corrected configuration?](#q42)
   - [43. What remains on my PC and in CML afterward?](#q43)
-- **G. Other questions**
-  - [44. Where can I get help or report a mistake?](#q44)
+- **G. When cml-pack stops (handing out your own lab)**
+  - [44. What is the order of the cml-pack steps? I cannot tell where `build` stopped](#q44)
+  - [45. `write title_en / title_ja and problem_en / problem_ja first` appears](#q45)
+  - [46. `the check in problem.json does not tell the broken lab from the solved one` appears](#q46)
+  - [47. I edited problem.json by hand and `build` stopped (`Unexpected token` and so on)](#q47)
+  - [48. `has a real SSH key in it` / `nx-jump has no <your public key> line` appears](#q48)
+  - [49. `mgmt` stops with `the two files have different nodes` / `different links`](#q49)
+- **H. Other questions**
+  - [50. Where can I get help or report a mistake?](#q50)
 
 ### `--check` codes
 
@@ -280,8 +287,34 @@ Stop stops the nodes (their state remains). Wipe clears the nodes and restores t
 
 PC: the X-Ray folder, `~/.network-xray/` (the address, user, and certificate from `--setup`), the key (`~/.ssh/nx_jump`), and the `cml-view` folder used for the display. Temporary files are removed when cml-xray stops. CML: the lab remains until you Delete it. You may remove all of these (start with `--setup` if you use it again).
 
-## G. Other questions
+## G. When cml-pack stops (handing out your own lab)
 
-### <a id="q44"></a>44. Where can I get help or report a mistake?
+### <a id="q44"></a>44. What is the order of the cml-pack steps? I cannot tell where `build` stopped
+
+The order is `mgmt` → import the broken lab in CML and Start it → `snapshot --as broken` → Start the solved lab → `snapshot --as solved` → `check` → write the title and problem text in problem.json → `build`. If `build` stops with `no state for the broken lab` / `no problem.json - run "cml-pack.js check" first` / `no cml-pack.json - run "cml-pack.js mgmt" first`, the step named in the message has not been done yet (see the cml-pack guide for details).
+
+### <a id="q45"></a>45. `write title_en / title_ja and problem_en / problem_ja first` appears
+
+problem.json does not yet have the title (`title_en` or `title_ja`) and the problem text (`problem_en` or `problem_ja`) that the person solving it reads. Add them to the problem.json that `check` made, then run `build` again.
+
+### <a id="q46"></a>46. `the check in problem.json does not tell the broken lab from the solved one` appears
+
+The check in problem.json gives the same result for the broken and the solved lab (for example, it looks at a value the fix does not change, or the broken lab already meets it). To start over, delete problem.json and run `node scripts/cml-pack.js check <folder>` (it makes a new one from the two states; when problem.json exists, `check` only verifies it). To see every candidate, run `node scripts/xray-query.js check suggest <folder>/states/broken.js <folder>/states/solved.js --focus <router>`, copy the condition you want into problem.json, then run `check` again to verify it. The candidates for the router you fixed come first and may not match the wording of the problem (when the problem text names a different router from the check, `check` prints a note with this command).
+
+### <a id="q47"></a>47. I edited problem.json by hand and `build` stopped (`Unexpected token` and so on)
+
+The JSON in problem.json is not written correctly. Check that strings are in `"`, that there is no `,` after the last item, and that a `"` inside a string is written as `\"`. The message shows the position. Fix it and run `build` again.
+
+### <a id="q48"></a>48. `has a real SSH key in it` / `nx-jump has no <your public key> line` appears
+
+A file to hand out contains a real SSH key, or the key placeholder `<your public key>` is gone (for example, a lab.yaml used after running cml-xray yourself). The handout is made from files that still have the placeholder: run `node scripts/cml-pack.js mgmt` again to make them. A private key never goes into a handout.
+
+### <a id="q49"></a>49. `mgmt` stops with `the two files have different nodes` / `different links`
+
+The broken and the solved files are not the same lab (the nodes or links differ). Use, as the solved lab, the broken lab fixed in CML and exported (do not add or remove nodes). Other messages: `the lab already has nx-jump …` = the lab already has a management network (use the lab from before it was added) / `too many nodes for CML-Free` = more nodes than CML-Free allows (on a paid CML, use `--max-nodes`) / `every port is used by the lab` = no free interface (→ [5](#q5)).
+
+## H. Other questions
+
+### <a id="q50"></a>50. Where can I get help or report a mistake?
 
 If you need help or find a mistake, open an issue on network-xray's GitHub (paste the exact message you saw, after removing passwords and your home address).
