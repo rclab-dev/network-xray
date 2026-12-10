@@ -20,10 +20,10 @@ export CML_PASSWORD='<そのパスワード>'        # ' で囲む・道具の�
 
 Node.js 18 以上と network-xray (`git clone https://github.com/rclab-dev/network-xray.git`) が要ります。命令は network-xray のフォルダで打ちます。
 
-## 4 つの段
+## 4 つのステップ
 
 ```bash
-node scripts/cml-pack.js mgmt     broken.yaml solved.yaml --out mylab     # 1. 管理の網を足す (ファイルだけ)
+node scripts/cml-pack.js mgmt     broken.yaml solved.yaml --out mylab     # 1. 管理用ネットワークを足す (ファイルだけ)
 node scripts/cml-pack.js snapshot mylab --as broken --lab "<壊れた版の題>"   # 2. 壊れた版を 1 回読む
 node scripts/cml-pack.js snapshot mylab --as solved --lab "<直した版の題>"   #    直した版も
 node scripts/cml-pack.js check    mylab                                    # 3. 答え合わせの条件 (problem.json)
@@ -31,16 +31,16 @@ node scripts/cml-pack.js build    mylab --out mylab-handout                # 4. 
 ```
 
 **1. mgmt。** CML から 2 つのラボを書き出します (**Lab → Download Lab**)。名前は `broken.yaml` と `solved.yaml`。
-同じラボ (ノードと線が同じ・違うのは設定だけ) にしてください。`mgmt` は network-xray がルータを読むための物を足します:
-踏み台 `nx-jump` (Alpine・あなたの鍵だけ・パスワードなし)・スイッチ `nx-mgmt`・`nx-lan` (家の LAN への External Connector)・
-各ルータの管理の口 (自分の VRF `MGMT` の中 = 管理の経路はラボのルーティング表に混ざりません)。自動で選ぶ物:
+同じラボ (ノードとリンクが同じ・違うのは設定だけ) にしてください。`mgmt` は network-xray がルータを読むための物を足します:
+X-Ray 用の中継ノード `nx-jump` (ジャンプホスト・Alpine・あなたの鍵だけ・パスワードなし)・スイッチ `nx-mgmt`・`nx-lan` (LAN への External Connector)・
+各ルータの管理用インターフェース (管理用の独立した経路表 = VRF `MGMT` の中 = 管理の経路はラボのルーティング表に混ざりません)。自動で選ぶ物:
 
-- 口: ラボが `Ethernet0/0` を使っていなければそれ、使っていれば使っていない最後の口 (`--mgmt-port r1=Ethernet1/3` で選べます)
-- 網: `172.31.255.0/24`。ラボが使っていれば下の `172.31.x.0/24` (`--mgmt-net`)
+- インターフェース: ラボが `Ethernet0/0` を使っていなければそれ、使っていれば使っていない最後のインターフェース (`--mgmt-port r1=Ethernet1/3` で選べます)
+- ネットワーク: `172.31.255.0/24`。ラボが使っていれば下の `172.31.x.0/24` (`--mgmt-net`)
 - network-xray がルータに入るログイン: `admin` / `admin` (`--ios-password`)。nx-jump は鍵でしか入れないので、このログインには nx-jump 越しでしか届きません。ラボに自分の `username` / `line vty` があれば `--keep-login`
 
 止まる時 (理由を 1 行で出します): ルータが既に `MGMT` という VRF を使っている・2 つのファイルが同じラボでない・CML-Free の台数を超える
-(CML 2.11 から ネットワーク機器 5 台。2.10 までは踏み台込みで 5 台 = `--cml 2.10`。有料の CML は `--max-nodes`)。
+(CML 2.11 から ネットワーク機器 5 台。2.10 までは nx-jump 込みで 5 台 = `--cml 2.10`。有料の CML は `--max-nodes`)。
 あなたの直しで変わった設定の行も、ルータごとに出します。
 
 **2. snapshot。** `mylab/broken.yaml` を CML に取り込んで Start し、1 つ目の `snapshot` を打ちます。全部のルータが読めて経路が 30 秒変わらなくなるまで
@@ -58,9 +58,9 @@ README の「Cisco CML2」を見てください。
 
 | ファイル | 何のため |
 |---|---|
-| `lab.yaml` | 管理の網入りの壊れた版 = network-xray で解く |
-| `lab-plain.yaml` | あなたが作ったままの壊れた版 (題は `<題>-plain`) = CML だけで解く・LAN への口なし |
-| `problem.json` | 問題文と答え合わせの条件 (network-xray が帯と ✓ Solved を出す) |
+| `lab.yaml` | 管理用ネットワーク入りの壊れた版 = network-xray で解く |
+| `lab-plain.yaml` | あなたが作ったままの壊れた版 (題は `<題>-plain`) = CML だけで解く・LAN への接続なし |
+| `problem.json` | 問題文と答え合わせの条件 (network-xray がバナーと ✓ Solved を出す) |
 | `README.md` | 解き方 (2 通り) |
 | `solved/lab.yaml` | `--with-solved` の時だけ = 答え |
 
@@ -68,7 +68,7 @@ README の「Cisco CML2」を見てください。
 
 ## 空のラボから始める
 
-`templates/cml/empty-mgmt.yaml` は管理の網とルータ 1 台 (`r1`) のラボです。ルータを足し、それぞれの `Ethernet0/0` を `nx-mgmt` の空いた口につなぎ、
+`templates/cml/empty-mgmt.yaml` は管理用ネットワークとルータ 1 台 (`r1`) のラボです。ルータを足し、それぞれの `Ethernet0/0` を `nx-mgmt` の空いたポートにつなぎ、
 r1 の管理の行を次の番号で写します。これらのノード無しでラボを作り、`mgmt` に足させても同じです。
 
 ## しないこと

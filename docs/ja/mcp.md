@@ -464,7 +464,7 @@ ECMP では、`route.nexthops` にすべてのネクストホップが入りま�
 ありません。直結の経路では `next_hop` が `null` です。何も合わない時は `route` が `null` になり、`note` がそう示します。
 ルータのルーティングテーブルを集めていない時は、データにルーティングテーブルが無いと `note` が示します。
 次の段が再帰の時 (FRR の `via 10.0.12.1 (recursive)`。たとえば BGP の次の段) は、ルータがそれを何で解いたかを `resolved_via` が示し、
-`note` もそう言います。解いた先が containerlab の管理網 (`--exclude-mgmt` で表から外れる) の時は `resolved_via.via_mgmt` が `true` です。
+`note` もそう言います。解いた先が containerlab の管理用ネットワーク (`--exclude-mgmt` で表から外れる) の時は `resolved_via.via_mgmt` が `true` です。
 ラボのトポロジの中では、その次の段に届いていません。
 
 データに OSPF のデータベース (`ospf_router_id`・`ospf_stubs`・`ospf_lsdb`・`ospf_routes`: network-xray 1.4 からの `clab-collect.js`
@@ -529,7 +529,7 @@ MaxAge (消える途中) の LSA は数えません。`lab_state` の `wrong` �
 入力: `path`・`router`・`lines` (そのルータに打とうとしている設定の行・FRR / IOS・`router ospf` / `interface` / `router bgp` /
 `route-map` の行も)・任意で `problem` (要件を check に持つ problem.json)・`requirements` (文の要件)・`prefix`。
 
-各行に状態と照らした札が付き、`because` にその元の状態の値が入ります: `fixes` (おかしい所として出ている物に触る = 同じ IF・
+各行に状態と照らしたラベルが付き、`because` にその元の状態の値が入ります: `fixes` (おかしい所として出ている物に触る = 同じ IF・
 OSPF の値・BGP のネイバー・経路)・`requirement` (check の条件が求めていて今は満たされていない経路や隣接を作る = 例 予備の経路)・
 `not_linked` (画面では「no link found」・警告ではない = 道具の知る物のどれにも結び付かないだけで、文の要件が要るかもしれない)・`?` (読めない・効き目が
 状態から決まらない)。route-map の値は今の比べの横に並べる (`sets LocPrf 90 — ... LocPrf now 50; the comparison now: LocPrf 100 > 50`)
@@ -540,7 +540,7 @@ OSPF の値・BGP のネイバー・経路)・`requirement` (check の条件が�
 
 どれにも結び付かない行は、状態から言える時に `because` に理由が入ります: データに無い IF 名 (ある名前を添えて)・
 ルータのどのサブネットにも入らないネットワークやネクストホップ (サブネットを添えて)・読めない行の頭の語 (別の `router` の
-プロセス・読まないキーワード)。札の付け方は変わりません。
+プロセス・対応していないキーワード)。ラベルの付け方は変わりません。
 
 レビューや承認の場では、`no link found` と `?` を「誤り」でなく「道具がこの行を裏付けられない」と読んでください:
 - `because` が食い違いを言う時 (データに無い IF・どのサブネットにも無いネットワークやネクストホップ) は止めて確かめる。
@@ -597,16 +597,16 @@ OSPF の値・BGP のネイバー・経路)・`requirement` (check の条件が�
 
 種類 (原因を先に、それで壊れた物を後に): `node_removed`・`node_unread`・`iface_down`・`ospf_if_left`・`ospf_if_value`・
 `bgp_peer_removed`・`ospf_adjacency_lost`・`bgp_session_down`・`best_path_changed`・`route_removed`・`route_changed`・
-`ospf_adjacency_state`、その後に戻った物・足された物 (増えた interface は `iface_added`・もともと down で消えた物は `iface_removed`)。並びは種類の順で、たどった因果ではありません (上の行が下の行の原因と確かめたわけではない)。containerlab の管理の網で解くようになった経路 (`via_mgmt: true`) は
+`ospf_adjacency_state`、その後に戻った物・足された物 (増えた interface は `iface_added`・もともと down で消えた物は `iface_removed`)。並びは種類の順で、たどった因果ではありません (上の行が下の行の原因と確かめたわけではない)。containerlab の管理用ネットワークで解くようになった経路 (`via_mgmt: true`) は
 最良経路の変化のすぐ前に来ます (ラボのトポロジの中では、その次の段に届かないので)。経路には、分かる時は `originated_by` (その prefix を直結で持つルータ・loopback があればそれ) が付きます (分からない時はキーごと無し)。uptime・
-カウンタ・管理の網は比べません (`mgmt_subnet` を渡さなければ 172.20.20.0/24・netlab のラボは `192.168.121.0/24`)。片方に無い欄 (そちらでは集めていない) も比べず、`not_compared` (`node`・`field`・`missing_in`: before / after) に並べます
+カウンタ・管理用ネットワークは比べません (`mgmt_subnet` を渡さなければ 172.20.20.0/24・netlab のラボは `192.168.121.0/24`)。片方に無い欄 (そちらでは集めていない) も比べず、`not_compared` (`node`・`field`・`missing_in`: before / after) に並べます
 (比べなかった物がある時だけのキー)。BGP の相手はアドレスと VRF で見分けます。同じ変化は `node scripts/xray-query.js diff <before> <after> [router]` でも
 (人向けは `--format table`)。エラーの言い方はツールごとです (エラーの節)。
 
 ### walkthrough_check
 
 Walkthrough ([WALKTHROUGH-CONTRACT.md](../../WALKTHROUGH-CONTRACT.md)) は段の並びで、各段はある時点のラボの状態をまるごと持ち、題・
-説明・出所の札を付けます。`walkthrough_check` は Walkthrough のファイルを確かめ、各段が何を見せるかを返します: 開くルータと
+説明・出所のラベルを付けます。`walkthrough_check` は Walkthrough のファイルを確かめ、各段が何を見せるかを返します: 開くルータと
 prefix、状態のあるルータ、前の段からの差 (`state_diff` と同じ重い順の変化を 3 行まで・残りの数は `more_changes`)。
 Walkthrough が名指すファイル (トポロジと各段の状態) は、ほかのツールの path と同じフォルダの下だけを読みます。あるべき
 形でないファイルには、中身に触れない決まった文を返します。Walkthrough が正しくない時は `ok` が `false` で、`problems`
@@ -616,7 +616,7 @@ Walkthrough が名指すファイル (トポロジと各段の状態) は、ほ�
 {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"walkthrough_check","arguments":{"walkthrough":"demo/walkthrough-q21/walkthrough.ja.json"}}}
 ```
 
-返る形は英語の [docs/mcp.md](../mcp.md#walkthrough_check) の例と同じです (題・説明・差の文は日本語、`lang` は `ja`)。出所の札は
+返る形は英語の [docs/mcp.md](../mcp.md#walkthrough_check) の例と同じです (題・説明・差の文は日本語、`lang` は `ja`)。出所のラベルは
 作った人の申告で、確かめた物ではありません。
 
 ## チャットの中の絵 (MCP Apps) <!-- nx_mcp_apps -->
@@ -641,7 +641,7 @@ MCP Apps を描けるクライアントは、始めにそれを伝えます (`io
 | Claude Code (CLI) | 出る | 出ない (MCP Apps を描かない = 文字の答えだけ) |
 | Codex (CLI) | 出る | 出ない (文字の答えだけ) |
 
-ほかのクライアントはまだ確かめていません。Cursor では Cursor 自身の Agent のチャットで聞く (Cursor の中の Claude Code の窓は Claude Code)。
+ほかのクライアントはまだ確かめていません。Cursor では Cursor 自身の Agent のチャットで聞く (Cursor の中の Claude Code のパネルは Claude Code)。
 
 ## エラー
 

@@ -219,7 +219,7 @@ q21 なら r2 からの経路の Local Preference を上げる、r3 経由の道
 |---|---|
 | `./xray.sh <lab>.clab.yml` (containerlab) | network-xray のフォルダの `xray-states.js`。別の端末で `./xray.sh snapshot broken` と打つと `broken.js` に保存 |
 | image (`docker run … ghcr.io/rclab-dev/network-xray`) | コンテナの中: `curl -s http://localhost:8600/static/xray-states.js > broken.js` |
-| netlab (network-xray の defaults ファイル) | これも image: `./xray.sh snapshot broken --url http://localhost:8600` (か上の `curl` の行)。状態に netlab の管理の網が入っている時は、`check suggest` に `--mgmt-subnet 192.168.121.0/24` を足す (その網の変化を候補に入れない) |
+| netlab (network-xray の defaults ファイル) | これも image: `./xray.sh snapshot broken --url http://localhost:8600` (か上の `curl` の行)。状態に netlab の管理用ネットワークが入っている時は、`check suggest` に `--mgmt-subnet 192.168.121.0/24` を足す (そのネットワークの変化を候補に入れない) |
 | Cisco CML (`node cml-xray.js …`) | `--out` のフォルダ (既定 `./cml-view`) の `xray-states.js` |
 | MCP のサーバ (`--allow-collect`) | `collect` に `keep_previous: true` で、前の状態が `previous` に残る |
 
@@ -240,8 +240,8 @@ q21 なら r2 からの経路の Local Preference を上げる、r3 経由の道
 6. network-xray でラボを開き、自分で 1 回解いて ✓ Solved が出るのを見ます。
 
 **Cisco CML。** `cml-xray.js` は CML のサーバの中ではなく、手元の機械で動かします。CML で動いているラボを、CML の
-REST API とラボの管理の網経由で読みます
-(準備は [README](../../README.md#cisco-cml2-cml-free-でも)。要る[管理の網](../../README.md#cml-のラボに管理の網を足す)も):
+REST API とラボの管理用ネットワーク経由で状態を取得します
+(準備は [README](../../README.md#cisco-cml2-cml-free-でも)。要る[管理用ネットワーク](../../README.md#cml-のラボに管理用ネットワークを足す)も):
 
 ```
 export CML_HOST=<CML のアドレス> CML_USER=<CML のユーザ> CML_PASSWORD=<そのパスワード>
@@ -350,7 +350,7 @@ path・field・12 の op は [problem-format.md](problem-format.md#check) にあ
 
 | 出る文 | わけ | すること |
 |---|---|---|
-| `Suggested check: none` / `no difference between the two states (the fix changed nothing the collector reads)` | 2 つのファイルが同じ状態、または直した所が collector の読まない物 | 頁が変化を見せてから直した版を保存し直す・別々のファイルを渡したか見る |
+| `Suggested check: none` / `no difference between the two states (the fix changed nothing the collector reads)` | 2 つのファイルが同じ状態、または直した所が collector の取得しない (未対応の) 物 | 頁が変化を見せてから直した版を保存し直す・別々のファイルを渡したか見る |
 | `no condition the check can use tells the broken state from the solved one - see skipped` | 変化が check の使わない種類 (設定の値・ping) | `--format json` で `skipped` を読む・その変化がもたらす経路や隣接を条件にする |
 | `the proposed check did not verify: …` | 提案した条件をまとめると、壊れた版で成り立たず直した版で成り立つ、にならなかった | コロンの後のわけを読む・`--focus` / `--prefix` を試す |
 | `Solved: cannot judge` / `cannot read r2: not in the state` | check が名指すルータが状態の中に無い | ルータの名前が違う (`node scripts/xray-query.js state <file>` で見る)、または保存した時に上がっていなかった |

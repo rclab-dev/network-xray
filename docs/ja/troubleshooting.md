@@ -13,7 +13,7 @@ Windows では、先に [Windows (WSL2) で動かす](windows-wsl2.md) を見て
 
 - 画面が開かない → [画面が開かない](#the-page-does-not-open)
 - ルータが灰色 → [Docker のソケットの権限](#docker-socket-permission)・[ルータがまだ起動中 (Cisco IOL)](#routers-still-booting-cisco-iol)・
-  [FRR がきちんと立ち上がらない](#frr-did-not-start-cleanly)・[読まない種類の機器](#device-type-that-is-not-read-drawn-only)・
+  [FRR がきちんと立ち上がらない](#frr-did-not-start-cleanly)・[状態を取得しない (未対応の) 種類の機器](#device-type-that-is-not-read-drawn-only)・
   [ラボを消した後に古い状態が残る](#old-state-after-the-lab-is-destroyed)
 - 表が空・リンクに OSPF / BGP の色が付かない → [経路が出ない](#routes-do-not-show)
 
@@ -28,7 +28,7 @@ Windows では、先に [Windows (WSL2) で動かす](windows-wsl2.md) を見て
 - [Docker のソケットの権限](#docker-socket-permission)
 - [ルータがまだ起動中 (Cisco IOL)](#routers-still-booting-cisco-iol)
 - [FRR がきちんと立ち上がらない](#frr-did-not-start-cleanly)
-- [読まない種類の機器 (描くだけ)](#device-type-that-is-not-read-drawn-only)
+- [状態を取得しない (未対応の) 種類の機器 (描くだけ)](#device-type-that-is-not-read-drawn-only)
 - [経路が出ない](#routes-do-not-show)
 - [ラボを消した後に古い状態が残る](#old-state-after-the-lab-is-destroyed)
 - [止め方と後片付け](#stopping-and-cleaning-up)
@@ -50,12 +50,12 @@ Windows では、先に [Windows (WSL2) で動かす](windows-wsl2.md) を見て
 - 自分で動かした `containerlab graph` (README の「Labs started another way」): `-s` で渡したアドレス。README の例
   `-s 127.0.0.1:8080` なら、そのマシンだけで `http://localhost:8080/` で開きます。
 
-**わけ。** `xray.sh` はラボを作り終えてから画面を始めます (その時に `==> open` の行を出します)。コンテナはラボを最大 2 分
+**原因。** `xray.sh` はラボを作り終えてから画面を始めます (その時に `==> open` の行を出します)。コンテナはラボを最大 2 分
 待ってから画面を始めます。それまではポートに何も応えません。
 2 分たってもラボが無い時は、コンテナは `no running containers named clab-<lab>-* yet - waiting for the lab` と出して、
 そのまま画面を始めます。ラボが上がるまでルータは灰色です。
 
-**する事。** network-xray のログを見ます: `==> open` の行を待つか、その上のエラーを読みます。多くはこのページにあります
+**対処。** network-xray のログを見ます: `==> open` の行を待つか、その上のエラーを読みます。多くはこのページにあります
 (例えば [ポートがもう使われている](#port-already-in-use))。ラボのマシンでは開くのに別のマシンから開かない時は、上の
 `127.0.0.1` と、ラボのマシンのファイアウォールでそのポートが通るかを確かめます。
 
@@ -69,10 +69,10 @@ port 8080 is already in use (another graph is running there?).
   add a port:  ./xray.sh <lab.clab.yml> 8081   - or stop the other one.
 ```
 
-**わけ。** `xray.sh` は deploy の前に、graph のポート (既定は 8080) が空いているかを確かめます。使われていると
+**原因。** `xray.sh` は deploy の前に、graph のポート (既定は 8080) が空いているかを確かめます。使われていると
 `containerlab graph` が起動してすぐ止まってしまうので、`xray.sh` は先に止まり、何も deploy しません。
 
-**する事。** 表示されたコマンド (次のポート) を打つか、そのポートを使っている物を止めます。
+**対処。** 表示されたコマンド (次のポート) を打つか、そのポートを使っている物を止めます。
 ポートは 1 から 65535 の数字です。それ以外を渡すと
 `port must be a number from 1 to 65535: <value>` と出ます。
 
@@ -98,10 +98,10 @@ collector を単独で動かした時:
 
 ファイルではなくフォルダを渡した時: `!! '<path>' is a directory. Pass a containerlab topology file (.clab.yml), not the lab directory.`
 
-**わけ。** 最初の引数は、実際にある `.clab.yml` ファイルでなければなりません。相対パスは、リポジトリのフォルダではなく、
+**原因。** 最初の引数は、実際にある `.clab.yml` ファイルでなければなりません。相対パスは、リポジトリのフォルダではなく、
 今いるフォルダから読まれます。
 
-**する事。** パスを確かめます。例: リポジトリのフォルダで `./xray.sh examples/q21-bgp-lp/q21.clab.yml`。
+**対処。** パスを確かめます。例: リポジトリのフォルダで `./xray.sh examples/q21-bgp-lp/q21.clab.yml`。
 
 <a id="lab-name-is-not-a-plain-name"></a>
 ## ラボの名前が単純な名前ではない
@@ -115,10 +115,10 @@ the lab name in <lab.clab.yml> is not a plain name (letters, digits, _ . -)
 collector からは: `!! the lab name "<name>" is not a plain name (letters, digits, _ . -): not collecting`。
 ファイルに `name:` の行が無い時は: `could not read 'name:' from <lab.clab.yml>`。
 
-**わけ。** ラボの名前はコンテナの名前と Docker のフィルタに入るので、単純な名前だけを受け付けます。
+**原因。** ラボの名前はコンテナの名前と Docker のフィルタに入るので、単純な名前だけを受け付けます。
 英字か数字で始まり、英字・数字・`_`・`.`・`-` だけでできている必要があります。
 
-**する事。** トポロジのファイルの先頭の `name:` の行を直します。例: `name: my-lab`。
+**対処。** トポロジのファイルの先頭の `name:` の行を直します。例: `name: my-lab`。
 そのラボを古い名前で deploy 済みなら、先に消してください ([止め方と後片付け](#stopping-and-cleaning-up) を参照)。
 
 <a id="containerlab-or-nodejs-missing"></a>
@@ -134,9 +134,9 @@ containerlab not found - https://containerlab.dev/install/
 node.js not found (needed to collect router state)
 ```
 
-**わけ。** `xray.sh` は何かをする前に、この 2 つのコマンドが `PATH` にあるかを確かめます。
+**原因。** `xray.sh` は何かをする前に、この 2 つのコマンドが `PATH` にあるかを確かめます。
 
-**する事。** containerlab を <https://containerlab.dev/install/> から入れ、Node.js 18 以降を入れます。
+**対処。** containerlab を <https://containerlab.dev/install/> から入れ、Node.js 18 以降を入れます。
 入れたのに見つからない時は、同じシェルで `command -v containerlab` と `command -v node` を確かめます。
 
 <a id="filename-too-long-when-cloning-windows"></a>
@@ -148,9 +148,9 @@ node.js not found (needed to collect router state)
 error: unable to create file test/fixtures/...: Filename too long
 ```
 
-**わけ。** 試験の資料のパスに長い物があり (110 字ほどまで)、Windows は長いパスを許す設定にしないとパス全体を 260 字までに限ります。
+**原因。** 試験の資料のパスに長い物があり (110 字ほどまで)、Windows は長いパスを許す設定にしないとパス全体を 260 字までに限ります。
 
-**する事。** Windows では、WSL2 の中で Linux の `git` で clone するのが勧める形です ([Windows (WSL2) で動かす](windows-wsl2.md))。
+**対処。** Windows では、WSL2 の中で Linux の `git` で clone するのが勧める形です ([Windows (WSL2) で動かす](windows-wsl2.md))。
 Git for Windows で clone するなら、`git config --global core.longpaths true` を打ってから clone し直すか、短いフォルダ
 (例 `C:\src`) に clone します。
 
@@ -176,10 +176,10 @@ collector を自分で動かす時は、代わりに Docker 自身のエラー�
 Cisco IOL のノードでは代わりに `  r1 not ready yet (IOL is booting, SSH not up yet) - retrying` が出続けます。
 collector には、この場合とルータがまだ起動中の場合を見分けられないためです。
 
-**わけ。** `xray.sh` は `containerlab deploy` を `sudo` で動かしますが、`docker ps` / `docker exec` (と
+**原因。** `xray.sh` は `containerlab deploy` を `sudo` で動かしますが、`docker ps` / `docker exec` (と
 collector) は自分のユーザで動かします。自分のユーザが Docker のソケットを使える必要があります。
 
-**する事。** 自分のユーザを `docker` グループに入れ、ログインし直します:
+**対処。** 自分のユーザを `docker` グループに入れ、ログインし直します:
 
 ```
 sudo usermod -aG docker "$USER"
@@ -201,12 +201,12 @@ containerlab の `sudo` も省けます: `SUDO= ./xray.sh ...`。
 
 読めるようになるまで、画面ではルータが灰色です。
 
-**わけ。** Cisco IOL のノードは SSH で読みます。IOL の起動には 1 分ほどかかり、SSH が応えるまでは
+**原因。** Cisco IOL のノードは SSH で読みます。IOL の起動には 1 分ほどかかり、SSH が応えるまでは
 読む物がありません。collector は読み直しを続け、ルータが応えると `  r1 collect OK again (after N failure(s))` と
 出します。IOL のノードは 10 秒ごとに読む (`NX_IOS_INTERVAL=<seconds>` で変えられます) ので、
 FRR より少しゆっくり画面が追いつきます。
 
-**する事。** 待ちます。いつまでも上がらない時は、`docker ps -a` でコンテナを、
+**対処。** 待ちます。いつまでも上がらない時は、`docker ps -a` でコンテナを、
 `ssh admin@clab-<lab>-<node>` (パスワード `admin`) でログインを確かめます。待っても**消えない**メッセージが 2 つあります:
 
 - `!! ssh not found on this machine: install an OpenSSH client (IOS nodes are read over SSH)`: SSH クライアントを入れます。
@@ -222,14 +222,14 @@ FRR より少しゆっくり画面が追いつきます。
 ==> <container>: FRR did not start cleanly, restarting FRR (1/3) ...
 ```
 
-**わけ。** FRR のルータも起動の後に少し時間がかかることがあります。`xray.sh` はそれを待ち、FRR がきちんと立ち上がらなかった時は
+**原因。** FRR のルータも起動の後に少し時間がかかることがあります。`xray.sh` はそれを待ち、FRR がきちんと立ち上がらなかった時は
 FRR を立て直します。FRR が動くまでは、そのルータは読めません。
 
-**する事。** 待ちます。それでも駄目な時は `xray.sh` が
+**対処。** 待ちます。それでも駄目な時は `xray.sh` が
 `==> <container>: FRR is still not running. Try: docker exec <container> /usr/lib/frr/watchfrr.sh restart all` と出すので、そのコマンドを動かします。
 
 <a id="device-type-that-is-not-read-drawn-only"></a>
-## 読まない種類の機器 (描くだけ)
+## 状態を取得しない (未対応の) 種類の機器 (描くだけ)
 
 **出る文**
 
@@ -239,11 +239,11 @@ FRR を立て直します。FRR が動くまでは、そのルータは読めま
 
 画面でそのノードをクリックすると `network-xray does not read inside this device (it reads FRR, SR Linux and Cisco IOS-XE). It is drawn in the topology only.` と出ます。
 
-**わけ。** collector は、ノードの containerlab の `kind` で読み方を選びます: `nokia_srlinux` (SR Linux)、
+**原因。** collector は、ノードの containerlab の `kind` で読み方を選びます: `nokia_srlinux` (SR Linux)、
 `cisco_iol` (Cisco IOL)、それ以外はすべて FRR。`vtysh` の無いノード (例えば Alpine のホストや
-他のベンダーのイメージ) は読めないので、トポロジには描きますが DeepDive (ルータをクリックすると開く、ルータの中を見る欄) はありません。
+他のベンダーのイメージ) は状態を取得できない (未対応) ので、トポロジには描きますが DeepDive (ルータをクリックすると開く、ルータの中を見る欄) はありません。
 
-**する事。** そのノードがホストなら、何もしなくて大丈夫です。想定どおりの動きで、ほかのルータには影響しません。
+**対処。** そのノードがホストなら、何もしなくて大丈夫です。想定どおりの動きで、ほかのルータには影響しません。
 
 <a id="routes-do-not-show"></a>
 ## 経路が出ない
@@ -255,10 +255,10 @@ ExStart から先は緑 (ExStart / Exchange / Loading = 点線・Full = 実線)�
 全体図の線には OSPF / BGP の色は付きません (緑 / 赤になるのは netlab の
 `validate:` の試験の時だけ)。
 
-**わけ。** network-xray はルータが報告する物だけを出します。多くは OSPF / BGP がまだ上がっていない (ラボを始めてから 30〜60 秒
+**原因。** network-xray はルータが報告する物だけを出します。多くは OSPF / BGP がまだ上がっていない (ラボを始めてから 30〜60 秒
 かかる) か、ルータに本当にその経路が無い時です。例題のラボでは、それが見つける障害そのものであることがよくあります。
 
-**する事。**
+**対処。**
 
 1. 30〜60 秒待ちます。
 2. ルータに直接聞きます (FRR):
@@ -282,7 +282,7 @@ ExStart から先は緑 (ExStart / Exchange / Loading = 点線・Full = 実線)�
 
    ルータ自身にも経路やネイバーが無ければ、原因はラボの方です。設定を見ます
    (`docker exec -it clab-<lab>-r1 vtysh -c 'show running-config'`)。
-3. 読まない物があります: FRR の IPv6 の BGP の表 ([FAQ](faq.md#ipv6-は読みますか)) と、Cisco IOL の VRF
+3. 取得しない (未対応の) 物があります: FRR の IPv6 の BGP の表 ([FAQ](faq.md#ipv6-は読みますか)) と、Cisco IOL の VRF
    ([FAQ](faq.md#vrf-には対応していますか))。SR Linux は `default` の network-instance だけを読みます。FRR では、VRF のボタンで
    1 度に 1 つの VRF を見ます。
 4. ルータは答えるのに画面が空のままなら、network-xray のログを見て (コンテナでは
@@ -301,11 +301,11 @@ ExStart から先は緑 (ExStart / Exchange / Loading = 点線・Full = 実線)�
 `  r1 cannot be read: no answer - showing its last good state as stale` と出て、画面では古い状態に
 最後に読めた時刻の印が付きます。
 
-**わけ。** collector は毎秒ラボを読み (`--interval` で変えられる・Cisco IOL はもっと間を空ける)、状態が変わった時だけリポジトリのフォルダの `xray-states.js` を書き直します。
+**原因。** collector は毎秒ラボを読み (`--interval` で変えられる・Cisco IOL はもっと間を空ける)、状態が変わった時だけリポジトリのフォルダの `xray-states.js` を書き直します。
 collector が動いている間にラボを消した (またはコンテナが止まった) 時は、読む物がもう残っていません。
 `xray-states.js` は止めても消えないので、次に動かして書き直されるまで、最後に動かしたラボの状態が残ります。
 
-**する事。**
+**対処。**
 
 - 止めるつもりだった時: collector も止めます (`xray.sh` の端末で `Ctrl-C`)。その端末がもう無い時は、
   `pgrep -af clab-xray-collect.js` でこのラボの collector を探し、`kill <its pid>` で止めます (`pkill -f` は使わないでください。ほかのラボの collector も止まります)。
@@ -324,10 +324,10 @@ collector が動いている間にラボを消した (またはコンテナが�
 stopped. remove the lab with:  sudo containerlab destroy -t <lab.clab.yml> --cleanup
 ```
 
-**わけ。** `Ctrl-C` は graph と collector を止め、`xray.sh` が作った `problem.json` のリンクを消し、
+**原因。** `Ctrl-C` は graph と collector を止め、`xray.sh` が作った `problem.json` のリンクを消し、
 ロックを消します。ラボは消し**ません**: ルータのコンテナは動いたままです。
 
-**する事。** 表示されたコマンドを打ちます:
+**対処。** 表示されたコマンドを打ちます:
 
 ```
 sudo containerlab destroy -t <lab.clab.yml> --cleanup

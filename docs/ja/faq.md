@@ -37,8 +37,8 @@ Cisco IOL は SSH で文字の `show` コマンドを使って読みます。コ
 
 違います。勝者は必ず、ルータ自身が best と印を付けた経路 (FRR の `bestpath`) です。パネルは候補を
 Weight・Local Preference・AS path・origin・MED と、経路ごとの学び方を collector が記録した時はその次の iBGP より eBGP で比べてわけを説明し、
-それで決まらない時は FRR 自身の `selectionReason` を出します。理由が保存されていない時は、表に出ない段 (比べなかった時の iBGP より eBGP・IGP のメトリック・
-Older Path・Router ID) で決まったと書き、どの段かは言い切りません。Cisco IOL では、`show ip bgp` に出る列からわけを割り出します。
+それで決まらない時は FRR 自身の `selectionReason` を出します。理由が保存されていない時は、表に出ない判定の段階 (比べなかった時の iBGP より eBGP・IGP のメトリック・
+Older Path・Router ID) で決まったと書き、どの段階かは言い切りません。Cisco IOL では、`show ip bgp` に出る列からわけを割り出します。
 [See it](../../README.md#see-it) と [Query from a script or an AI assistant](../../README.md#query-from-a-script-or-an-ai-assistant) を参照してください。
 
 ## ほかのツールとの違い
@@ -65,7 +65,7 @@ SuzieQ は多くの機器の状態を継続的に集め、表として問い合�
 ### 手で `show` の出力を読むのとどう違いますか?
 
 読むのは同じ出力 (`show ip bgp`・`show ip route` など) なので、ルータが出さない事は分かりません。足すのは次の 3 つです:
-1 つの宛先の候補を並べて、勝者を決めた段に印を付ける事・ラボのルータを全部 1 枚の図に描く事・ラボを変えるたびに
+1 つの宛先の候補を並べて、勝者を決めた判定の段階に印を付ける事・ラボのルータを全部 1 枚の図に描く事・ラボを変えるたびに
 描き直す事。`show ip bgp` をすらすら読める人には、判断をほかの人に説明する時に一番役に立ちます。
 [Why](../../README.md#why) と [What the router reports, and what network-xray works out](../../README.md#what-the-router-reports-and-what-network-xray-works-out) を参照してください。
 
@@ -113,7 +113,7 @@ pyATS で既に出力を集めているなら、`genie-to-xray.js` が Genie の
 
 ## 限界
 
-### 読まないベンダー (Arista cEOS・Juniper・Linux のホストなど) はどうなりますか?
+### 状態を取得しない (未対応の) ベンダー (Arista cEOS・Juniper・Linux のホストなど) はどうなりますか?
 
 ノードはトポロジに灰色で描かれ、DeepDive には network-xray が読むルータではないと出ます。ほかのルータは
 いつもどおり読みます。ほかの Cisco IOS-XE の kind (`cisco_c8000v`・`cisco_csr1000v`・`cisco_cat9kv`) もまだ読みません。
@@ -135,7 +135,7 @@ IPv6 の BGP テーブルは読みません。[When to use](../../README.md#when
 ### BGP のどの値を描きますか?
 
 宛先ごとに、ルータの BGP の表にある経路の全部と、その next hop・Local Preference・AS path・origin・MED (FRR と
-Cisco IOL は weight も)・ルータが best にした経路 (FRR はルータ自身の理由も)・ECMP の経路。読まない物: community・
+Cisco IOL は weight も)・ルータが best にした経路 (FRR はルータ自身の理由も)・ECMP の経路。取得しない (未対応の) 物: community・
 IPv6 の BGP の表・ルータが表に入れる前に捨てた経路 (隣から届いた、ポリシーの前の物)。
 
 ### route-map で変えた事は画面に出ますか?
@@ -239,6 +239,6 @@ issue や案を歓迎します。生の出力を添えて issue を開いてく�
 ### 絵がおかしい。どう報告すればいいですか?
 
 "Something is wrong or missing in the picture" のテンプレートで issue を開き、ルータの生の出力
-(`show … json`) を付けてください。fixture として使えます。読まないルータの OS や版については、"A router OS or
+(`show … json`) を付けてください。fixture として使えます。未対応のルータの OS や版については、"A router OS or
 version it does not read" のテンプレートを使います。`network-xray.json` は付けないでください。ラボのパスワードが入っています。
 [FAQ / Troubleshooting](../../README.md#faq--troubleshooting) を参照してください。

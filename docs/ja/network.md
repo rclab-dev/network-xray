@@ -16,7 +16,7 @@ rclab-dev/network-xray には、テレメトリも、アクセス解析も、ア
 
 ## ルータを読む (collector)
 
-- ラボのコンテナへの `docker exec` (FRR の `vtysh`・SR Linux の `sr_cli`) と、Cisco IOL へのラボの管理網での SSH。
+- ラボのコンテナへの `docker exec` (FRR の `vtysh`・SR Linux の `sr_cli`) と、Cisco IOL へのラボの管理用ネットワークでの SSH。
   どれもあなたの機械の中です。collector が送るのは読むだけの命令です: `show` (FRR・IOL) と `info from state` (SR Linux)。
   コンテナは OSPF か BGP かを決めるため、始めと 30 秒ごとに設定も読みます (`show running-config` / `info from running`)。
 - `./xray.sh` とリリースの `run.sh` は、ラボを作った直後に FRR が上がらなかったルータで FRR を立て直します
@@ -46,5 +46,5 @@ rclab-dev/network-xray には、テレメトリも、アクセス解析も、ア
 ## MCP サーバ
 
 - `scripts/xray-mcp.js` は stdio でクライアントと話し、あなたの機械の `xray-states.js` と `problem.json` を読みます。
-  網には出ません。AI のクライアントは別の話です (クラウドのモデルには道具の答えが届きます)。そこも手元にするなら
+  ネットワークには出ません。AI のクライアントは別の話です (クラウドのモデルには道具の答えが届きます)。そこも手元にするなら
   [local.md](local.md) を見てください。

@@ -25,7 +25,7 @@ rclab-dev/network-xray そのものは、どこにも何も送りません (テ�
 確かめた形 (2026 年 11 月): 同じ LAN の機械で [Ollama](https://ollama.com/) が `qwen2.5:14b` を動かし、小さなクライアントの台本が
 
 1. `node scripts/xray-mcp.js --path <ラボのフォルダ>` を stdio で起こし、`initialize` と `tools/list` を呼ぶ
-2. その道具を、Ollama の OpenAI 互換の口 (`http://<host>:11434/v1/chat/completions`) に関数の定義として渡す
+2. その道具を、Ollama の OpenAI 互換の API (`http://<host>:11434/v1/chat/completions`) に関数の定義として渡す
 3. モデルが道具を呼んだら MCP のサーバに送り (`tools/call`)、結果を返す。モデルが答えるまで繰り返す
 
 この流れの中で、ネットの外に出る物はありません。手元の OpenAI 互換 / Ollama のモデルを使えて、stdio のサーバを起こせる
@@ -43,9 +43,9 @@ MCP のクライアントなら、同じ形で動くはずです。出来合い�
 
 - **コード:** つながる機械で `git clone https://github.com/rclab-dev/network-xray` し、フォルダを持ち込みます。Node.js 18 以上が
   要り、npm からは何も要りません。
-- **または像:** `docker pull ghcr.io/rclab-dev/network-xray:1` → `docker save ghcr.io/rclab-dev/network-xray:1 -o network-xray.tar` →
-  ファイルを持ち込み → `docker load -i network-xray.tar`。同じ像か、両方の機械で
+- **または Docker イメージ:** `docker pull ghcr.io/rclab-dev/network-xray:1` → `docker save ghcr.io/rclab-dev/network-xray:1 -o network-xray.tar` →
+  ファイルを持ち込み → `docker load -i network-xray.tar`。同じイメージか、両方の機械で
   `docker image inspect --format '{{.Id}}' ghcr.io/rclab-dev/network-xray:1` を比べてください。
 - **リンク:** README・頁・`problem.json` には普通のリンク (GitHub・RFC・DeepDive の「Powered by RCL」) があります。押さなければ何も
   しません。ネットが無ければ、押しても開かないだけです。
-- **ラボの像** (FRR・SR Linux …) は、いつもの所から持ってきて、同じ形 (`docker save` / `docker load`) で持ち込みます。
+- **ラボのイメージ** (FRR・SR Linux …) は、いつもの所から持ってきて、同じ形 (`docker save` / `docker load`) で持ち込みます。
