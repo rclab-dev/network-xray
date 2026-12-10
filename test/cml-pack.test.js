@@ -253,5 +253,54 @@ test('check: problem.json from the two states, verified; build: lab.yaml + lab-p
   fs.writeFileSync(probFile, JSON.stringify(prob));
   var yf = path.join(w.out, 'broken.yaml');
   fs.writeFileSync(yf, fs.readFileSync(yf, 'utf8').replace('<your public key>', 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBexampleexampleexampleexampleexample me@pc'));
-  stop(function () { pack.build(w.out, dist, {}); }, /real SSH public key/);
+  stop(function () { pack.build(w.out, dist, {}); }, /real SSH key/);
+});
+
+test('mgmt: a network that overlaps by its mask is taken; a prefix list or a route is not an address', function () {
+  var wide = labYaml({ r1cfg: ['hostname r1', 'interface Ethernet0/1', ' ip address 172.31.0.1 255.255.0.0', 'ip prefix-list ANY permit 0.0.0.0/0 le 32', 'ip route 172.30.0.0 255.255.0.0 Null0', 'end'] });
+  var p = tmpPair(wide, wide);
+  stop(function () { pack.mgmt(p.b, p.s, { iosPassword: 'a' }); }, /no free 172\.31\.x\.0\/24/);   // 172.31.0.0/16 covers them all
+  stop(function () { pack.mgmt(p.b, p.s, { iosPassword: 'a', mgmtNet: '172.31.9' }); }, /overlaps a network the lab uses/);
+  var pl = labYaml({ r1cfg: ['hostname r1', 'ip prefix-list ANY permit 0.0.0.0/0 le 32', 'end'] });
+  var p2 = tmpPair(pl, pl);
+  assert.strictEqual(pack.mgmt(p2.b, p2.s, { iosPassword: 'a' }).meta.mgmt.net, '172.31.255.0/24');
+});
+
+test('mgmt: a port only the broken export lists is added to the solved one; iosv ports (GigabitEthernet)', function () {
+  var solved = Y.parse(labYaml());
+  solved.nodes.forEach(function (n) { n.interfaces = n.interfaces.filter(function (i) { return i.label !== 'Ethernet0/0'; }); });
+  var p = tmpPair(labYaml(), Y.dump(solved));
+  var r = pack.mgmt(p.b, p.s, { iosPassword: 'a' });
+  assert.ok(r.solved.nodes[0].interfaces.some(function (i) { return i.label === 'Ethernet0/0'; }));
+  assert.strictEqual(r.solved.links.length, r.broken.links.length);
+  var gi = labYaml().replace(/iol-xe/g, 'iosv').replace(/Ethernet0\//g, 'GigabitEthernet0/');
+  var p2 = tmpPair(gi, gi);
+  var r2 = pack.mgmt(p2.b, p2.s, { iosPassword: 'a' });
+  assert.deepStrictEqual(r2.meta.mgmt.routers.map(function (x) { return x.port; }), ['GigabitEthernet0/0', 'GigabitEthernet0/0']);
+  assert.ok(/interface GigabitEthernet0\/0\n vrf forwarding MGMT/.test(r2.broken.nodes[0].configuration[0].content));
+});
+
+test('cml-yaml: folded blocks keep one newline per blank line; hostile input stops (prototype keys, depth, size)', function () {
+  assert.strictEqual(Y.parse('a: >\n  one\n  two\n\n  three\n').a, 'one two\nthree\n');
+  assert.strictEqual(Y.parse('a: >-\n  one\n\n\n  two\n').a, 'one\n\ntwo');
+  assert.throws(function () { Y.parse('__proto__:\n  x: 1\n'); }, /a key named __proto__ is not read/);
+  assert.throws(function () { Y.parse('a: {constructor: 1}\n'); }, /a key named constructor/);
+  var deep = ''; for (var i = 0; i < 70; i++) deep += new Array(i + 1).join('  ') + 'k' + i + ':\n';
+  assert.throws(function () { Y.parse(deep + new Array(71).join('  ') + 'v: 1\n'); }, /nested deeper than 64/);
+  assert.throws(function () { Y.parse('a: ' + new Array(17 * 1024 * 1024).join('x')); }, /larger than 16 MB/);
+});
+
+test('build: every SSH public key type and a private key block stop it', function () {
+  var w = packWithStates();
+  var probFile = path.join(w.out, 'problem.json');
+  w.cp.spawnSync(process.execPath, [w.script, 'check', w.out]);
+  var prob = JSON.parse(fs.readFileSync(probFile, 'utf8')); prob.title_en = 't'; prob.problem_en = 'p'; fs.writeFileSync(probFile, JSON.stringify(prob));
+  var yf = path.join(w.out, 'broken.yaml'), orig = fs.readFileSync(yf, 'utf8');
+  var dashes = '-----', priv = dashes + 'BEGIN ' + 'OPENSSH PRIVATE KEY' + dashes;   // built here so no key-like line sits in the source
+  ['sk-ecdsa-sha2-nistp256@openssh.com AAAAInNrLWVjZHNhLXNoYTItbmlzdHAyNTZAb3BlbnNzaC5jb20 x', 'ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQ x', priv].forEach(function (k) {
+    fs.writeFileSync(yf, orig.replace('<your public key>', k));
+    stop(function () { pack.build(w.out, path.join(w.dir, 'd'), {}); }, /real SSH key/);
+  });
+  fs.writeFileSync(yf, orig);
+  assert.ok(pack.build(w.out, path.join(w.dir, 'd'), {}).files.length >= 4);
 });

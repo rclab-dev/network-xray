@@ -226,15 +226,19 @@ function askPick(labs) {
    is stopped (or gone), after it was seen running once; nx-jump restarting for its key leaves the lab running. */
 function labStopWatch(getState, onStop, o) {
   o = o || {};
-  var seenRun = false, downs = 0, done = false, first = true;
+  var seenRun = false, downs = 0, done = false, first = true, busy = false;
   var tick = function () {
-    if (done) return Promise.resolve();
+    if (done || busy) return Promise.resolve();
+    busy = true;
     return getState().then(function (st) {
+      busy = false;
+      if (done) return;
       var wasFirst = first; first = false;
       if (/^(STARTED|BOOTED|QUEUED)$/.test(st)) { seenRun = true; downs = 0; return; }
       if (wasFirst && o.onIdle) o.onIdle(st);
       if (seenRun && /^(STOPPED|DEFINED_ON_CORE|GONE)$/.test(st)) { if (++downs >= 2) { done = true; onStop(st); } }
-    }, function () {});
+      else downs = 0;
+    }, function () { busy = false; downs = 0; });
   };
   var t = setInterval(tick, o.every || 5000);
   return { tick: tick, stop: function () { done = true; clearInterval(t); } };
@@ -1341,9 +1345,12 @@ function setupKey(keyFile, log) {
     log('key: made ' + keyFile + ' (and ' + keyFile + '.pub)');
   }
   if (process.platform === 'win32') {   // OpenSSH on Windows refuses a key others can read
-    var who = process.env.USERNAME;
-    if (who) cp.spawnSync('icacls', [keyFile, '/inheritance:r', '/grant:r', who + ':F'], { stdio: 'ignore' });
-  } else { try { fs.chmodSync(keyFile, 384); } catch (e) {} }
+    var me = cp.spawnSync('whoami', [], { encoding: 'utf8' }), who = me.status === 0 ? String(me.stdout).trim() : '';
+    var r = who ? cp.spawnSync('icacls', [keyFile, '/inheritance:r', '/grant:r', who + ':F'], { encoding: 'utf8' }) : { status: 1 };
+    var acl = r.status === 0 ? cp.spawnSync('icacls', [keyFile], { encoding: 'utf8' }) : null;
+    var extra = acl && String(acl.stdout).split(/\r?\n/).filter(function (l) { return /:\(/.test(l) && l.toLowerCase().indexOf(who.toLowerCase() + ':') < 0; });
+    if (r.status !== 0 || !acl || (extra && extra.length)) log('!! could not make ' + keyFile + ' readable by you only - in PowerShell: icacls "' + keyFile + '" /inheritance:r /grant:r "$($env:USERNAME):F"');
+  } else { try { fs.chmodSync(keyFile, 384); } catch (e) { log('!! could not chmod 600 ' + keyFile + ': ' + e.message); } }
 }
 function runSetup() {
   if (!process.stdin.isTTY) { console.error('!! --setup asks questions: run it at a terminal'); process.exit(2); }
@@ -1501,7 +1508,7 @@ else if (require.main === module) {
   if (!opt.saveCert && host && user && !pass && process.stdin.isTTY) {   /* nx_cml_setup: asked, then this same run again with it in the environment only */
     ask('CML password for ' + user + '@' + host + ': ', true).then(function (p) {
       var ch = require('child_process').spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: Object.assign({}, process.env, { CML_PASSWORD: p }) });
-      ['SIGINT', 'SIGTERM', 'SIGBREAK'].forEach(function (sig) { try { process.on(sig, function () {}); } catch (e) {} });   // the run below gets Ctrl+C and stops itself
+      ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP'].forEach(function (sig) { try { process.on(sig, function () { if (process.platform !== 'win32') try { ch.kill(sig); } catch (e) {} }); } catch (e) {} });   // Ctrl+C reaches the run below too; other signals are passed on
       ch.on('exit', function (c) { process.exit(c == null ? 1 : c); });
     });
     return;

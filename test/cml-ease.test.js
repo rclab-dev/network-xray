@@ -126,3 +126,26 @@ test('--setup without a terminal says so and changes nothing', function () {
   assert.ok(/--setup asks questions: run it at a terminal/.test(r.stderr));
   assert.ok(!fs.existsSync(path.join(home, '.network-xray')));
 });
+
+test('labStopWatch: one read at a time; a failed or running answer between two stopped ones starts the count again', async function () {
+  var calls = 0, release;
+  var slow = function () { calls++; return new Promise(function (r) { release = r; }); };
+  var w = cml.labStopWatch(slow, function () {}, { every: 1e9 });
+  var t1 = w.tick(); w.tick(); w.tick();
+  assert.strictEqual(calls, 1, 'no second read while the first is out');
+  release('STARTED'); await t1; w.stop();
+  var stops = 0;
+  var w2 = cml.labStopWatch(feed(['STARTED', 'STOPPED', new Error('slow'), 'STOPPED', 'QUEUED', 'STOPPED']), function () { stops++; }, { every: 1e9 });
+  for (var k = 0; k < 6; k++) await w2.tick();
+  w2.stop();
+  assert.strictEqual(stops, 0, 'never two stopped answers in a row');
+});
+
+test('snapshot: routes that keep changing until the time is up -> an error that says so, once', async function () {
+  var k = 0, calls = 0;
+  var st = function () { k++; return { r1: { routing_table: [{ prefix: '192.0.2.' + k + '/32', protocol: 'ospf', selected: true }] } }; };
+  var err = await new Promise(function (res) { cml.snapWatch(st, ['r1'], { settle: 0.05, timeout: 0.15, every: 10 }, function (e) { calls++; res(e); }); });
+  await new Promise(function (r) { setTimeout(r, 60); });
+  assert.ok(/the routes kept changing/.test(err.message));
+  assert.strictEqual(calls, 1);
+});

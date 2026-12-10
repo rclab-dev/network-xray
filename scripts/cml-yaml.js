@@ -9,7 +9,10 @@
 
 function YamlError(msg, line) { var e = new Error('YAML line ' + line + ': ' + msg); e.yamlLine = line; return e; }
 
+var MAX_BYTES = 16 * 1024 * 1024, MAX_DEPTH = 64;
 function parse(text) {
+  if (String(text).length > MAX_BYTES) throw new Error('the file is larger than 16 MB - not a CML lab file?');
+  var depth = 0;
   var src = String(text).replace(/^﻿/, '').replace(/\r\n?/g, '\n').split('\n');
   var lines = [];
   for (var i = 0; i < src.length; i++) lines.push({ n: i + 1, raw: src[i] });
@@ -58,7 +61,7 @@ function parse(text) {
       if (s[k] === '[') { k++; var a = []; ws(); if (s[k] === ']') { k++; return a; }
         for (;;) { a.push(item()); ws(); if (s[k] === ',') { k++; continue; } if (s[k] === ']') { k++; return a; } throw YamlError('a [list] it cannot read', n); } }
       if (s[k] === '{') { k++; var o = {}; ws(); if (s[k] === '}') { k++; return o; }
-        for (;;) { ws(); var key = word(':'); if (s[k] !== ':') throw YamlError('a {map} it cannot read', n); k++; o[key] = item(); ws();
+        for (;;) { ws(); var key = word(':'); if (s[k] !== ':') throw YamlError('a {map} it cannot read', n); if (key === '__proto__' || key === 'constructor' || key === 'prototype') throw YamlError('a key named ' + key + ' is not read', n); k++; o[key] = item(); ws();
           if (s[k] === ',') { k++; continue; } if (s[k] === '}') { k++; return o; } throw YamlError('a {map} it cannot read', n); } }
       if (s[k] === '"' || s[k] === "'") { var q = s[k], st = k; k++;
         while (k < s.length) { if (s[k] === '\\' && q === '"') { k += 2; continue; } if (s[k] === q) { if (q === "'" && s[k + 1] === "'") { k += 2; continue; } break; } k++; }
@@ -131,7 +134,10 @@ function parse(text) {
       for (var k = 0; k < body.length; k++) {
         var l = body[k];
         if (k === 0) { t = l; continue; }
-        if (l === '' || /^\s/.test(l) || /^\s/.test(body[k - 1]) || body[k - 1] === '') t += '\n' + l; else t += ' ' + l;
+        if (l === '') t += '\n';
+        else if (body[k - 1] === '') t += l;
+        else if (/^\s/.test(l) || /^\s/.test(body[k - 1])) t += '\n' + l;
+        else t += ' ' + l;
       }
     }
     if (chomp === '-') return t;
@@ -140,6 +146,10 @@ function parse(text) {
   }
 
   function node(ind) {
+    if (++depth > MAX_DEPTH) throw YamlError('nested deeper than ' + MAX_DEPTH, pos < lines.length ? lines[pos].n : 0);
+    try { return node1(ind); } finally { depth--; }
+  }
+  function node1(ind) {
     skipBlank();
     var first = lines[pos].raw.slice(ind);
     return (/^- |^-$/.test(first)) ? seq(ind) : map(ind);
@@ -174,6 +184,7 @@ function parse(text) {
       if (!m) throw YamlError('expected "key: value"', L.n);
       var key = m[1][0] === '"' ? JSON.parse(m[1]) : m[1][0] === "'" ? m[1].slice(1, -1).replace(/''/g, "'") : m[1].trim();
       if (key === '<<') throw YamlError('merge keys are not read', L.n);
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') throw YamlError('a key named ' + key + ' is not read', L.n);
       pos++;
       out[key] = valueAfter(m[3] || '', ind, L.n);
     }

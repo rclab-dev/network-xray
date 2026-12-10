@@ -114,23 +114,30 @@ function pickPort(docs, label, wanted) {
   die(label + ': every port is used by the lab - add a port in CML or pass --mgmt-port');
 }
 
+/* the networks the lab uses, as [first, last] 32-bit numbers (an address with its mask or prefix length) */
+function ip4(a) { const p = String(a).split('.').map(Number); return p.length === 4 && p.every(x => x >= 0 && x <= 255) ? ((p[0] * 256 + p[1]) * 256 + p[2]) * 256 + p[3] : null; }
+function maskLen(m) { const v = ip4(m); if (v === null) return null; let n = 0; for (let b = 31; b >= 0 && Math.floor(v / Math.pow(2, b)) % 2 === 1; b--) n++; return n; }
 function labAddresses(docs) {
-  const nets = new Set();
+  const nets = [];
+  const add = (a, len) => { const v = ip4(a); if (v === null || len == null || len < 0 || len > 32) return; const size = Math.pow(2, 32 - len), first = Math.floor(v / size) * size; nets.push([first, first + size - 1]); };
   docs.forEach(d => d.nodes.forEach(n => configText(n).split('\n').forEach(l => {
-    const m = /\bip address\s+(\d+)\.(\d+)\.(\d+)\.\d+/.exec(l) || /\b(\d+)\.(\d+)\.(\d+)\.\d+\/\d+/.exec(l);
-    if (m) nets.add(m[1] + '.' + m[2] + '.' + m[3]);
+    let m = /\bip address\s+(\d+\.\d+\.\d+\.\d+)\s+(\d+\.\d+\.\d+\.\d+)/.exec(l);
+    if (m) return add(m[1], maskLen(m[2]));
+    m = /\bip (?:address|addr|a)\s+add\s+(\d+\.\d+\.\d+\.\d+)\/(\d+)/.exec(l);   // a Linux node; a prefix list or a route is not an address
+    if (m) add(m[1], +m[2]);
   })));
   return nets;
 }
+function netUsed(nets, abc) { const first = ip4(abc + '.0'), last = first + 255; return nets.some(r => r[0] <= last && first <= r[1]); }
 function pickNet(docs, wanted) {
   const used = labAddresses(docs);
-  used.add('192.168.255');   // CML's NAT connector
+  used.push([ip4('192.168.255.0'), ip4('192.168.255.255')]);   // CML's NAT connector
   if (wanted) {
     if (!/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(wanted) || wanted.split('.').some(x => +x > 255)) die('--mgmt-net: three numbers like 172.31.255');
-    if (used.has(wanted)) die('--mgmt-net ' + wanted + '.0/24 is used by the lab');
+    if (netUsed(used, wanted)) die('--mgmt-net ' + wanted + '.0/24 overlaps a network the lab uses');
     return { net: wanted, moved: false };
   }
-  for (let c = 255; c >= 200; c--) { const n = '172.31.' + c; if (!used.has(n)) return { net: n, moved: c !== 255 }; }
+  for (let c = 255; c >= 200; c--) { const n = '172.31.' + c; if (!netUsed(used, n)) return { net: n, moved: c !== 255 }; }
   die('no free 172.31.x.0/24 for the management network - pass --mgmt-net');
 }
 
@@ -242,6 +249,7 @@ function mgmt(brokenFile, solvedFile, opt) {
   if (routers.length > 200) die('too many routers');
   const ips = {}; routers.forEach((r, i) => { ips[r.label] = net.net + '.' + (11 + i); });
 
+  const L0 = byLabel(broken);
   docs.forEach(d => {
     const L = byLabel(d);
     let nid = d.nodes.reduce((m, n) => Math.max(m, +String(n.id).replace(/\D/g, '') || 0), -1) + 1;
@@ -263,6 +271,11 @@ function mgmt(brokenFile, solvedFile, opt) {
       if (pt.add) {
         const nextId = 'i' + ((r.interfaces || []).reduce((m, i) => Math.max(m, +String(i.id).replace(/\D/g, '') || 0), -1) + 1);
         (r.interfaces = r.interfaces || []).push({ id: nextId, label: pt.label, type: 'physical', slot: pt.slot });
+      }
+      if (!(r.interfaces || []).some(i => i.label === pt.label)) {   // a port one export lists and the other does not
+        const src = (L0[r0.label].interfaces || []).find(i => i.label === pt.label) || { type: 'physical', slot: pt.slot };
+        const nextId = 'i' + ((r.interfaces || []).reduce((m, i) => Math.max(m, +String(i.id).replace(/\D/g, '') || 0), -1) + 1);
+        (r.interfaces = r.interfaces || []).push({ id: nextId, label: pt.label, type: 'physical', slot: src.slot });
       }
       const iface = r.interfaces.find(i => i.label === pt.label);
       d.links.push({ id: 'l' + lid++, n1: sw.id, i1: 'i' + (k + 1), n2: r.id, i2: iface.id });
@@ -448,7 +461,7 @@ function check(folder, opt) {
 }
 
 /* ---- build: one folder to hand out ---------------------------------------------------------------------------------- */
-const KEY_RE = /(ssh-(rsa|ed25519|dss)|ecdsa-sha2-nistp\d+|sk-ssh-ed25519@openssh\.com) AAAA[0-9A-Za-z+\/=]{20,}/;
+const KEY_RE = /((ssh-(rsa|ed25519|dss))|ecdsa-sha2-nistp\d+|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com) AAAA[0-9A-Za-z+\/=]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----/;
 function build(folder, out, opt) {
   const p = packFiles(folder), kit = require('../solvedkit.js'), q = require('./xray-query.js');
   const need = ['broken.yaml', 'broken-plain.yaml'].concat(opt.withSolved ? ['solved.yaml'] : []);
@@ -465,7 +478,7 @@ function build(folder, out, opt) {
   const files = { 'lab.yaml': fs.readFileSync(path.join(folder, 'broken.yaml'), 'utf8'), 'lab-plain.yaml': fs.readFileSync(path.join(folder, 'broken-plain.yaml'), 'utf8') };
   if (opt.withSolved) files['solved/lab.yaml'] = fs.readFileSync(path.join(folder, 'solved.yaml'), 'utf8');
   Object.keys(files).forEach(f => {
-    if (KEY_RE.test(files[f])) die(f + ' has a real SSH public key in it - put back <your public key> (each person uses their own key)');
+    if (KEY_RE.test(files[f])) die(f + ' has a real SSH key in it - put back <your public key> (each person uses their own key; a private key never goes in a lab)');
   });
   if (!/<your public key>/.test(files['lab.yaml'])) die('lab.yaml: nx-jump has no <your public key> line - run "cml-pack.js mgmt" again');
   // the plain lab is the same lab without the management network
