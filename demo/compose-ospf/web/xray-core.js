@@ -2391,6 +2391,7 @@ function _xrayPaintSkinPanel() {
     try { window.XraySkin.apply(preset); } catch (e) {}
     try { if (typeof window.XraySkin.save === "function") window.XraySkin.save(preset); } catch (e) {}
     _xraySkinSyncSel();
+    closePop();   /* nx_skin_pop_close (v1.9.3): chosen = the list closes (it no longer stays over the Routing table) */
   }, true);
   _xraySkinSyncSel();
 }
