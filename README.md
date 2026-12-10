@@ -5,7 +5,7 @@
 [![rclab-dev/network-xray MCP server](https://glama.ai/mcp/servers/rclab-dev/network-xray/badges/score.svg)](https://glama.ai/mcp/servers/rclab-dev/network-xray) [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/rclab-dev/network-xray)
 
 **rclab-dev/network-xray** — explains, to people and to AI agents, why the routers in a containerlab or netlab lab are in the state they are in: which BGP path each router chose and why, and which OSPF adjacency is missing and what differs (FRR, SR Linux, Cisco IOL). Read-only.
-You can also use the same state from an MCP server for AI agents ([quickest setup](docs/mcp.md#the-usual-setup)), from [SolvedKit](docs/solvedkit.md) for a solved check (exercises handed out as a HandsOn Pack), and in [Grafana](#into-grafana) or any page by embedding. It is a read-only part that fits into the lab tools you already use; it does not change router configurations.
+You can also use the same state from an MCP server for AI agents ([quickest setup](docs/mcp.md#the-usual-setup)), from [SolvedKit](docs/solvedkit.md) for a solved check (exercises handed out as a HandsOn Pack), and in [Grafana](docs/embed.md#into-grafana) or any page by embedding. It is a read-only part that fits into the lab tools you already use; it does not change router configurations.
 **Why is an OSPF adjacency not coming up?** It compares the values both ends must share — area, MTU, hello and dead intervals, network type, authentication — and names the one that differs, e.g. `r1 Ethernet0/1 ⇔ r2 Ethernet0/1: OSPF no adjacency — hello 10 ⇔ 5, dead 40 ⇔ 20`. **Which BGP session is down?** It lists each session that is not Established with its state, e.g. `r1 → 10.0.0.2 (AS 65002): BGP Active` (the state, not the cause).
 
 **Why did BGP pick this path?** network-xray shows, for a network lab, which path each router chose, what the other candidates were, and why. It reads the live state of the FRR, Nokia SR Linux and Cisco IOL routers in your containerlab or netlab lab and draws it in the browser.
@@ -120,13 +120,13 @@ Released versions stay MIT, and forks are welcome.
 
 **See *why* a router chose its path.** `network-xray` turns a router's live state (`show` / JSON) into a picture of the forwarding decision — which route won, which lost, and why. The gallery pages (below) are zero-install, browser-only.
 
-Under the hood the drawing is a plain-JS library (`xray-core.js`) you can also embed in your own page — see [Embed the engine](#embed-the-engine).
+Under the hood the drawing is a plain-JS library (`xray-core.js`) you can also embed in your own page — see [Embed the engine](docs/embed.md#embed-the-engine).
 
 It is **descriptive**, not a simulator: it draws the state your feed reports. And it is
 **vendor-neutral** in its state shape — the fields it draws are standard `show`-command concepts. FRRouting,
 **Nokia SR Linux** and **Cisco IOS-XE (IOL)** are implemented today (a mixed lab renders uniformly).
 Other NOSes (Arista, Junos, …) would need their own collector that maps their `show` output to the same
-state shape (see [DATA-CONTRACT.md](./DATA-CONTRACT.md)); the IOL collector is a worked example.
+state shape (see [DATA-CONTRACT.md](DATA-CONTRACT.md)); the IOL collector is a worked example.
 
 **Status:** network-xray supports containerlab and netlab with FRR, SR Linux and Cisco IOL (IOS-XE), and Cisco CML2 labs with `cml-xray.js` (tried on CML 2.11 with IOL).
 
@@ -462,78 +462,7 @@ The environment wins over what `--setup` kept.
 
 ### Add a management network to a CML lab
 
-**Or let a tool do it:** `node scripts/cml-pack.js mgmt "<broken>.yaml" "<solved>.yaml" --out mylab` (your two exported lab files) adds all of the below to them, and `cml-pack` goes on to make a solved check and a folder to hand out ([docs/cml-pack.md](docs/cml-pack.md)). <!-- nx_cml_pack -->
-
-The routers are reached through one small **jump host** — the only thing in the lab that is on your network:
-
-```
-your PC (cml-xray) ── your LAN ── [External Connector: System Bridge] ── nx-jump (Alpine) ── [nx-mgmt: unmanaged switch]
-                                                                          r1 Ethernet0/0 (172.31.255.11) ─┤
-                                                                          r2 Ethernet0/0 (172.31.255.12) ─┤ ...
-```
-**CML-Free node limits.** From CML 2.11, CML-Free counts network devices and auxiliary nodes (Linux hosts such as the Alpine jump host)
-separately, 5 of each at a time, so 5 routers and the jump host fit. Up to CML 2.10 it runs at most 5 nodes at a time with the jump host
-counted as one of them: 4 routers and the jump host. The switch and the External Connector are not counted in either. With more routers,
-leave a host out or use a router's loopback in its place.
-1. Add an **unmanaged switch** (label `nx-mgmt`) and connect every router's **Ethernet0/0** to it (the lab's own links start at Ethernet0/1, as in containerlab).
-2. Add an **Alpine** node labelled **`nx-jump`**: one port to `nx-mgmt` (address `172.31.255.254/24`), one port to an **External Connector** set to **System Bridge**
-   (it gets an address on your LAN by DHCP). It must run sshd that takes **your public key only** (`PasswordAuthentication no`, no root password,
-   no default password left), and print `NX-JUMP ip=<its LAN address>` on its console once it has one (and again whenever it changes) —
-   cml-xray reads that line from the console log (nothing is typed there). Or skip that and pass `--jump <user>@<its address>`.
-   CML's Alpine comes with the user `cisco` / password `cisco` and sshd on — **as it is, it would let anyone on your LAN in with a password**.
-   Its configuration in CML (a shell script it runs as root at boot) can close that, open the jump, and print the line:
-   ```sh
-   hostname nx-jump
-   ip link set dev eth1 up; ip address add 172.31.255.254/24 dev eth1
-   udhcpc -i eth0 -b -t 10 || true      # stays on and renews the address
-   sed -i -E 's/^#?(PasswordAuthentication|KbdInteractiveAuthentication).*/\1 no/' /etc/ssh/sshd_config
-   grep -q '^PasswordAuthentication no' /etc/ssh/sshd_config || echo 'PasswordAuthentication no' >> /etc/ssh/sshd_config
-   sed -i -E 's/^#?AllowTcpForwarding.*/AllowTcpForwarding yes/' /etc/ssh/sshd_config      # the jump needs it; Alpine has it off
-   grep -q '^AllowTcpForwarding yes' /etc/ssh/sshd_config || echo 'AllowTcpForwarding yes' >> /etc/ssh/sshd_config
-   id nx >/dev/null 2>&1 || adduser -D nx      # made here: CML adds its own user (cisco) only after this script
-   for u in root nx; do echo "$u:*" | chpasswd -e; done      # no password at all ("*", so a key still works)
-   mkdir -p /home/nx/.ssh && echo '<your public key>' > /home/nx/.ssh/authorized_keys
-   chown -R nx /home/nx/.ssh && chmod 700 /home/nx/.ssh && chmod 600 /home/nx/.ssh/authorized_keys
-   rc-service sshd restart
-   echo "NX-JUMP ip=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1)" > /dev/ttyS0      # ttyS0: the line CML keeps in the console log
-   (a0=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1); while sleep 30; do a=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1); if [ -n "$a" ] && [ "$a" != "$a0" ]; then echo "NX-JUMP ip=$a" > /dev/ttyS0; a0=$a; fi; done) &      # a renewed lease can bring a new address (two DHCP servers on the LAN): say the new one
-   ```
-   You can leave `<your public key>` as it is: when `NX_JUMP_KEY` is set and its `.pub` is next to it, cml-xray puts that line in
-   (if nx-jump already runs, cml-xray stops, wipes and starts nx-jump only — about 30 s; the routers keep running; the graph says so meanwhile). A key you put in yourself is never touched.
-   Don't use `192.168.255.0/24` for the management network: CML's NAT connector uses it.
-3. On each router (in its configuration in the lab), a management port in its own VRF — the management routes then stay out of the lab's routing table:
-   ```
-   vrf definition MGMT
-    address-family ipv4
-   interface Ethernet0/0
-    vrf forwarding MGMT
-    ip address 172.31.255.11 255.255.255.0
-    no shutdown
-   ip domain name lab.local
-   crypto key generate rsa modulus 3072
-   ip ssh version 2
-   username admin privilege 15 secret admin
-   line vty 0 4
-    login local
-    transport input ssh
-   ```
-   The user must have **privilege 15** (cml-xray does not type `enable` over SSH).
-- cml-xray finds the rest itself: the jump host, its switch and its External Connector are not drawn, and each router's management address is taken from
-  its configuration (or `--mgmt r1=<address>,r2=<address>`). The jump host: `NX_JUMP_USER` (default `nx`, the user the script above makes) and your key —
-  `NX_JUMP_KEY=<private key file>`, or your ssh agent / `~/.ssh` keys (on Windows the key file must be readable by you only, or ssh will not use it: `icacls <file> /inheritance:r /grant:r "%USERNAME%:F"`). cml-xray never sends the jump host a password.
-- **Security:** the jump host is the only thing on your LAN, and it takes a key only; the routers are reached only through it (not from your LAN).
-  Stop the lab when you are done. The SSH host keys of the jump host and the routers are **not checked** (they change every time the lab is
-  wiped): someone on your LAN who poses as the jump host could see the routers' login. Use it on a LAN you trust, and give the lab's routers a
-  password used nowhere else.
-- **No management network?** The routers are drawn, greyed, with a note; their state is not read. Or read them over the console with **`--console`**:
-  the tool then types its `show` commands on the CML consoles (you see them there; it waits while you type and has a Pause button). Off by default.
-- **Node positions come from your CML lab.** On the graph you can't drag a node (click it for DeepDive, zoom and move the whole view as usual), and the Horizontal / Vertical buttons are not shown.
-  Move a node in CML and the graph follows. network-xray never moves nodes in your lab.
-- **A router that stops answering** (stopped in CML, or its SSH hangs) turns grey within about 20 s, with a note; its DeepDive keeps the last state it
-  read, marked with the time. The other routers keep being read. Start it again and it is read again once it has booted.
-- **Problem band and "✓ Solved":** `--problem <file>` (or `<lab title>.problem.json` in the folder you start cml-xray in) shows the problem above the
-  graph, as for the containerlab examples, and "✓ Solved" when its `check` passes ([problem format](docs/problem-format.md)).
-- Tried on CML 2.11 with IOL 17.18 (`iol-xe`). The other IOS node types use the same `show` commands but have not been tried yet.
+How the management network and nx-jump look, and how to add them by hand: [docs/cml.md](docs/cml.md).
 
 ## FAQ / Troubleshooting
 
@@ -584,116 +513,10 @@ Two ISPs advertise the same route — watch why traffic takes the slow one, then
 Open **`index.html`** in a browser — no build, no server, no install. (Or
 `python -m http.server --bind 127.0.0.1` then `http://localhost:8000/`.)
 
-## Embed the engine
+## Embed it in your own page or tool
 
-`network-xray` turns live router & network **state** (OSPF/BGP adjacency, routes, interfaces) into a
-picture you can **reason about** — where the packet goes, why the route is (or isn't) there, and how a
-failure propagates and recovers. It renders a **topology view** and an **"inside the router"
-DeepDive cylinder** (forwarding plane, OSPF/BGP process, hello and an LSDB-sync indicator derived from neighbor state, and the installed route the router reports).
-You control it with a few calls through the `xrayCore` API.
-
-> This is the **same rendering core that powers [RouteCrushLab](https://routecrushlab.com/?ref=oss&lang=en)**,
-> not a fork — extracted as a shared module to keep them from drifting apart.
-
-It runs **on top of your execution engine** — paste a **containerlab** topology, replay a recorded lab,
-or point it at live FRR / SR Linux / Cisco IOS-XE (IOL) — the **"why"** layer above the "what".
-
-**On someone else's page (yours, a tool, a dashboard): use the iframe.** The engine's CSS and the classes it puts on
-`<body>` style the whole page it runs in (while X-Ray is on, the page gets a dark background and light text, and class names it shares with the engine are restyled).
-`xray-embed.js` puts the view in an iframe (`embed.html`, served from the same place as `xray-core.js`), so it stays
-in its frame and your page's CSS does not reach it either. The calls are the same as the facade below:
-
-```html
-<div id="xray"></div>
-<script src="xray-embed.js"></script>
-```
-
-```js
-var x = xrayEmbed.mount('#xray', { src: 'embed.html', height: 520 });   // autoHeight: true follows the content
-x.render(config, { topology, trace });
-x.applyState(state);                                                     // or x.startPolling(fetcher, 3000)
-x.openDeepDive();  x.on('deepdive', e => console.log(e.open));          // also 'ready', 'size', 'error'
-```
-
-Messages go only to the frame's origin and are taken only from it. A working page: `embed-example.html`. <!-- nx_embed_iframe -->
-
-**With no script on the embedding page (a dashboard panel, a link from another tool): a URL only.** <!-- nx_embed_url -->
-`embed.html?state=<URL>&poll=<seconds>` reads one JSON and draws it — `{"version": 1, "config": {...}, "topology": {...},
-"trace": {...}, "state": {...}}` (the DATA-CONTRACT shapes; `"states": {"r1": {...}, ...}` for one state per router).
-`poll` reads it again every 2–300 s and draws again only when it changed. Try `embed.html?state=embed-state-example.json`.
-
-- The URL is read only from the site that serves `embed.html`. To read from another site, put `embed-allow.json` next to
-  `embed.html`: `{"origins": ["https://grafana.example"]}` (that site must also allow it with CORS). A link cannot add a site,
-  because anyone can write a link. Only http(s), no cookies, and the file is read as JSON (never run, never inserted as HTML).
-- **containerlab:** the graph page on :8600 already redraws as the routers change, so the URL for an iframe is
-  `http://<host>:8600/?embed=1&node=r1`.
-
-| In the URL (`?` or `#`) | What it does | Where |
-|---|---|---|
-| `node=r1` | opens that router (only a router in the picture) | embed.html, the :8600 page, the demos |
-| `deepdive=1` | opens the DeepDive | the same |
-| `prefix=8.8.8.0/24` | picks that prefix, as a click on its Routing-table row does; its Best-Path Decision opens when the BGP table has it | the same |
-| `embed=1` | hides the page's title, intro, top bar and footer (the replay buttons and the DeepDive stay) | the :8600 page, the demos (`embed.html` has none) |
-| `embed=1&view=deepdive` | the X-Ray answer first, for a dashboard panel: the topology is hidden, the DeepDive opens and is shrunk to the frame | the :8600 page, the demos, `embed.html` |
-| `skin=containerlab` | a preset skin (`signature`, `containerlab`, `flat-docs`, `accessible`, `slate-light` = the single-node panel on a light ground) | pages that load `xray-skin.js` |
-| `state=…&poll=3` | the JSON to draw, read again every 3 s | `embed.html` |
-
-The same from code: `x.openDeepDiveFor('r1')`, `x.selectPrefix('8.8.8.0/24')`, `x.setSkin('containerlab')` (or a skin object, see SKIN-CONTRACT.md).
-A name that is not in the picture is ignored. `#node=r2` can be changed without reloading the page.
-
-**The embedding page's CSP:** allow the frame with `frame-src <where network-xray is served>` (and `script-src` for the same
-place if the page loads `xray-embed.js`). Some tools clean the HTML in a panel and may remove an `<iframe>` (for Grafana's Text
-panel, see `disable_sanitize_html` in its docs). A tool that offers links instead (for example a NetBox custom link) can point at
-`http://<host>:8600/?node={{ object.name }}&deepdive=1`.
-
-**On a page of its own (only X-Ray on it):** load the engine and the facade directly.
-
-```html
-<script src="xray-core.js"></script>   <!-- the engine (self-injects its CSS) -->
-<script src="xray-api.js"></script>    <!-- the xrayCore facade -->
-```
-
-```js
-var view = xrayCore.renderTopology('#topo', config, { topology, trace });
-view.applyState(state);                                   // one snapshot
-view.startPolling(() => fetch('/api/state').then(r => r.json()), 3000);  // …or live
-view.openDeepDive();                                      // inside the router
-```
-
-`config` / `state` shapes are in **[DATA-CONTRACT.md](./DATA-CONTRACT.md)**.
-
-### Into Grafana
-
-Tried with Grafana OSS 12; nothing to build on the Grafana side.
-
-**Start in three lines** (Linux, network-xray already running on the same host at `:8600`):
-
-```bash
-cd demo/grafana
-docker compose up -d          # Grafana 12 with the two plugins, the data source and the dashboard
-# open http://localhost:3000  (no login, view only, this host only); network-xray elsewhere: NX_URL=http://<host>:8600 docker compose up -d
-```
-
-**Your own Grafana:** install the plugins *Infinity* (`yesoreyeram-infinity-datasource`) and *Video* (`innius-video-panel`), add an
-Infinity data source, then *Dashboards → New → Import* [demo/grafana/network-xray-dashboard.json](./demo/grafana/network-xray-dashboard.json)
-and type where network-xray is in its **network-xray** box. That address is opened by your browser (the picture) and by the
-Grafana server (the tables), so it has to work from both. The Node graph draws an arrow on every link; it has no meaning (an
-adjacency has no direction). Routers are placed where the lab's `graph-posX` / `graph-posY` labels say when every router has
-them, otherwise the Node graph lays them out.
-
-What is inside:
-
-- **The X-Ray answer in a panel** — a panel that shows a URL in an iframe (the community panel *Video*
-  `innius-video-panel`, iFrame source) with `http://<host>:8600/?embed=1&view=deepdive&node=r1` (add `&prefix=8.8.8.0/24`
-  for a route): the DeepDive of r1 fits the panel - what is wrong, the routing table, the Best-Path Decision. network-xray
-  sends no X-Frame-Options; if your Grafana sends a Content-Security-Policy, add the network-xray host to its `frame-src`.
-  Avoid the Text panel's `disable_sanitize_html` (Grafana discourages it; Grafana Cloud does not allow it).
-- **The answers as tables and a graph** — the collector writes `xray-states.json` next to `xray-states.js`
-  (`http://<host>:8600/static/xray-states.json`, [DATA-CONTRACT.md](./DATA-CONTRACT.md#xray-statesjson-schema-1)). Read it with
-  the Infinity data source, **Backend** parser (Grafana's server fetches it, so no CORS):
-  - root `routes` → a Table: router, prefix, next hop and **why it won** (e.g. `BGP: Local Pref (100 vs 50)`);
-  - root `adjacencies` → a Table: **what is wrong** on each adjacency (e.g. OSPF down, `hello 10 ⇔ 5, dead 40 ⇔ 20`), BGP state;
-  - roots `nodes` and `edges` (two queries) → a Node graph: red, thick links = down or mismatched; each router shows its issue count.
+The engine, the single-node panel, the topology overlay, the containerlab graph template, Grafana, theming and
+your own network: [docs/embed.md](docs/embed.md).
 
 ## Examples (the gallery)
 
@@ -705,457 +528,16 @@ Open `index.html` for the gallery, or open a page directly:
 | **`bgp-paste.html`** | Paste your own `show bgp summary` + `show ip bgp` → it draws your eBGP neighbors, the session state, and the prefixes you learned; the cylinder shows the BGP processor + table. *Small eBGP, bring your own data.* |
 | **`clab-paste.html`** | Paste a **containerlab** `.clab.yml` → it maps your lab's nodes & links to an X-Ray diagram (OSPF state, fault, DeepDive). *Small FRR labs: 2–3 nodes (link / path / triangle).* |
 | **`srl-paste.html`** | Paste a **Nokia SR Linux** node's `info from state … \| as json` → it draws that node's OSPF/BGP DeepDive. *Same X-Ray view as FRR, from real `sr_cli` state.* |
-| **`xray-graph.html`** | A **containerlab `graph --template`** drop-in: render your *live* lab as a topology view with no fixed limit on nodes or links (speed depends on lab size), then click any node for its X-Ray DeepDive. *See [containerlab graph template](#containerlab-graph-template) below.* |
+| **`xray-graph.html`** | A **containerlab `graph --template`** drop-in: render your *live* lab as a topology view with no fixed limit on nodes or links (speed depends on lab size), then click any node for its X-Ray DeepDive. *See [containerlab graph template](docs/embed.md#containerlab-graph-template) below.* |
 | **`ccna-ospf.html`** | Step the OSPF neighbor states (Down→Full) without booting a router. DeepDive shows hello, LSDB sync, and the route appearing at Full. (Shows the neighbor states described in RFC 2328 §10.1, except Attempt, which is used only on NBMA networks. Each step is a fixed example, not a running state machine.) |
 | **`bgp-session.html`** | Step the eBGP FSM (Idle→Established) between two ASes. DeepDive shows the BGP processor and the session tunnel; at Established it learns `203.0.113.0/24`. (RFC 4271 §8.) |
 | **`noc-live.html`** | Demo: wire `startPolling()` to a state feed; the view redraws when it changes. |
 | **`failover.html`** | A redundant OSPF triangle: cut the shortest path → detour, cut the backup → isolation. |
 | **`embed-example.html`** | The same triangle inside an iframe on an ordinary light page (`xray-embed.js` + `embed.html`): the page keeps its own look. |
 
-## containerlab graph template
+## Query it from a script or an AI assistant
 
-Already running a **[containerlab](https://containerlab.dev)** lab? `xray-graph.html` is a drop-in for
-`containerlab graph --template`. It renders your live topology as a topology view with no fixed limit on nodes or links (speed depends on lab size) (the
-layout is basic — it does not try to compete with NeXt UI), and then **clicking any node opens
-that node's X-Ray DeepDive**: reported OSPF/BGP adjacencies, the LSDB display (prefixes from reported
-OSPF/OSPFv3 routes; a local interface subnet and the resolved target prefix are used as a fallback, not a full LSDB read — SR Linux is the exception: it is read from its OSPF link-state database), and the reported installed route. However many neighbors
-a node has, the DeepDive draws **all of its links at once**, each tunnel coming from the direction that
-neighbor sits in the topology view (link labels are shown only where they fit).
-
-![containerlab deploy, then `graph --template xray-graph.html` — click any node to look inside the router (OSPF/BGP, LSDB, installed route), recorded. Recorded from a real containerlab/FRR lab.](docs/clab-workflow.gif)
-
-```
-containerlab graph \
-  --topo lab.clab.yml \
-  --template xray-graph.html \
-  --static-dir <this gallery dir> \
-  -s 127.0.0.1:8080   # serves xray-core.js, xray-api.js, clab-xray-bridge.js
-```
-
-Clone this repo and point `--static-dir` at it. The topology view comes from clab's own
-`{{ .Name }}` / `{{ .Data }}` injection (nodes + links), so there is no fixed limit on nodes or links; speed depends on lab size — X-Ray adds
-the per-node DeepDive on top.
-
-> `--static-dir` serves every file in that folder. When it is your clone, keep `-s 127.0.0.1:…`; to open the page from other machines, use `./xray.sh --bind 0.0.0.0`, which serves only the page files.
-
-### Interactive topology view — `xray-graph-nextui.html`
-
-`xray.sh`, the Docker image and the netlab tool use `xray-graph-nextui.html` by default. Explicitly selecting `xray-graph.html` gives a **static, zero-dependency** SVG topology view (plain DOM + SVG, MIT).
-The **interactive** graph lets you drag nodes, pan/zoom, and watch the open DeepDive's link angles
-follow the drag. To select it explicitly:
-
-```
-containerlab graph --topo lab.clab.yml --template xray-graph-nextui.html --static-dir <this gallery dir> -s 127.0.0.1:8080
-```
-
-![Recorded NeXt UI interactive graph — drag a node and the open DeepDive's tunnels re-angle live; click any node to look inside the router.](docs/nextui-deepdive.gif)
-
-Same DeepDive engine (skin, routing table, Best-Path Decision) — only the topology view differs. The
-variant bundles the NeXt UI Toolkit (**EPL-1.0**, kept in `js/` `css/` `fonts/` and attributed in
-`THIRD_PARTY_NOTICES.md`); `xray-graph.html` stays pure MIT.
-
-Want it as a panel inside your own GUI instead of a standalone graph? → see
-[Embed the DeepDive in your own tool](#embed-the-deepdive-in-your-own-tool).
-
-**Live state (optional):** `clab-collect.js` is a small Node tool that reads ONE node's real FRR
-state from a running lab (`docker exec clab-<lab>-<node> vtysh -c "show … json"`) and emits a `state`
-object you feed straight to the DeepDive — so the cylinder shows the *actual* OSPF/BGP adjacency,
-prefixes used for the LSDB display and the reported installed route:
-
-```
-node clab-collect.js --lab <lab> --node <node> --adj eth0:peerA,eth1:peerB > state.json
-# then in the browser:  view.openDeepDiveFor('<node>', state)   // state loaded from state.json
-```
-
-It maps each neighbor to its clab peer by interface (so it works on any IP plan), and supports
-OSPF and BGP. The collector is checked by self-tests on recorded FRR JSON output, was run once end-to-end against a live
-3-node containerlab FRR 8.4 lab (live state drives the DeepDive), and its JSON shapes are also checked against FRR 10.7.1
-(netlab 26.10's default — see **Tested with** above). If your FRR version's `… json` keys
-differ, collect the json yourself and pass `--fixtures <dir>` (one file per command: `ospf-neighbor.json`,
-`ospf-interface.json`, `interface.json`, `route.json`, `bgp-summary.json`, `bgp.json` — not the `show_ip_….json`
-names of `frr-collect.js --from-dir`; a file with another name is read as absent),
-and please open an issue with the raw output. *(Without the collector the template has no router state: it draws the shape from the topology file,
-marks the page **Sample view — not connected to the routers**, and its colors, lines and states are not real.)*
-
-**Auto-wire the whole graph (optional):** `clab-xray-collect.js` does the above for *every* node in
-one step — it derives each node's adjacency from the topology links, runs `clab-collect.js` per node,
-and writes `xray-states.js` (`window.LIVE_STATES`) next to the assets. `xray-graph.html` loads it
-automatically when present, so every node's DeepDive shows its **reported** state; if it's absent the graph
-falls back to the sample view (marked as such; this step is purely additive):
-
-```
-node clab-xray-collect.js lab.clab.yml <this gallery dir>     # writes <dir>/xray-states.js
-containerlab graph --topo lab.clab.yml --template xray-graph.html --static-dir <this gallery dir> -s 127.0.0.1:8080
-```
-
-**Mixed FRR + SR Linux + Cisco IOS-XE (IOL) labs:** `clab-xray-collect.js` uses its `VENDORS` table:
-SR Linux kinds go to `clab-srl-collect.js` (`sr_cli`), `cisco_iol` to `clab-iosxe-collect.js` (SSH),
-and every other node is tried with `clab-collect.js` (FRR `vtysh`); a node that does not answer like FRR
-(for example a Linux host) is drawn but not read. All three collectors emit the **same** `state`
-shape in one `window.LIVE_STATES`. To bring a single SR Linux node by hand,
-`srl-paste.html` takes the same `sr_cli … | as json` output directly.
-
-**Live mode (optional):** add `--watch` and the collector keeps re-collecting on an interval, only
-rewriting `xray-states.js` when something actually changed. It also sets `window.LIVE_WATCH`, which
-tells the graph to poll for updates (an ordinary HTTP read of a small signature file every 1 s on the default NeXt UI page, every 3 s on `xray-graph.html`, and of `xray-states.js` only when a router changed — no WebSocket, no server push) and refresh the **open node in place** (`applyState`, no flicker —
-it redraws only when the state moves). Without `--watch` the snapshot is static and the graph never
-polls, so this is purely opt-in:
-
-```
-node clab-xray-collect.js lab.clab.yml <this gallery dir> --watch &
-containerlab graph --topo lab.clab.yml --template xray-graph.html --static-dir <this gallery dir> -s 127.0.0.1:8080
-# shut a link in the lab → the open node's DeepDive updates within a few seconds.
-```
-
-**Hide the management interface (optional):** containerlab attaches a management network (default
-`172.20.20.0/24`) to every node. Add `--exclude-mgmt` so the collector drops that interface and the
-DeepDive panel shows only your topology's data links. If your lab uses a non-default mgmt subnet, pass
-`--mgmt-subnet <cidr>` instead. It matches by **subnet, not interface name**, so a lab that legitimately
-uses `eth0` as a data link is left untouched. Default is off (nothing hidden):
-
-```
-node clab-xray-collect.js lab.clab.yml <this gallery dir> --exclude-mgmt
-```
-
-## Single-node panel — drop-in for a "Node Properties" tab
-
-Don't need the full graph? `xray-node-panel.js` renders **one** node's control-plane tables —
-**Routing table + BGP table + Best-Path Decision** — as plain, **position-independent** panels
-(no D3, no coordinates, zero dependencies). It's built for embedding beside a topology GUI whose
-layout you don't control — e.g. a **containerlab / vscode-containerlab node panel**: the user picks a
-node, you drop that node's state in and get the "inside the router" view the graph doesn't show.
-
-```html
-<script src="xray-node-panel.js"></script>
-<div id="xray-panel"></div>
-<script>
-  // nodeState = the object clab-collect.js emits for one node (see DATA-CONTRACT.md)
-  XrayNodePanel.render(document.getElementById('xray-panel'), nodeState);
-
-  // want the little picture too? add the node figure with a clickable route arrow:
-  XrayNodePanel.render(document.getElementById('xray-panel'), nodeState, { figure: true });
-</script>
-```
-
-- **Position-independent:** nothing reads the graph geometry, so the output is identical no matter
-  where the node sits — perfect when nodes are dragged around freely.
-- **`{ figure: true }`:** draws the node as a see-through **cylinder** (the router; its process as a dot in the
-  protocol's colour) with a thick arrow leaving it toward the chosen route's out-interface; click any
-  routing-table row and the arrow swings to that prefix's out-interface. Each link runs out to the peer as a
-  **gray physical wire** with a **protocol tunnel** over it when the adjacency is up — **green for OSPF,
-  purple for BGP** (down/none stays gray, dashed). `figureStyle: 'box'` (or a skin with `panelFigure: "box"`)
-  draws it as a box with the RoutingEngine circle instead. Omit `figure` for tables only.
-- **`{ figure: true, positions: {r1:{x,y}, r2:{x,y}, …} }`:** pass the node coordinates straight from the
-  topology JSON / TopoViewer annotations and each interface link is drawn at the **real angle toward its
-  peer** (so the picture matches the graph). Without `positions` it falls back to a neutral fan.
-- **Same Best-Path logic** as the DeepDive (Weight → LocPrf → AS-Path → Origin → MED → eBGP > iBGP), so *why a path
-  won* is explained the same way.
-- **Data:** `routing_table`, `bgp_routes`, `route_resolution` from `clab-collect.js` (already emitted).
-- **As a file, without a browser:** `node scripts/xray-render.js <state> r1 --out r1.html` writes the same panel as one
-  static page (no script, nothing loaded from elsewhere) to open anywhere or attach to a ticket. `--skin slate-light` for
-  a light ground, `--figure box`, `--detail summary`, and `--before <state>` for what changed on that router, then
-  before | now. What each mark means, the same in every view: [docs/showing.md](docs/showing.md).
-- **Themeable:** every colour is a CSS variable (`--xnp-bg`, `--xnp-accent`, `--xnp-ok`, …) with a dark
-  default — override them on `.xnp-root` to match your UI, e.g. `--xnp-bg: var(--vscode-editor-background)`.
-- **Interactive example:** open `node-panel.html` (node picker + theme picker + the panel, no backend).
-
-## Topology overlay — the whole graph, live
-
-`xray-topo-overlay.js` is the companion that turns the **topology view itself** into a live control-plane
-picture (the single-node panel looks *inside* one router; this one looks *across all of them*):
-
-1. **Every link is coloured by its adjacency** — OSPF Full = green tunnel, BGP Established = purple
-   tunnel, no session = a dashed gray wire. You watch a lab converge, or a link break, at a glance.
-2. **Trace a prefix across the graph** — pick a destination and click a source node, and the
-   **inferred path lights up hop by hop** with arrows, using each router’s reported routing table
-   (longest-prefix match). A router with no route shows a **✕ DROP**; when the last hop delivers the
-   packet off a connected (leaf) interface, the **destination network is drawn as a stub node** and the
-   final arrow lands on it — a **DELIVERED** verdict (inferred from the reported routing tables, not a packet test). Break a link and the path re-routes — because the
-   collected state changed.
-
-```html
-<script src="xray-topo-overlay.js"></script>
-<div id="xray-topo"></div>
-<script>
-  // states = clab-xray-collect.js's window.LIVE_STATES ({ r1:{…}, r2:{…} });
-  // positions = node coords from the topology JSON / TopoViewer annotations.
-  XrayTopoOverlay.render(document.getElementById('xray-topo'), { states, positions });
-</script>
-```
-
-- **Drop-in & zero-deps:** plain DOM + SVG, no D3. Derives the graph from each node's `<peer>_iface`
-  fields, so you only pass the per-node states the collector already emits — no separate edge list.
-- **Inferred path:** the trace follows the routing table each router reports (`routing_table`, longest-prefix
-  match). It updates when the collected routes change, including after a failure.
-- **Themeable:** every colour is a CSS variable (`--xto-ospf`, `--xto-bgp`, `--xto-trace`, …) on
-  `.xto-root`, the same hook as the node panel — map them to your UI / VS Code theme vars.
-- **`{ draggable: true }`:** drag nodes to reposition them (like the containerlab TopoViewer) — a
-  click that doesn't move still just re-sources the trace. Pass `onMove(name, {x,y})` to persist the
-  new coordinate back into your topology annotations. Touch works too (pointer events).
-- **Interactive example:** open `topo-overlay.html` (scenario + theme picker, a one-click link-break button,
-  draggable nodes).
-
-### Click a node → look inside it (the two modules composed)
-
-The overlay and the single-node panel are designed to work together: `onSelect(name, state)` fires when
-a node is clicked (and once for the default node), so you wire it straight to `XrayNodePanel.render`
-and the topology view becomes a **click-through explorer** — the graph on the left, the selected router's
-**Routing / BGP / Best-Path + figure** on the right, exactly like a "Node Properties" tab:
-
-```html
-<script src="xray-topo-overlay.js"></script>
-<script src="xray-node-panel.js"></script>
-<div id="graph"></div><div id="detail"></div>
-<script>
-  var positions = { r1:{x,y}, r2:{x,y}, … };          // from the topology JSON / annotations
-  XrayTopoOverlay.render(document.getElementById('graph'), { states, positions }, {
-    draggable: true,
-    onSelect: function (name, state) {                 // ← click a node in the graph
-      XrayNodePanel.render(document.getElementById('detail'), state, { figure: true, positions });
-    }
-  });
-</script>
-```
-
-The same `clab-collect.js` states drive both, so there's nothing to keep in sync. Add
-`onMoving(name, {x,y})` (fires continuously while dragging) and re-render the detail from it, and the
-figure's **interface link angles follow the layout live** as you drag nodes around. **Interactive example:**
-open `topo-explorer.html` (topology view + detail side by side, draggable with live follow, link-break scenario).
-
-## What you could build with it
-
-- **Interactive teaching modules** — embed an OSPF/BGP walkthrough in a blog post or course.
-- **Lab dashboards** — point `startPolling()` at a lab collector (not meant for production monitoring).
-- **Paste-to-visualize** — drop CLI output in the browser to reconstruct a topology, no setup.
-- **Postmortem & MOP figures** — render before/after state to show what rerouted, for a writeup.
-
-(You bring the data; the engine draws it.)
-
-## Bring your own network
-
-Two ways to feed it:
-
-1. **Paste (fastest)** — open `frr-paste.html` and paste a router's `show ip route` +
-   `show ip ospf neighbor`. **It runs entirely in your browser — your config is never uploaded.**
-   Scope of this paste page: **FRR, OSPF, small topologies**. For BGP, use
-   **`bgp-paste.html`** (paste `show bgp summary` + `show ip bgp`); large meshes and other
-   vendors aren't auto-parsed yet.
-2. **Feed `state` directly (any vendor)** — build the documented `config`/`state` objects and call
-   `view.applyState(state)`. This is how you support **Arista, Juniper or Cisco kinds other than `cisco_iol` in containerlab**: write a small
-   adapter from your OS's `show` output to the shapes in
-   **[DATA-CONTRACT.md](./DATA-CONTRACT.md)** (a JSON Schema of the state is in [docs/dev/states-schema.json](docs/dev/states-schema.json); the contract includes a FRR ↔ Cisco IOS `show`-command
-   mapping table and the two optional seams). **`frr-parse.js` is the worked adapter template** —
-   copy it and swap the regexes for your vendor.
-
-To embed in your own page, copy this folder and replace `data.js` (the worked reference example).
-The live ping/packet animation is hidden in these demos (it is traffic-specific, driven by the
-optional trace seam); the engine fully supports it — see DATA-CONTRACT §Seam B.
-
-## Theming
-
-`xrayCore.applyTheme('troubleshoot' | 'capture' | 'destroy')` switches the three built-in palettes.
-The engine ships its own CSS (self-injected) — it is not a fully CSS-variable-themeable widget yet;
-treat the three themes as the supported looks.
-
-## Install / integrate
-
-Today this is **drop-in for the browser**: include the two `<script>` tags (above) and use the
-`window.xrayCore` global. There is **no npm package, ES module, or TypeScript types yet** — it is
-embedding-first (blog posts, dashboards, internal tools), not a bundler dependency. If you need
-ESM/types, fork and wrap it.
-
-## Walkthrough: scenes of a lab, played as one page <!-- nx_walkthrough -->
-
-A **Walkthrough** is a list of scenes, each one the whole state of the lab at one moment (what the collector wrote), with a
-title, a caption and a label saying where the state came from (observed, answer example, illustrative, ...).
-`scripts/xray-walkthrough.js` checks it and writes **one HTML page** that plays it: the scenes on the left (click one,
-Back / Next, Play), the lab and the open router's X-Ray on the right, and under each scene what changed from the scene
-before (worked out from the two states, not written by hand). The engine is inside the page: it loads nothing and
-works offline (attach it to a ticket, put it in a wiki). The format is [WALKTHROUGH-CONTRACT.md](WALKTHROUGH-CONTRACT.md).
-
-```sh
-node scripts/xray-walkthrough.js demo/walkthrough-q21/walkthrough.json --out q21.html     # or: ./xray.sh walkthrough demo/walkthrough-q21/walkthrough.json --out q21.html
-node scripts/capture-frames.js lab.clab.yml steps.json out/ --walkthrough      # frames of a running lab + a draft out/walkthrough.json
-```
-
-From an AI assistant: the MCP tool `walkthrough_check` checks a Walkthrough file and says what each scene shows and what changed;
-it writes nothing ([docs/mcp.md](docs/mcp.md#walkthrough_check)).
-
-## Query from a script or an AI assistant
-
-`scripts/xray-query.js` answers questions about a lab's state without a browser. It is read-only (no router is
-contacted) and prints one JSON object. Input: a state file the collectors already write — a `state_<node>.json`
-or a directory of them (`test/fixtures/<lab>/`), the `xray-states.js` that `clab-xray-collect.js` writes, or a
-directory of saved FRR `show … json` files (`frr-collect.js --from-dir` layout).
-
-```
-node scripts/xray-query.js state test/fixtures/iosxe-q15
-node scripts/xray-query.js why test/fixtures/iosxe-q15 r1 8.8.8.0/24
-node scripts/xray-query.js diff demo/bgp-lp/frameA.json demo/bgp-lp/frameB.json
-```
-
-`diff` shows what changed from a baseline state you kept to the state now, by kind with the most disruptive first (an interface down, an
-adjacency lost, a best path that moved, routes removed or moved), and says `none` when nothing changed; the MCP tool
-`state_diff` gives the same answer ([docs/mcp.md](docs/mcp.md#state_diff)). <!-- nx_state_diff -->
-
-`check run <problem.json> <state>` judges a lab's `check` without the page (exit 0 solved, 1 not, 2 cannot judge), and
-`check verify <problem.json> <broken> <solved>` tells you whether your check fails on the broken lab and holds on the
-solved one, and `check suggest` / `check init <broken> <solved>` propose the check (and a problem.json draft) from what
-your fix changed ([docs/problem-format.md](docs/problem-format.md#check-a-lab-without-the-page-solvedkit)). <!-- nx_solvedkit -->
-
-To check what a change did (an Ansible playbook, a config push), keep the state before it and compare after the next read:
-
-```
-cp -r <out-dir> before/            # the collector's output folder (state_<node>.json files)
-ansible-playbook change.yml
-# wait for the next read (a few seconds), then:
-node scripts/xray-query.js diff before/ <out-dir> --format table
-```
-
-On a netlab lab add `--mgmt-subnet 192.168.121.0/24` (its management network; containerlab's 172.20.20.0/24 is the default).
-
-`state` starts with `wrong` (what is wrong: an interface down, an OSPF interface with no adjacency and the values both ends must share and do not, a BGP session not Established; empty here), then nodes, links, OSPF adjacencies and BGP sessions (trimmed here):
-
-```json
-{
-  "wrong": [],
-  "counts": { "nodes": 3, "links": 2, "ospf_full": 2, "ospf_total": 2, "ospf_ifaces_expected": 0, "ospf_ifaces_full": 0, "ospf_ifaces_without_adjacency": 0, "bgp_established": 4, "bgp_total": 4 },
-  "ospf_adjacencies": [ { "node": "r1", "neighbor_id": "2.2.2.2", "iface": "Ethernet0/1", "state": "Full", "role": "DR", "peer": "r2" } ],
-  "bgp_sessions": [ { "node": "r1", "peer_ip": "2.2.2.2", "remote_as": 65001, "type": "iBGP", "state": "Established", "established": true } ]
-}
-```
-
-`why` gives the BGP best path for a prefix on a node and the reason stored with it, the same field the Best-Path panel
-shows: FRR's own `selectionReason`; for Cisco IOS-XE the collector derives it from the printed columns (`reason_source`
-says which). When the data has no reason, `reason` is `null` with a `note` — it is not guessed (trimmed):
-
-```json
-{
-  "node": "r1", "prefix": "8.8.8.0/24", "paths": 1,
-  "best": { "next_hop": "2.2.2.2", "as_path": "65002", "status": "*>", "local_pref": 100, "origin": "IGP", "best": true },
-  "reason": "First path received",
-  "reason_source": "bgp_routes[].reason (IOS-XE: derived by the collector from the printed columns)",
-  "candidates": [ "…every path for the prefix…" ]
-}
-```
-
-This example is an IOS-XE capture with one path: IOS prints no reason, and the collector writes FRR's wording "First path
-received" because there was nothing to compare. It is not a reason the router reported.
-
-If the prefix is in more than one VRF, add the VRF name as a fifth argument (`why <dir> r1 10.0.0.0/24 red`).
-`ospf-if <path> [node]` lists each OSPF interface's values (MTU, hello / dead, network type, area, cost, role, passive,
-authentication) and, for each link, one line per value that must be equal for an adjacency but is not, e.g.
-`r1 eth1 MTU 1500 ⇔ r2 eth1 MTU 1400`. A value the router did not report is `null` (`?` in the table) and is not compared.
-Add `--format table` to print a plain-text table instead of JSON (`--color` adds colors in a terminal).
-A missing file, an unknown node, an unknown prefix or a wrong number of arguments prints `{"error": "..."}` and exits
-with code 2.
-
-### MCP server (stdio)
-
-**MCP security at a glance** <!-- nx_mcp_safety -->
-
-| Question | Answer |
-|---|---|
-| Does it change the routers? | No. The MCP server reads state files and never contacts a router. The collector that writes them sends only fixed read commands (`show` and the like); the few exceptions, such as restarting FRR in a router where it did not come up when an example lab starts, are listed under [Read-only](#read-only). |
-| Which files can the AI read? | Only under `--path` (or `NX_MCP_PATH`; without either, the folder the server started in), and anywhere only with `--allow-any-path`. A state file over 64 MB is not read, and the server writes no files. It does not look at your computer's own network. |
-| Can the AI make it read the routers? | Not by default: `collect` is off so that an AI does not go and read the routers on its own. Start the server with `--allow-collect` to offer it; it uses the same read commands on a running containerlab lab. |
-| Does the state hold the router configuration? | No: only what the page shows (neighbors, routes, interfaces). Started with `--policy-config` (or `XRAY_POLICY_CONFIG=1`), the collector also keeps the route-map and prefix-list names and prefixes, for `explain_plan`; passwords, keys, descriptions and community values never. |
-| Does anything leave your machine? | No. The tools make no network connections, and the MCP Apps picture loads nothing from outside. |
-| Passwords? | The MCP server needs none and reads none. The collector takes router logins from environment variables (`NX_IOS_USER` / `NX_IOS_PASSWORD`, `CML_USER` / `CML_PASSWORD`). |
-| Why does the page's image need the Docker socket? | containerlab's routers are read with `docker exec`, so the collector needs the socket. It gives the same power as any user who can run `docker` (root on the host): use it on lab machines only. The image's `mcp` mode does not need it. |
-| Who can open the page? | `xray.sh` and the `docker run` line in this README serve it on this machine only (`127.0.0.1`); it has no login. Use `--bind 0.0.0.0` only on a network you trust. |
-
-`scripts/xray-mcp.js` serves the same questions to an MCP client (Claude Desktop, Claude Code, …) over stdio,
-with no dependencies. It has 15 tools: 10 that read the lab state, 4 for a solved check (`check_run`, `check_verify`, `check_suggest`, `check_init`; see [SolvedKit](docs/solvedkit.md)) and `walkthrough_check` (`walkthrough`: a [Walkthrough](#walkthrough-scenes-of-a-lab-played-as-one-page) file checked, scene by scene). The ones that read the state: `lab_state` (`path`), `why_best_path` (`path`, `node`, `prefix`, optional `vrf`),
-`list_routers` (`path`), `ospf_neighbors`, `ospf_interfaces` and `bgp_neighbors` (`path`, optional `router`), `route_lookup`
-(`path`, `router`, `destination`, optional `vrf`: the longest match in the routing table the collector saved), and
-`why_path` (`path`, `router`, `prefix`, optional `vrf`: the selected BGP path, the other candidates and the deciding step), and `state_diff` (`before`, `after`: what changed from a state you kept), and `explain_plan` (`path`, `router`, `lines`, optional `problem`, `requirements`, `prefix`: what each line of a proposed fix is for).
-It is read-only: it only reads the path it is given, never runs commands on routers and never writes files.
-Started with `--allow-collect`, it also offers `collect` (`topology`, optional `proto`): it reads a running containerlab lab's routers again with the collector's read-only commands (this tool reads the local Docker) and returns a new `path` for the other tools ([docs/mcp.md](docs/mcp.md#read-the-lab-again-collect-opt-in)). <!-- nx_mcp_collect -->
-It speaks the initialize-based MCP revisions (2024-11-05 to 2025-11-25), which current MCP clients use over stdio;
-the stateless 2026-07-28 revision is not implemented.
-
-```json
-{
-  "mcpServers": {
-    "network-xray": {
-      "command": "node",
-      "args": ["/path/to/network-xray/scripts/xray-mcp.js", "--path", "/path/to/your-lab"]
-    }
-  }
-}
-```
-
-With Claude Code: `claude mcp add network-xray -- node /path/to/network-xray/scripts/xray-mcp.js --path /path/to/your-lab` (on Windows, give the
-`C:\...\scripts\xray-mcp.js` path). If you add it with `--scope project`, Claude Code asks once before it starts the server.
-Add `--path <state>` after `xray-mcp.js` (or set `NX_MCP_PATH`) and the tools read that state when the client gives no `path`; the server reads only under that folder (without `--path`, the folder it starts in; `--allow-any-path` reads anywhere) ([docs/mcp.md](docs/mcp.md)).
-
-More detail (which files `path` can point at, a lab running with `xray.sh`, other clients): [docs/mcp.md](docs/mcp.md).
-
-A client that draws MCP Apps (the `io.modelcontextprotocol/ui` extension) also gets a picture under the answer of `lab_state`, `why_best_path`, `why_path`
-and `ospf_neighbors`: the X-Ray view of that router, with the prefix picked. It is one HTML resource that loads nothing from outside; no URL is
-returned and the answers the model reads are the same. Other clients see the tools as before ([docs/mcp.md](docs/mcp.md#a-picture-in-the-chat-mcp-apps)). <!-- nx_mcp_apps -->
-Checked: the picture shows in Cursor (its Agent chat) and Claude Desktop; Claude Code and Codex give the text answers.
-
-Then ask, for example, "use lab_state on /path/to/network-xray/test/fixtures/iosxe-q15" or "why does r1 pick
-its path to 8.8.8.0/24?" or "which route does r1 use for 8.8.8.8?". Relative paths are resolved from the server's working directory, so absolute paths are safest.
-
-### From Cisco pyATS / Genie output
-
-If you already collect `show` output with Cisco pyATS, network-xray can read Genie's parsed JSON instead of logging
-in to the routers itself. One folder per router, one file per command (`genie_` + the command with `_` for spaces):
-
-```
-<dir>/r1/genie_show_ip_bgp.json
-<dir>/r1/genie_show_ip_route.json
-<dir>/r2/genie_show_ip_bgp.json
-```
-
-It reads `show ip ospf neighbor`, `show ip ospf interface` (and `brief`), `show ip interface` (and `brief`), `show ip route`,
-`show ip bgp summary`, `show ip bgp` and `show ip protocols` (IOS-XE). The same folder works as `path` for every
-MCP tool and for `xray-query.js`:
-
-```
-node scripts/xray-query.js why test/fixtures/genie-iosxe/q21 r1 8.8.8.0/24
-node genie-to-xray.js test/fixtures/genie-iosxe/q21 --out /tmp/q21-genie     # writes xray-states.js for the graph pages
-```
-
-Links between routers come from `--topo <lab.clab.yml>`, else from interfaces in the same subnet (addresses in
-`--mgmt-subnet`, default containerlab's 172.20.20.0/24, are left out). A value Genie does not give stays unknown (`?`):
-the BGP reason is derived from the printed columns, as for IOS-XE, and marked as derived. Checked against IOS-XE
-(Cisco IOL 17.18.02) captures: OSPF and BGP, default VRF, IPv4. No pyATS code is included or needed; the key map is
-in [docs/dev/genie-mapping.md](docs/dev/genie-mapping.md).
-
-**Another device or source?** Write a reader in your own repository and list it: [docs/readers.md](docs/readers.md).
-
-## Embed the DeepDive in your own tool
-
-X-Ray's per-node **DeepDive** is a self-contained component you can drop into another UI —
-a containerlab GUI, a NOC dashboard, an internal tool — **without any co-development**. You give
-it one node's `state`; it renders the inside-the-router view. That is the whole contract.
-
-```html
-<script src="xray-core.js"></script>
-<script src="xray-api.js"></script>
-<div id="topo"></div>
-<div class="xray-deep-engine"></div>   <!-- DeepDive host; hide #topo if you already have a topology view -->
-
-<script>
-  var view = xrayCore.renderTopology('#topo', config, { topology });
-  // when the user selects a node in *your* UI, hand X-Ray that node's state:
-  view.openDeepDiveFor('r1', stateForR1);   // state = one show-command dump — see DATA-CONTRACT §4
-  view.startPolling(() => fetch('/state/r1').then(r => r.json()), 3000);  // …keep it live
-</script>
-```
-
-**Where `state` comes from is up to you** — anything that can emit the documented shape. For
-containerlab / FRR, **`clab-collect.js`** builds it per node from `vtysh … json` (routes, OSPF/BGP
-adjacency, the installed next-hop). Any other vendor: map its `show` output the same way (FRR↔Cisco
-table in DATA-CONTRACT).
-
-**Already have a topology GUI** (containerlab's `graph`, a VS Code view, …)? Keep your topology view —
-X-Ray only needs the DeepDive host (`.xray-deep-engine`) and a per-node `state`. It complements a
-topology view; it doesn't replace it.
+The JSON query, the MCP server (stdio), Cisco pyATS / Genie output and walkthroughs: [docs/query.md](docs/query.md).
 
 ## Scope & maintenance
 
@@ -1175,9 +557,9 @@ topology view; it doesn't replace it.
 
 ## License
 
-[MIT](./LICENSE) — Copyright (c) 2026 RouteCrushLab (@routecrushlab).
+[MIT](LICENSE) — Copyright (c) 2026 RouteCrushLab (@routecrushlab).
 
-Third-party: the NeXt UI view bundles the NeXt UI Toolkit (EPL-1.0) — see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
+Third-party: the NeXt UI view bundles the NeXt UI Toolkit (EPL-1.0) — see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 The DeepDive shows a small "Powered by RCL" link in its bottom-right corner. You're free to remove it (MIT): add `.rcl-fb-badge { display: none !important; }` to your page's CSS, or delete the `_xrayEnsureFbBadge()` call in `xray-core.js`.
 
@@ -1186,7 +568,7 @@ The DeepDive shows a small "Powered by RCL" link in its bottom-right corner. You
 # 日本語
 
 **rclab-dev/network-xray** — containerlab と netlab のラボのルータが、なぜ今の状態なのかを、人と AI エージェントに説明する道具です: 各ルータがどの BGP の経路をなぜ選んだか、どの OSPF の隣接が無く、何が違うか (FRR・SR Linux・Cisco IOL)。読むだけです。
-同じ状態をほかの方法でも: AI エージェント向けの MCP のサーバ ([いちばん短い設定](docs/ja/mcp.md#よくある使い方))・判定を作る [SolvedKit](docs/ja/solvedkit.md) (演習は HandsOn Pack で配布できます)・埋め込みで [Grafana](#grafana-に入れる) などのページへ。今ある仕組みに組み込むモジュールで、ネットワークの設定は変えません。
+同じ状態をほかの方法でも: AI エージェント向けの MCP のサーバ ([いちばん短い設定](docs/ja/mcp.md#よくある使い方))・判定を作る [SolvedKit](docs/ja/solvedkit.md) (演習は HandsOn Pack で配布できます)・埋め込みで [Grafana](docs/ja/embed.md#grafana-に入れる) などのページへ。今ある仕組みに組み込むモジュールで、ネットワークの設定は変えません。
 **OSPF の隣接が上がらないのはなぜ?** 両端でそろっていないといけない値 (area・MTU・hello と dead の間隔・network type・認証) を比べ、違う物を名指します。例 `r1 Ethernet0/1 ⇔ r2 Ethernet0/1: OSPF no adjacency — hello 10 ⇔ 5, dead 40 ⇔ 20`。**どの BGP のセッションが落ちている?** Established でないセッションを、その状態とともに並べます。例 `r1 → 10.0.0.2 (AS 65002): BGP Active` (状態であって、原因ではありません)。
 
 *[English](#network-xray) | 日本語*
@@ -1292,12 +674,12 @@ issue や案を歓迎します。生の出力を添えて issue を開いてく�
 
 **ルータが *なぜ* その経路を選んだかを見る。** `network-xray` は、ルータの稼働状態 (`show` / JSON) をもとに、パケット転送の判断を図解します — どの経路が勝ち、どれが負け、なぜか。ギャラリーはインストール不要・ブラウザだけ。
 
-描画の中身は素の JS のライブラリ (`xray-core.js`) で、自分のページにも組み込めます — [エンジンを組み込む](#エンジンを組み込む) を見てください。
+描画の中身は素の JS のライブラリ (`xray-core.js`) で、自分のページにも組み込めます — [エンジンを組み込む](docs/ja/embed.md#エンジンを組み込む) を見てください。
 
 **シミュレータではなく、実機の状態をそのまま描く (descriptive)**: 入力で報告された状態を描くだけで、経路の計算もプロトコルの実行も
 しません。また状態の形が**ベンダー中立**で、描く項目は標準的な `show` コマンドの概念です。
 FRRouting・**Nokia SR Linux**・**Cisco IOS-XE (IOL)** は実装済みです (混ざったラボも同じように描けます)。
-ほかの OS (Arista・Junos など) は、その `show` の出力を同じ状態の形に直す collector がそれぞれ要ります ([DATA-CONTRACT.md](./DATA-CONTRACT.md))。IOL の collector がその例です。
+ほかの OS (Arista・Junos など) は、その `show` の出力を同じ状態の形に直す collector がそれぞれ要ります ([DATA-CONTRACT.md](DATA-CONTRACT.md))。IOL の collector がその例です。
 
 **現状:** containerlab と netlab の FRR・SR Linux・Cisco IOL (IOS-XE) に対応しています。Cisco CML2 のラボは `cml-xray.js` で状態を取得します (試したのは CML 2.11 と IOL)。
 
@@ -1607,76 +989,7 @@ node cml-xray.js --lab "<CML でのラボのタイトル>"
 
 ### CML のラボに管理用ネットワークを足す
 
-**ツールに任せる:** `node scripts/cml-pack.js mgmt "<壊れた版>.yaml" "<直した版>.yaml" --out mylab` (書き出した自分の 2 つのラボのファイル) で、そのファイルに下の全部を足します。`cml-pack` はそのまま答え合わせの条件と配布用のフォルダまで作ります ([docs/ja/cml-pack.md](docs/ja/cml-pack.md))。 <!-- nx_cml_pack -->
-
-ルータへは小さな **X-Ray 用の中継ノード (nx-jump・ジャンプホスト)** 1 台を通って入ります。あなたのネットワークに出るのは、ラボの中でこの nx-jump だけです:
-
-```
-あなたの PC (cml-xray) ── LAN ── [External Connector: System Bridge] ── nx-jump (Alpine) ── [nx-mgmt: unmanaged switch]
-                                                                          r1 Ethernet0/0 (172.31.255.11) ─┤
-                                                                          r2 Ethernet0/0 (172.31.255.12) ─┤ ...
-```
-**CML-Free の台数**: CML 2.11 からは、ネットワーク機器と補助のノード (nx-jump の Alpine などの Linux) を別に数え、それぞれ同時に 5 台までです
-= ルータ 5 台 + nx-jump が入ります。CML 2.10 までは nx-jump も 1 台に数えて同時に 5 台まで = ルータ 4 台 + nx-jump です。switch と
-External Connector はどちらでも数えません。ルータがそれより多い時はホストを外すか、ルータの Loopback で代えます。
-1. **unmanaged switch** (ラベル `nx-mgmt`) を置き、全部のルータの **Ethernet0/0** をつなぎます (ラボの本来の線は containerlab と同じく Ethernet0/1 から)。
-2. **Alpine** のノードをラベル **`nx-jump`** で置きます: インターフェースの 1 つを `nx-mgmt` に (アドレス `172.31.255.254/24`)、もう 1 つを **System Bridge** にした
-   **External Connector** に (LAN の DHCP から IP アドレスを取ります)。sshd は **あなたの公開鍵だけ**で入れる様にし (`PasswordAuthentication no`・root のパスワード無し・
-   既定のパスワードを残さない)、アドレスが付いたらコンソールに `NX-JUMP ip=<LAN のアドレス>` と 1 行出します (変わった時も出し直します)
-   (cml-xray はこの行をコンソールのログから取得します・そこには何も打ちません)。この行を出さない時は `--jump <ユーザ>@<そのアドレス>` を渡します。
-   CML の Alpine は既定でユーザ `cisco` / パスワード `cisco`・sshd が動いています — **そのままだと LAN の誰でもパスワードで入れます**。
-   CML でのその設定 (起動の時に root で走るシェルの手順) で閉じ、中継ノードとして通れる様にし、行を出します:
-   ```sh
-   hostname nx-jump
-   ip link set dev eth1 up; ip address add 172.31.255.254/24 dev eth1
-   udhcpc -i eth0 -b -t 10 || true      # 動き続けて DHCP で IP アドレスを更新する
-   sed -i -E 's/^#?(PasswordAuthentication|KbdInteractiveAuthentication).*/\1 no/' /etc/ssh/sshd_config
-   grep -q '^PasswordAuthentication no' /etc/ssh/sshd_config || echo 'PasswordAuthentication no' >> /etc/ssh/sshd_config
-   sed -i -E 's/^#?AllowTcpForwarding.*/AllowTcpForwarding yes/' /etc/ssh/sshd_config      # 中継に要る (Alpine は既定で off)
-   grep -q '^AllowTcpForwarding yes' /etc/ssh/sshd_config || echo 'AllowTcpForwarding yes' >> /etc/ssh/sshd_config
-   id nx >/dev/null 2>&1 || adduser -D nx      # ここで作る (CML のユーザ cisco はこの手順の後に作られる)
-   for u in root nx; do echo "$u:*" | chpasswd -e; done      # パスワードを無しに ("*" = 鍵では入れる)
-   mkdir -p /home/nx/.ssh && echo '<あなたの公開鍵>' > /home/nx/.ssh/authorized_keys
-   chown -R nx /home/nx/.ssh && chmod 700 /home/nx/.ssh && chmod 600 /home/nx/.ssh/authorized_keys
-   rc-service sshd restart
-   echo "NX-JUMP ip=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1)" > /dev/ttyS0      # ttyS0 = CML がコンソールのログに残す行
-   (a0=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1); while sleep 30; do a=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1); if [ -n "$a" ] && [ "$a" != "$a0" ]; then echo "NX-JUMP ip=$a" > /dev/ttyS0; a0=$a; fi; done) &      # DHCP の更新で IP アドレスが変わる事がある (LAN に DHCP サーバが 2 つ等): 新しい IP アドレスを書き直す
-   ```
-   `<あなたの公開鍵>` はそのままでも構いません: `NX_JUMP_KEY` を設定し、その隣に `.pub` があれば cml-xray がその 1 行を入れます
-   (nx-jump が既に動いていれば、cml-xray が nx-jump だけを止めて・Wipe して・起動し直します。約 30 秒・ルータは動いたまま・その間は図にもそう出ます)。自分で入れた鍵には触りません。
-   管理用ネットワークに `192.168.255.0/24` は使わないでください (CML の NAT のコネクタが使います)。
-3. 各ルータ (ラボの中の設定) に、管理用の独立した経路表 (VRF) に入れた管理用インターフェースを — 管理の経路がラボの経路表に混ざりません:
-   ```
-   vrf definition MGMT
-    address-family ipv4
-   interface Ethernet0/0
-    vrf forwarding MGMT
-    ip address 172.31.255.11 255.255.255.0
-    no shutdown
-   ip domain name lab.local
-   crypto key generate rsa modulus 3072
-   ip ssh version 2
-   username admin privilege 15 secret admin
-   line vty 0 4
-    login local
-    transport input ssh
-   ```
-   ユーザは **privilege 15** にします (cml-xray は SSH では `enable` を打ちません)。
-- 残りは cml-xray が自分で見つけます: nx-jump・その switch・その External Connector は図に描かず、各ルータの管理のアドレスはその設定から取得します
-  (または `--mgmt r1=<アドレス>,r2=<アドレス>`)。nx-jump: `NX_JUMP_USER` (既定は `nx` = 上の手順で作るユーザ) とあなたの鍵 —
-  `NX_JUMP_KEY=<秘密鍵のファイル>`、または ssh agent / `~/.ssh` の鍵 (Windows では鍵のファイルを自分だけが読める様に。でないと ssh が使いません (Windows では icacls で秘密鍵のアクセス権を自分だけに): `icacls <ファイル> /inheritance:r /grant:r "%USERNAME%:F"`)。cml-xray は nx-jump にパスワードを送りません。
-- **安全:** LAN に出るのは nx-jump だけで、鍵でしか入れません。ルータへは nx-jump を通ってだけ届きます (LAN から直には届きません)。
-  使い終わったらラボを止めてください。nx-jump とルータの SSH のホスト鍵は**確かめません** (ラボを wipe するたびに変わるため): 同じ LAN の誰かが
-  nx-jump になりすますと、ルータへのログインを見られえます。信頼できる LAN で使い、ラボのルータには他で使っていないパスワードを。
-- **管理用ネットワークが無い時:** ルータは灰色で注記付きで描き、状態は取得しません。コンソールで読む **`--console`** もあります:
-  その時はツールが CML のコンソールに `show` を打ちます (その画面に流れます・打っている間は待ち・一時停止のボタンあり)。既定ではしません。
-- **ノードの位置は CML のラボの通り:** 図ではノードを引っ張って動かせません (押して DeepDive・拡大縮小・全体をずらす はいつもどおり)。Horizontal / Vertical のボタンも出しません。
-  CML でノードを動かすと、図も動きます。network-xray がラボのノードを動かす事はありません。
-- **応答しなくなったルータ** (CML で止めた・SSH が詰まった) は約 20 秒で灰色になり、注記が出ます。DeepDive は最後に取得できた状態を、その時刻の印付きで
-  出します。ほかのルータは取得し続けます。Start し直すと、起動し終わった後にまた取得します。
-- **問題文のバナーと「✓ Solved」:** `--problem <ファイル>` (または cml-xray を起動したフォルダの `<ラボの名前>.problem.json`) で、containerlab の
-  例題と同じく図の上に問題文が出て、`check` が通ると「✓ Solved」が出ます ([問題の形式](docs/problem-format.md))。
-- 試したのは CML 2.11 + IOL 17.18 (`iol-xe`) です。ほかの IOS のノードの種類も同じ `show` を使いますが、まだ試していません。
+管理用ネットワークと nx-jump の形と、手で足す方法: [docs/ja/cml.md](docs/ja/cml.md)。
 
 ## よくある質問 / 困ったとき
 
@@ -1725,114 +1038,9 @@ External Connector はどちらでも数えません。ルータがそれより�
 ブラウザで **`index.html`** を開くだけ — ビルド・サーバ・インストール不要
 (または `python -m http.server --bind 127.0.0.1` → `http://localhost:8000/`)。
 
-## エンジンを組み込む
+## 自分のページやツールに組み込む
 
-`network-xray` は、生きたルータ／ネットワークの**状態**(OSPF/BGP の隣接・経路・インターフェース)を、
-**筋道立てて考えられる絵**にします — パケットがどこへ向かうか、なぜ経路が在る(または無い)のか、
-障害がどう波及し復旧するか。**全体トポロジ**と、**「ルータの中」を見る DeepDive 円柱**(転送プレーン、
-OSPF/BGP プロセス、hello とネイバー状態から出す LSDB 同期の表示、ルータが報告するインストール経路)を描きます。操作は
-`xrayCore` API を数回呼び出すだけです。
-
-> これは **[RouteCrushLab](https://routecrushlab.com/?ref=oss&lang=ja) を動かしているのと同じ描画コア**で、
-> フォークではありません — 共有モジュールとして切り出し、本体と食い違わないようにしています。
-
-**実行エンジンの"上"に乗ります** — containerlab のトポロジを貼る／記録したラボを再生する／ライブの
-FRR・SR Linux・Cisco IOS-XE (IOL) に向ける。「何が(what)」の上に立つ「なぜ(why)」の層です。
-
-**よそのページ (あなたのページ・ツール・ダッシュボード) には iframe で入れてください。** エンジンの CSS と、エンジンが `<body>` に
-付ける印は、動いているページ全体に効きます (X-Ray を開いている間、ページは黒地に明るい文字になり、エンジンと同じ名前の class を使うコンポーネントも見た目が変わります)。
-`xray-embed.js` は画面を iframe (`embed.html`・`xray-core.js` と同じ所に置く) の中に入れるので、効き目は枠の中に留まり、
-あなたのページの CSS も画面に届きません。呼び方は下のファサードと同じです:
-
-```html
-<div id="xray"></div>
-<script src="xray-embed.js"></script>
-```
-
-```js
-var x = xrayEmbed.mount('#xray', { src: 'embed.html', height: 520 });   // autoHeight: true で中身の高さに合わせる
-x.render(config, { topology, trace });
-x.applyState(state);                                                     // または x.startPolling(fetcher, 3000)
-x.openDeepDive();  x.on('deepdive', e => console.log(e.open));          // ほかに 'ready'・'size'・'error'
-```
-
-メッセージは枠の origin にだけ送り、枠からの物だけを受けます。動くページ: `embed-example.html`。 <!-- nx_embed_iframe -->
-
-**埋め込むページで script を動かせない時 (ダッシュボードの枠・ほかのツールからのリンク): URL だけで。** <!-- nx_embed_url -->
-`embed.html?state=<URL>&poll=<秒>` が JSON を 1 つ読んで描きます — `{"version": 1, "config": {...}, "topology": {...},
-"trace": {...}, "state": {...}}` (DATA-CONTRACT の形・ルータごとなら `"states": {"r1": {...}, ...}`)。
-`poll` は 2〜300 秒ごとに読み直し、変わった時だけ描き直します。試す: `embed.html?state=embed-state-example.json`。
-
-- 読むのは `embed.html` を置いた所と同じサイトの URL だけです。別のサイトから読むには、`embed.html` の隣に
-  `embed-allow.json` を置きます: `{"origins": ["https://grafana.example"]}` (そのサイト側も CORS で許すこと)。リンクでは
-  サイトを足せません (リンクは誰でも書けるため)。http(s) だけ・cookie は送らず・JSON として読むだけ (動かさない・HTML として入れない)。
-- **containerlab:** :8600 の graph のページはルータが変わると自分で描き直すので、iframe には
-  `http://<host>:8600/?embed=1&node=r1` を置けば足ります。
-
-| URL に (`?` か `#`) | すること | どこで |
-|---|---|---|
-| `node=r1` | そのルータを開く (絵にあるルータだけ) | embed.html・:8600 のページ・デモ |
-| `deepdive=1` | DeepDive を開く | 同じ |
-| `prefix=8.8.8.0/24` | その経路を選ぶ (Routing table の行を押したのと同じ)・BGP の表にあれば Best-Path Decision も開く | 同じ |
-| `embed=1` | ページの見出し・説明・上部のバナー・フッターを隠す (再生のボタンと DeepDive は残る) | :8600 のページ・デモ (`embed.html` には元から無い) |
-| `embed=1&view=deepdive` | X-Ray の答えを先に (ダッシュボードの枠向け): 全体図を隠し、DeepDive を開いて枠に合わせて縮める | :8600 のページ・デモ・`embed.html` |
-| `skin=containerlab` | 決まった skin (`signature`・`containerlab`・`flat-docs`・`accessible`・`slate-light` = 単ノードパネルを明るい地で) | `xray-skin.js` を読むページ |
-| `state=…&poll=3` | 描く JSON・3 秒ごとに読み直す | `embed.html` |
-
-コードからも同じ: `x.openDeepDiveFor('r1')`・`x.selectPrefix('8.8.8.0/24')`・`x.setSkin('containerlab')` (skin の形でも可・SKIN-CONTRACT.md)。
-絵に無い名前は何もしません。`#node=r2` はページを読み直さずに変えられます。
-
-**埋め込むページの CSP:** `frame-src <network-xray を置いた所>` で枠を許します (`xray-embed.js` を読むなら、同じ所を `script-src` にも)。
-枠の中の HTML を掃除するツールは `<iframe>` を消すことがあります (Grafana の Text パネルは、その文書の `disable_sanitize_html` を参照)。
-リンクを置く形のツール (例: NetBox の custom link) は `http://<host>:8600/?node={{ object.name }}&deepdive=1` を指せます。
-
-**X-Ray だけのページなら:** エンジンとファサードを直接読み込みます。
-
-```html
-<script src="xray-core.js"></script>   <!-- エンジン本体(CSS を自己注入) -->
-<script src="xray-api.js"></script>    <!-- xrayCore ファサード -->
-```
-
-```js
-var view = xrayCore.renderTopology('#topo', config, { topology, trace });
-view.applyState(state);                                   // スナップショット1枚
-view.startPolling(() => fetch('/api/state').then(r => r.json()), 3000);  // …またはライブ
-view.openDeepDive();                                      // ルータの中へ
-```
-
-`config` / `state` の形は **[DATA-CONTRACT.md](./DATA-CONTRACT.md)** にあります。
-
-### Grafana に入れる
-
-Grafana OSS 12 で試しました。Grafana の側で作る物はありません。
-
-**3 行で始める** (Linux・network-xray が同じマシンの `:8600` で動いている時):
-
-```bash
-cd demo/grafana
-docker compose up -d          # Grafana 12 とプラグイン 2 つ・data source・dashboard が一度に立つ
-# http://localhost:3000 を開く (ログイン無し・見るだけ・この機械からだけ)。network-xray が別の機械なら NX_URL=http://<host>:8600 docker compose up -d
-```
-
-**自分の Grafana に入れる:** プラグイン *Infinity* (`yesoreyeram-infinity-datasource`) と *Video* (`innius-video-panel`) を入れ、
-Infinity の data source を足して、*Dashboards → New → Import* で [demo/grafana/network-xray-dashboard.json](./demo/grafana/network-xray-dashboard.json)
-を読み、**network-xray** の欄に network-xray の場所を書きます。この場所はブラウザ (絵) と Grafana のサーバー (表) の両方から開くので、
-両方から届く場所にします。Node graph は線に矢印を付けますが、意味はありません (隣接に向きは無い)。ラボの全ルータに
-`graph-posX` / `graph-posY` のラベルがあればその位置に、無ければ Node graph が自分で並べます。
-
-中身:
-
-- **X-Ray の答えをパネルに** — URL を iframe で出すパネル (community の *Video* `innius-video-panel` の iFrame) に
-  `http://<host>:8600/?embed=1&view=deepdive&node=r1` (経路なら `&prefix=8.8.8.0/24` も) を入れると、r1 の DeepDive が
-  パネルに収まります (何が悪いか・経路表・Best-Path Decision)。network-xray は X-Frame-Options を付けません。Grafana が
-  Content-Security-Policy を送る時は、その `frame-src` に network-xray の場所を足します。Text パネルの
-  `disable_sanitize_html` は使わない (Grafana が勧めておらず、Grafana Cloud では使えない)。
-- **答えを表と図に** — collector は `xray-states.js` の隣に `xray-states.json` も書きます
-  (`http://<host>:8600/static/xray-states.json`・[DATA-CONTRACT.md](./DATA-CONTRACT.md#xray-statesjson-schema-1))。Infinity data
-  source の **Backend** の parser で状態を取得する (Grafana のサーバーが取りに行くので CORS は掛からない):
-  - root `routes` → Table: ルータ・prefix・次の hop・**勝った理由** (例 `BGP: Local Pref (100 vs 50)`)
-  - root `adjacencies` → Table: 隣接ごとの**何が悪いか** (例 OSPF down・`hello 10 ⇔ 5, dead 40 ⇔ 20`)・BGP の状態
-  - root `nodes` と `edges` (query 2 つ) → Node graph: 赤く太い線 = down か食い違い・ルータに問題の数
+エンジン・1 台の欄・全体図のオーバーレイ・containerlab graph テンプレート・Grafana・テーマ・自分のネットワーク: [docs/ja/embed.md](docs/ja/embed.md)。
 
 ## 例(ギャラリー)
 
@@ -1844,344 +1052,17 @@ Infinity の data source を足して、*Dashboards → New → Import* で [dem
 | **`bgp-paste.html`** | 自分の `show bgp summary` + `show ip bgp` を貼る → eBGP 隣接・セッション状態・学習プレフィックスを描画。円柱で BGP プロセッサ + テーブルを表示。*小規模 eBGP・データ持ち込み。* |
 | **`clab-paste.html`** | **containerlab** の `.clab.yml` を貼る → ラボのノード/リンクを X-Ray 図にマップ(OSPF 状態・障害・DeepDive)。*小規模 FRR ラボ: 2〜3 ノード(link / path / triangle)。* |
 | **`srl-paste.html`** | **Nokia SR Linux** のノードの `info from state … \| as json` を貼る → そのノードの OSPF/BGP の DeepDive を描画。*FRR と同じ X-Ray の見た目を、実際の `sr_cli` の状態から。* |
-| **`xray-graph.html`** | **containerlab `graph --template`** の drop-in:稼働中ラボをノード数・リンク数に固定上限のない全体図で描き、ノードをクリックでそのノードの X-Ray DeepDive (速度はラボの規模によります)。*下記 [containerlab graph テンプレート](#containerlab-graph-テンプレート) 参照。* |
+| **`xray-graph.html`** | **containerlab `graph --template`** の drop-in:稼働中ラボをノード数・リンク数に固定上限のない全体図で描き、ノードをクリックでそのノードの X-Ray DeepDive (速度はラボの規模によります)。*下記 [containerlab graph テンプレート](docs/ja/embed.md#containerlab-graph-テンプレート) 参照。* |
 | **`ccna-ospf.html`** | OSPF のネイバー状態(Down→Full)をルータを起動せずに1歩ずつ。DeepDive で hello・LSDB 同期・Full での経路出現を表示(RFC 2328 §10.1 に記載されたネイバー状態を表示。NBMA だけで使う Attempt は除く。各ステップは固定の例で、状態マシンを動かしてはいません)。 |
 | **`bgp-session.html`** | eBGP の FSM(Idle→Established)を2つの AS 間で1歩ずつ。DeepDive で BGP プロセッサとセッショントンネルを表示し、Established で `203.0.113.0/24` を学習(RFC 4271 §8)。 |
 | **`noc-live.html`** | 見本: `startPolling()` を状態の入力に繋ぐと、変わった時にビューが描き直す。 |
 | **`failover.html`** | 冗長 OSPF 三角形:最短路を切る→迂回、バックアップも切る→孤立。 |
 | **`embed-example.html`** | 同じ三角形を、普通の明るいページの iframe の中に (`xray-embed.js` + `embed.html`)。ページは自分の見た目のまま。 |
 
-## containerlab graph テンプレート
-
-すでに **[containerlab](https://containerlab.dev)** でラボを動かしているなら、`xray-graph.html` が
-`containerlab graph --template` の drop-in です。稼働中トポロジをノード数・リンク数に固定上限のない全体図で描き
-(レイアウトは基本的なもので、NeXt UI と競うことは目指していません)、**ノードをクリックするとその
-ノードの X-Ray DeepDive** が開きます:報告された OSPF/BGP 隣接・LSDB 表示・インストール経路。LSDB 表示は報告された OSPF/OSPFv3 経路のプレフィックスを使い、無ければローカルのインターフェースのサブネットと解決した宛先を使います。LSDB 全体は取得していません (SR Linux だけは OSPF のリンク状態データベースから取得します)。隣が何台あっても、
-そのノードの**リンクを全部いっぺんに**描き、どのトンネルも全体図でその相手がいる向きから入ります(リンクの名前は置ける所だけに出します)。
-
-![containerlab deploy のあと graph --template xray-graph.html — ノードをクリックするとルータの中 (OSPF/BGP・LSDB・インストール経路) が見える。本物の containerlab/FRR のラボで記録](docs/clab-workflow.gif)
-
-```
-containerlab graph \
-  --topo lab.clab.yml \
-  --template xray-graph.html \
-  --static-dir <この gallery ディレクトリ> \
-  -s 127.0.0.1:8080   # xray-core.js / xray-api.js / clab-xray-bridge.js を serve
-```
-
-このリポジトリを clone して `--static-dir` をそこへ向けるだけ。全体図は clab 自身の
-`{{ .Name }}` / `{{ .Data }}`(nodes + links)注入から作るのでノード数・リンク数に固定上限はありません (速度はラボの規模によります) — X-Ray は
-その上に per-node DeepDive を足します。
-
-> `--static-dir` はそのフォルダの全部のファイルを配信します。clone をそのまま指す時は `-s 127.0.0.1:…` のままに。ほかのマシンから開くなら `./xray.sh --bind 0.0.0.0` を使ってください (ページのファイルだけを配信します)。
-
-### インタラクティブな全体図 — `xray-graph-nextui.html`
-
-`xray.sh`・Docker イメージ・netlab tool の既定は `xray-graph-nextui.html` です。`xray-graph.html` を明示すると**静的・依存ゼロ**の SVG 全体図(素の DOM + SVG・MIT)になります。
-**インタラクティブ**なグラフ(ノードをドラッグ・パン/ズームし、開いた DeepDive のリンク角度が
-ドラッグに追随する)を明示的に選ぶには:
-
-```
-containerlab graph --topo lab.clab.yml --template xray-graph-nextui.html --static-dir <この gallery ディレクトリ> -s 127.0.0.1:8080
-```
-
-![記録済みの NeXt UI インタラクティブグラフ — ノードをドラッグすると開いた DeepDive のトンネルがライブで角度追随・ノードクリックでルータの中を見る。](docs/nextui-deepdive.gif)
-
-DeepDive エンジン(skin・routing table・Best-Path Decision)は共通で、違いは全体図だけ。変種は
-NeXt UI Toolkit(**EPL-1.0**・`js/` `css/` `fonts/` に同梱し `THIRD_PARTY_NOTICES.md` に帰属明記)を bundle します。
-`xray-graph.html` は純 MIT のままです。
-
-単独のグラフではなく、自分の GUI の中の欄として使いたい時は → [自分のツールに DeepDive を埋め込む](#自分のツールに-deepdive-を埋め込む)
-
-**live state(任意):** `clab-collect.js` は、稼働中ラボの1ノードの実 FRR 状態を取得し
-(`docker exec clab-<lab>-<node> vtysh -c "show … json"`)、DeepDive にそのまま渡せる `state` を出す
-小さな Node ツールです。円柱には報告された OSPF/BGP 隣接・LSDB 表示用のプレフィックス・インストール経路が出ます:
-
-```
-node clab-collect.js --lab <lab> --node <node> --adj eth0:peerA,eth1:peerB > state.json
-# ブラウザ側:  view.openDeepDiveFor('<node>', state)   // state.json を読み込んで渡す
-```
-
-neighbor を interface で clab ピアにマップする(任意 IP プランで動く)・OSPF/BGP 対応。collector は
-記録した FRR の JSON 出力の self-test で確かめ、3 台の containerlab FRR 8.4 ラボで一度 live で通しました(live state が
-DeepDive を駆動)。JSON の形は FRR 10.7.1 (netlab 26.10 の既定) でも確かめています。それ以外の FRR で `… json` のキーが違う
-場合は自分で json を集め `--fixtures <dir>` で渡し (コマンドごとに 1 ファイル: `ospf-neighbor.json`・`ospf-interface.json`・
-`interface.json`・`route.json`・`bgp-summary.json`・`bgp.json`。`frr-collect.js --from-dir` の `show_ip_….json` の名前ではありません。
-ほかの名前のファイルは無いものとして読みます)、raw 出力を issue で報告ください。*(collector 無しではルータの状態がありません。トポロジのファイルから形だけを描き、
-ページに **見本の図 — ルータにはつないでいません** と出します。色・線・状態は実物ではありません。)*
-
-**全体を一度に (任意):** `clab-xray-collect.js` は上のことを*全部の*ノードに一度に行います — トポロジのリンクから各ノードの隣接を求め、ノードごとに `clab-collect.js` を動かし、`xray-states.js` (`window.LIVE_STATES`) を資産の隣に書きます。`xray-graph.html` はこれがあれば自動で読み、各ノードの DeepDive に**報告された**状態を出します。無ければ合成の雛形に戻ります (足すだけの手順です):
-
-```
-node clab-xray-collect.js lab.clab.yml <この gallery ディレクトリ>     # writes <dir>/xray-states.js
-containerlab graph --topo lab.clab.yml --template xray-graph.html --static-dir <この gallery ディレクトリ> -s 127.0.0.1:8080
-```
-**混在ラボ:** `clab-xray-collect.js` は `VENDORS` 表で振り分けます。SR Linux の kind は `clab-srl-collect.js` (`sr_cli`)、`cisco_iol` は `clab-iosxe-collect.js` (SSH)、その他のノードは、FRR 用の `clab-collect.js` (`vtysh`) で収集を試みます。FRR の様に答えないノード (Linux のホストなど) は図には出ますが、状態は取得しません (未対応)。3 つの collector は同じ `state` の形を使い、1 つの `window.LIVE_STATES` に入ります。SR Linux 1 台を手で渡すには `srl-paste.html` に `sr_cli … | as json` の出力を貼れます。
-
-**ライブ (任意):** `--watch` を付けると collector は一定の間隔で集め直し、何か変わった時だけ `xray-states.js` を書き換えます。`window.LIVE_WATCH` も立てるので、グラフは更新を問い合わせ (既定の NeXt UI の画面は 1 秒ごと・`xray-graph.html` は 3 秒ごとに小さな印のファイルを普通の HTTP で読み、ルータが変わった時だけ `xray-states.js` を読む。WebSocket やサーバからの push はありません)、**開いているノードをその場で**書き換えます (`applyState`・ちらつかず、状態が動いた時だけ描き直す)。`--watch` 無しなら静的なスナップショットで、問い合わせもしません:
-
-```
-node clab-xray-collect.js lab.clab.yml <この gallery ディレクトリ> --watch &
-containerlab graph --topo lab.clab.yml --template xray-graph.html --static-dir <この gallery ディレクトリ> -s 127.0.0.1:8080
-# ラボでリンクを止める → 開いているノードの DeepDive が数秒で変わる。
-```
-**管理インターフェースを隠す (任意):** containerlab は全ノードに管理用ネットワーク (既定 `172.20.20.0/24`) を付けます。`--exclude-mgmt` を付けると collector がその IF を外し、DeepDive にはトポロジのデータ用リンクだけが出ます。既定以外の管理用ネットワークなら `--mgmt-subnet <cidr>` を渡します。**IF の名前ではなくサブネット**で見分けるので、`eth0` をデータ用に使うラボもそのままです。既定は無効 (何も隠さない):
-
-```
-node clab-xray-collect.js lab.clab.yml <この gallery ディレクトリ> --exclude-mgmt
-```
-## 1 台の欄 — 「Node Properties」 タブにそのまま入れる
-
-全体図が要らない時は、`xray-node-panel.js` が**1 台**のコントロールプレーンの表 — **経路表 + BGP の表 + Best-Path Decision** — を、**位置に依存しない**素の欄として描きます (D3 も座標も依存も無し)。レイアウトを自分で決められないトポロジの GUI の隣に置く用 — 例えば **containerlab / vscode-containerlab のノードの欄**: 利用者がノードを選んだら、そのノードの状態を入れると、グラフには出ない「ルータの中」が見えます。
-
-```html
-<script src="xray-node-panel.js"></script>
-<div id="xray-panel"></div>
-<script>
-  // nodeState = clab-collect.js が 1 ノード分出すオブジェクト (DATA-CONTRACT.md 参照)
-  XrayNodePanel.render(document.getElementById('xray-panel'), nodeState);
-
-  // 小さな図も欲しい時は、経路の矢印をクリックできるノードの図を足す:
-  XrayNodePanel.render(document.getElementById('xray-panel'), nodeState, { figure: true });
-</script>
-```
-- **位置に依存しない:** グラフの座標を読まないので、ノードがどこにあっても同じ出力 — ノードを自由に動かす時に向きます。
-- **`{ figure: true }`:** ノードを透けた**円柱** (ルータ・中のプロセスはプロトコルの色の点) で描き、選んだ経路の出口 IF へ太い矢印が出る。経路表の行をクリックするとその宛先の出口 IF へ矢印が向く。リンクは**灰色の物理線**、隣接が上がっていればその上に**プロトコルのトンネル** (**OSPF は緑・BGP は紫**、down / 無しは灰色の点線)。`figureStyle: 'box'` (または skin の `panelFigure: "box"`) で箱 + RoutingEngine の円の絵に。`figure` を省くと表だけ。
-- **`{ figure: true, positions: {r1:{x,y}, r2:{x,y}, …} }`:** トポロジの JSON / TopoViewer の注釈の座標を渡すと、各リンクを**相手への本当の角度**で描く (図がグラフと合う)。`positions` が無ければ扇形。
-- **DeepDive と同じ Best-Path の順** (Weight → LocPrf → AS-Path → Origin → MED → eBGP > iBGP) = *なぜその経路が勝ったか*を同じように説明します。
-- **データ:** `clab-collect.js` が出す `routing_table`・`bgp_routes`・`route_resolution` (もう出している物)。
-- **ブラウザ無しでファイルに:** `node scripts/xray-render.js <state> r1 --out r1.html` で同じパネルを 1 枚の静的なページに (スクリプト無し・
-  外から何も読まない) = どこでも開ける・チケットに付けられる。`--skin slate-light` で明るい地・`--figure box`・`--detail summary`・
-  `--before <state>` でそのルータで変わった所と前 | 今。どの見せ方でも同じ印の意味: [docs/ja/showing.md](docs/ja/showing.md)。
-- **テーマ:** 色はすべて CSS 変数 (`--xnp-bg`・`--xnp-accent`・`--xnp-ok` …・既定は暗色)。`.xnp-root` で上書きして自分の UI に合わせる、例 `--xnp-bg: var(--vscode-editor-background)`。
-- **動く例:** `node-panel.html` (ノードとテーマを選べる・バックエンド無し)。
-
-## 全体図のオーバーレイ — グラフ全体をライブで
-
-`xray-topo-overlay.js` は**全体図そのもの**をライブのコントロールプレーンの絵にします (1 台の欄は 1 台の*中*を、こちらは*全部をまたいで*見る):
-
-1. **リンクを隣接で色分け** — OSPF Full = 緑のトンネル・BGP Established = 紫のトンネル・セッション無し = 灰色の破線。ラボが収束する様子やリンクが切れる様子を一目で見られます。
-2. **宛先をグラフの上でたどる** — 宛先を選んで送信元のノードをクリックすると、各ルータが報告する経路表 (最長一致) から**推定した経路**が 1 ホップずつ矢印で光ります。経路の無いルータは **✕ DROP**。最後のホップが接続 (leaf) の IF から出す時は、**宛先のネットワークを小さなノードで描き**、最後の矢印がそこに届く — **DELIVERED** (報告された経路表からの推定で、パケットの試験ではありません)。リンクを切ると経路が変わります — 集めた状態が変わったからです。
-
-```html
-<script src="xray-topo-overlay.js"></script>
-<div id="xray-topo"></div>
-<script>
-  // states = clab-xray-collect.js の window.LIVE_STATES ({ r1:{…}, r2:{…} });
-  // positions = トポロジの JSON / TopoViewer の注釈から取ったノードの座標。
-  XrayTopoOverlay.render(document.getElementById('xray-topo'), { states, positions });
-</script>
-```
-- **そのまま入れられ・依存なし:** 素の DOM + SVG・D3 無し。各ノードの `<peer>_iface` から辺を求めるので、collector が出すノードごとの状態だけを渡せばよい (辺の一覧は要らない)。
-- **推定した経路:** 各ルータが報告する経路表 (`routing_table`・最長一致) をたどります。障害の後も含め、集めた経路が変わると変わります。
-- **テーマ:** 色はすべて CSS 変数 (`--xto-ospf`・`--xto-bgp`・`--xto-trace` …) を `.xto-root` で (1 台の欄と同じ仕組み) — 自分の UI / VS Code のテーマの変数に合わせる。
-- **`{ draggable: true }`:** ノードをドラッグで動かせる (containerlab の TopoViewer のように)。動かさないクリックは宛先のたどりの起点を変えるだけ。`onMove(name, {x,y})` を渡すと新しい座標を自分のトポロジの注釈に保存できる。タッチも動く (pointer events)。
-- **動く例:** `topo-overlay.html` (場面とテーマを選べる・ワンクリックでリンクを切る・ドラッグできる)。
-
-### ノードをクリック → 中を見る (2 つを組み合わせる)
-
-オーバーレイと 1 台の欄は一緒に使う作りです: `onSelect(name, state)` がノードのクリック時 (と既定のノードで 1 回) に呼ばれるので、`XrayNodePanel.render` につなぐと全体図が**クリックで中を見られるツール**になります — 左に全体図、右に選んだルータの**経路 / BGP / Best-Path + 図**。「Node Properties」 タブと同じ形です:
-
-```html
-<script src="xray-topo-overlay.js"></script>
-<script src="xray-node-panel.js"></script>
-<div id="graph"></div><div id="detail"></div>
-<script>
-  var positions = { r1:{x,y}, r2:{x,y}, … };          // トポロジの JSON / 注釈から
-  XrayTopoOverlay.render(document.getElementById('graph'), { states, positions }, {
-    draggable: true,
-    onSelect: function (name, state) {                 // ← グラフのノードをクリック
-      XrayNodePanel.render(document.getElementById('detail'), state, { figure: true, positions });
-    }
-  });
-</script>
-```
-両方を同じ `clab-collect.js` の状態が動かすので、そろえる物はありません。`onMoving(name, {x,y})` (ドラッグ中ずっと呼ばれる) で詳細を描き直すと、図の**IF の角度がドラッグに追いかけます**。**動く例:** `topo-explorer.html` (全体図と詳細が並ぶ・ドラッグに追いかける・リンク断の場面)。
-
-## 何に使えるか
-
-- **インタラクティブ教材** — OSPF/BGP の解説をブログ記事や講座に埋め込む。
-- **ラボのダッシュボード** — `startPolling()` をラボの collector へ (本番の監視向けではありません)。
-- **貼って可視化** — CLI 出力をブラウザに貼るだけでトポロジを再構築、セットアップ不要。
-- **ポストモーテム・MOP 図** — 障害前後の状態を描いて「何が迂回したか」を報告書に。
-
-(データはあなたが用意、描くのはエンジン。)
-
-## 自分のネットワークを入れる
-
-2つの方法:
-
-1. **貼る(最速)** — `frr-paste.html` を開いて `show ip route` + `show ip ospf neighbor` を貼る。
-   **すべてブラウザ内で動き、config はアップロードされません。** 現在の対応範囲:
-   **FRR・OSPF・小規模トポロジ**。BGP は **`bgp-paste.html`** (`show bgp summary` + `show ip bgp` を貼る)。大規模メッシュ・他ベンダーはまだ自動解析しません。
-2. **`state` を直接渡す(任意ベンダー)** — ドキュメント化された `config`/`state` を作って
-   `view.applyState(state)` を呼ぶ。**Arista・Juniper・containerlab の `cisco_iol` 以外の Cisco の kind** はこの方法:自分の OS の
-   `show` 出力を **[DATA-CONTRACT.md](./DATA-CONTRACT.md)** の形 (state の JSON Schema は [docs/dev/states-schema.json](docs/dev/states-schema.json))(FRR ↔ Cisco IOS の `show`
-   コマンド対応表と、2つの任意シーム付き)に変換する小さなアダプタを書く。
-   **`frr-parse.js` がそのアダプタの雛形**なので、コピーして正規表現を自分のベンダー用に差し替える。
-
-自分のページに埋め込むには、このフォルダをコピーして `data.js`(動く参照例)を差し替える。
-ping/パケットのアニメはこれらのデモでは非表示(通信内容依存・任意の trace シーム駆動)ですが、
-エンジン自体は対応しています — DATA-CONTRACT §Seam B を参照。
-
-## テーマ
-
-`xrayCore.applyTheme('troubleshoot' | 'capture' | 'destroy')` で3つの組み込みパレットを切替。
-エンジンは自前の CSS を持つ(自己注入)ため、任意の CSS 変数で自由にテーマ化できるウィジェットでは
-まだありません。**この3テーマが対応する見た目**と捉えてください。
-
-## 導入 / 組み込み
-
-現状は**ブラウザにそのまま入れる**形:上の `<script>` を2つ読み込み `window.xrayCore` を使う。
-**npm パッケージ・ES Module・TypeScript 型はまだありません** — バンドラ依存ではなく埋め込み第一
-(ブログ記事・ダッシュボード・社内ツール)。ESM/型が必要ならフォークして包んでください。
-
-## Walkthrough: ラボのステップを 1 枚のページで再生する
-
-**Walkthrough** はステップの並びです。各ステップはある時点のラボの状態をまるごと持ち (collector が書いた物)、タイトル・説明・その状態の
-出所のラベル (実測・解答例・説明用 など) を付けます。`scripts/xray-walkthrough.js` が確かめて、再生する **1 枚の HTML** を書きます:
-左にステップの一覧 (押す・前へ / 次へ・再生)、右にラボと開いたルータの X-Ray、各ステップの下に前のステップからの差 (2 つの状態から
-出した物で、手書きではない)。engine を中に入れるので外から何も読まず、オフラインで動きます (チケットに添付・wiki に
-置く)。形は [WALKTHROUGH-CONTRACT.md](WALKTHROUGH-CONTRACT.md)。
-
-```sh
-node scripts/xray-walkthrough.js demo/walkthrough-q21/walkthrough.ja.json --out q21.html     # または ./xray.sh walkthrough demo/walkthrough-q21/walkthrough.ja.json --out q21.html
-node scripts/capture-frames.js lab.clab.yml steps.json out/ --walkthrough         # 動いているラボのステップ + 下書きの out/walkthrough.json
-```
-
-AI アシスタントからは MCP の `walkthrough_check` が、Walkthrough のファイルを確かめ、各ステップが何を見せ何が変わったかを返します。
-ファイルは書きません ([docs/ja/mcp.md](docs/ja/mcp.md#walkthrough_check))。
-
 ## スクリプトや AI アシスタントから問い合わせる
 
-`scripts/xray-query.js` はブラウザ無しでラボの状態に答えます。読むだけ (ルータには接続しない) で、JSON を 1 つ出します。入力は collector が書く `state_<node>.json` かそのディレクトリ (`test/fixtures/<lab>/`)、`clab-xray-collect.js` が書く `xray-states.js`、または保存した FRR の `show … json` のディレクトリ (`frr-collect.js --from-dir` の並び)。
+JSON の問い合わせ・MCP サーバ (stdio)・Cisco pyATS / Genie の出力・Walkthrough: [docs/ja/query.md](docs/ja/query.md)。
 
-```
-node scripts/xray-query.js state test/fixtures/iosxe-q15
-node scripts/xray-query.js why test/fixtures/iosxe-q15 r1 8.8.8.0/24
-node scripts/xray-query.js diff demo/bgp-lp/frameA.json demo/bgp-lp/frameB.json
-```
-
-`diff` は、取っておいた基準の state から今までに変わった所を種類ごとに影響の大きい順に出します (落ちた interface・消えた隣接・動いた最良経路・
-消えた / 変わった経路)。何も変わっていなければ `none` と言います。MCP の `state_diff` も同じ答えです ([docs/ja/mcp.md](docs/ja/mcp.md#state_diff))。 <!-- nx_state_diff -->
-
-変更 (Ansible の playbook・設定の投入) が何を変えたかを見るには、前の state を取っておき、次の取得の後に比べます:
-
-```
-cp -r <out-dir> before/            # 集める側の出力のフォルダ (state_<node>.json)
-ansible-playbook change.yml
-# 次の読み (数秒) を待ってから:
-node scripts/xray-query.js diff before/ <out-dir> --format table
-```
-
-netlab のラボでは `--mgmt-subnet 192.168.121.0/24` を足します (netlab の管理用ネットワーク・既定は containerlab の 172.20.20.0/24)。
-
-`state` は最初に `wrong` (問題のある所: down の interface・隣接の無い OSPF の interface と両端で食い違う値・確立していない BGP。ここでは空)、続いてノード・リンク・OSPF の隣接・BGP のセッション (ここでは一部省略):
-
-```json
-{
-  "wrong": [],
-  "counts": { "nodes": 3, "links": 2, "ospf_full": 2, "ospf_total": 2, "ospf_ifaces_expected": 0, "ospf_ifaces_full": 0, "ospf_ifaces_without_adjacency": 0, "bgp_established": 4, "bgp_total": 4 },
-  "ospf_adjacencies": [ { "node": "r1", "neighbor_id": "2.2.2.2", "iface": "Ethernet0/1", "state": "Full", "role": "DR", "peer": "r2" } ],
-  "bgp_sessions": [ { "node": "r1", "peer_ip": "2.2.2.2", "remote_as": 65001, "type": "iBGP", "state": "Established", "established": true } ]
-}
-```
-`why` はノードの宛先の BGP の最良経路と、一緒に保存された理由 (Best-Path の欄と同じ: FRR 自身の `selectionReason`。Cisco IOS-XE では collector が表示の列から求め、`reason_source` がどちらかを示す)。理由が無い時は `reason` が `null` で `note` が付く — 推測しない (一部省略):
-
-```json
-{
-  "node": "r1", "prefix": "8.8.8.0/24", "paths": 1,
-  "best": { "next_hop": "2.2.2.2", "as_path": "65002", "status": "*>", "local_pref": 100, "origin": "IGP", "best": true },
-  "reason": "First path received",
-  "reason_source": "bgp_routes[].reason (IOS-XE: derived by the collector from the printed columns)",
-  "candidates": [ "…every path for the prefix…" ]
-}
-```
-この例は経路が 1 本の IOS-XE の取り込み: IOS は理由を出さず、比べる相手が無いので collector が FRR の言い方「First path received」を書いている (ルータが報告した理由ではない)。
-宛先が複数の VRF にある時は 5 つ目の引数に VRF 名 (`why <dir> r1 10.0.0.0/24 red`)。`ospf-if <path> [node]` は OSPF の interface ごとの値 (MTU・hello / dead・network type・area・cost・役・passive・認証) と、リンクごとに「合わないと隣接できないのに合っていない値」を 1 行ずつ (例 `r1 eth1 MTU 1500 ⇔ r2 eth1 MTU 1400`)。ルータが報告しない値は `null` (表では `?`) で、比べません。`--format table` で JSON の代わりに表 (`--color` で端末に色)。ファイルが無い・ノードや宛先が不明・引数の数が違う時は `{"error": "..."}` を出して終了コード 2。
-
-### MCP サーバ (stdio)
-
-**MCP の安全、ひと目で** <!-- nx_mcp_safety -->
-
-| 問い | 答え |
-|---|---|
-| ルータを変える? | 変えません。MCP のサーバは状態のファイルを読むだけで、ルータには繋ぎません。そのファイルを書く collector が送るのも、決まった読み取り専用のコマンド (`show` など) だけです。例外 (例のラボを立てた時に、起動しなかった FRR を起動し直す等) は [読み取り専用](#read-only-ja) にまとめてあります。 |
-| AI はどのファイルを読める? | `--path` (か `NX_MCP_PATH`。どちらも無ければ起動したフォルダ) の下だけです。どこでも読めるのは `--allow-any-path` の時だけ。64 MB を超える状態のファイルは読まず、ファイルは書きません。手元の PC のネットワークは調べません。 |
-| AI がルータの状態を取得しに行ける? | 初めはできません。AI が自分の判断でルータの状態を取得しに行かない様に、`collect` は切ってあります。`--allow-collect` で起動した時だけ出て、動いている containerlab のラボを同じ読み取り専用のコマンドで状態を取得します。 |
-| 状態のファイルにルータの設定が入る? | 入りません: ページに出す物 (隣接・経路・インターフェース) だけです。`--policy-config` (か `XRAY_POLICY_CONFIG=1`) で起動した時だけ、`explain_plan` のために route-map と prefix-list の名前と prefix も残します。password・鍵・description・community の値は残しません。 |
-| 外に何か出る? | 出ません。ツールは外に通信せず、MCP Apps の絵も外の物を読み込みません。 |
-| パスワードは? | MCP のサーバは使わず、読みもしません。collector はルータのログインを環境変数 (`NX_IOS_USER` / `NX_IOS_PASSWORD`・`CML_USER` / `CML_PASSWORD`) から取ります。 |
-| Web 画面用の Docker イメージに Docker の socket が要るのはなぜ? | containerlab のルータは `docker exec` で状態を取得するので、collector に socket が要ります。`docker` を使える人と同じ力 (host の root と同じ) になるので、ラボのマシンだけで使ってください。イメージの `mcp` (MCP の機能) には要りません。 |
-| ページは誰が開ける? | `xray.sh` と、この README の `docker run` の行では、このマシンだけ (`127.0.0.1`) に出します。ログインはありません。`--bind 0.0.0.0` は信頼できるネットワークでだけ。 |
-
-`scripts/xray-mcp.js` は同じ問い合わせを MCP のクライアント (Claude Desktop・Claude Code など) に stdio で出します。依存なし。ツールは 15: ラボの状態を取得する 10・判定 (solved check) の 4 (`check_run`・`check_verify`・`check_suggest`・`check_init`。[SolvedKit](docs/ja/solvedkit.md))・`walkthrough_check` (`walkthrough`: [Walkthrough](#walkthrough-ラボのステップを-1-枚のページで再生する)のファイルをステップごとに確かめる)。状態を取得する物: `lab_state` (`path`)・`why_best_path` (`path`・`node`・`prefix`・任意で `vrf`)・`list_routers` (`path`)・`ospf_neighbors`・`ospf_interfaces`・`bgp_neighbors` (`path`・任意で `router`)・`route_lookup` (`path`・`router`・`destination`・任意で `vrf`: collector が保存した経路表での最長一致)・`why_path` (`path`・`router`・`prefix`・任意で `vrf`: 選ばれた BGP の経路・ほかの候補・決め手の段階)・`state_diff` (`before`・`after`: 取っておいた状態から何が変わったか)・`explain_plan` (`path`・`router`・`lines`・任意で `problem`・`requirements`・`prefix`: 直す案の各行が何のためか)。読み取り専用: 渡された path だけを読み、ルータでコマンドを打たず、ファイルも書きません。`--allow-collect` を付けて起動した時だけ `collect` (`topology`・任意で `proto`) も出ます: 動いている containerlab のラボのルータを collector の読み取り専用のコマンドで状態を取得し直し (このツールは手元の Docker のコンテナの状態を取得します)、ほかのツールに渡す新しい `path` を返します ([docs/ja/mcp.md](docs/ja/mcp.md))。<!-- nx_mcp_collect -->initialize で始まる MCP の版 (2024-11-05〜2025-11-25・今の MCP のクライアントが stdio で使う物) に対応。状態を持たない 2026-07-28 の版は未実装。
-
-```json
-{
-  "mcpServers": {
-    "network-xray": {
-      "command": "node",
-      "args": ["/path/to/network-xray/scripts/xray-mcp.js", "--path", "/path/to/your-lab"]
-    }
-  }
-}
-```
-Claude Code では `claude mcp add network-xray -- node /path/to/network-xray/scripts/xray-mcp.js --path /path/to/your-lab` (Windows は `C:\...\scripts\xray-mcp.js` のパス)。`--scope project` で足すと、起動の前に 1 度確認されます。
-`xray-mcp.js` の後ろに `--path <state>` を足す (か `NX_MCP_PATH` を設定する) と、クライアントが `path` を渡さない時はその state を読みます。読むのはそのフォルダの下だけです (`--path` が無ければ起動したフォルダ・`--allow-any-path` でどこでも) ([docs/ja/mcp.md](docs/ja/mcp.md))。
-
-詳しく (`path` に渡せるファイル・`xray.sh` で動かしたラボ・ほかのクライアント): [docs/ja/mcp.md](docs/ja/mcp.md)。
-
-MCP Apps (`io.modelcontextprotocol/ui` の拡張) を描けるクライアントには、`lab_state`・`why_best_path`・`why_path`・`ospf_neighbors` の答えの下に絵も出ます:
-そのルータの X-Ray の画面 (経路は選んだ状態)。外から何も読まない HTML 1 枚で、URL は返さず、モデルが読む答えは同じ。ほかのクライアントではツールは今のまま
-([docs/ja/mcp.md](docs/ja/mcp.md#チャットの中の絵-mcp-apps))。 <!-- nx_mcp_apps -->
-確かめた所: 絵は Cursor (Agent のチャット) と Claude Desktop で出る・Claude Code と Codex は文字の答え。
-
-例:「use lab_state on /path/to/network-xray/test/fixtures/iosxe-q15」「r1 はなぜ 8.8.8.0/24 にその経路を選ぶ?」「r1 は 8.8.8.8 にどの経路を使う?」。相対パスはサーバの作業ディレクトリから解決するので、絶対パスが確実です。
-
-### Cisco pyATS / Genie の出力から
-
-Cisco pyATS で `show` の出力を集めているなら、network-xray は自分でルータに入る代わりに Genie の parse の JSON を取り込めます。ルータごとに 1 つのフォルダ、コマンドごとに 1 つのファイル (`genie_` + 空白を `_` にしたコマンド):
-
-```
-<dir>/r1/genie_show_ip_bgp.json
-<dir>/r1/genie_show_ip_route.json
-<dir>/r2/genie_show_ip_bgp.json
-```
-
-取得するのは `show ip ospf neighbor`・`show ip ospf interface` (と `brief`)・`show ip interface` (と `brief`)・`show ip route`・`show ip bgp summary`・`show ip bgp`・`show ip protocols` (IOS-XE)。同じフォルダを MCP のツールと `xray-query.js` の `path` にそのまま渡せます:
-
-```
-node scripts/xray-query.js why test/fixtures/genie-iosxe/q21 r1 8.8.8.0/24
-node genie-to-xray.js test/fixtures/genie-iosxe/q21 --out /tmp/q21-genie     # グラフのページ用の xray-states.js を書く
-```
-
-ルータ同士のリンクは `--topo <lab.clab.yml>` から、無ければ同じサブネットの interface から決めます (`--mgmt-subnet` のアドレス・既定は containerlab の 172.20.20.0/24 は除く)。Genie が出さない値は分からないまま (`?`) です: BGP の理由は IOS-XE と同じく表示の列から導き、導いた事を印で示します。IOS-XE (Cisco IOL 17.18.02) の取り込みで確かめた範囲 = OSPF と BGP・既定の VRF・IPv4。pyATS のコードは含まず、要りません。鍵の対応表は [docs/dev/genie-mapping.md](docs/dev/genie-mapping.md)。
-
-**ほかの機器やデータは?** 自分の repo で読み取りモジュールを書いて、一覧に載せられます: [docs/ja/readers.md](docs/ja/readers.md)。
-
-## 自分のツールに DeepDive を埋め込む
-
-X-Ray のノードごとの **DeepDive** は、ほかの UI (containerlab の GUI・NOC のダッシュボード・社内ツール) に**共同開発なしで**入れられるモジュールです。1 ノードの `state` を渡すと、ルータの中の図を描きます。約束はそれだけです。
-
-```html
-<script src="xray-core.js"></script>
-<script src="xray-api.js"></script>
-<div id="topo"></div>
-<div class="xray-deep-engine"></div>   <!-- DeepDive の置き場。全体図を自分で持っているなら #topo は隠す -->
-
-<script>
-  var view = xrayCore.renderTopology('#topo', config, { topology });
-  // *自分の* UI でノードが選ばれたら、そのノードの state を X-Ray に渡す:
-  view.openDeepDiveFor('r1', stateForR1);   // state = show コマンド 1 回分 — DATA-CONTRACT §4
-  view.startPolling(() => fetch('/state/r1').then(r => r.json()), 3000);  // …ライブにする
-</script>
-```
-**`state` の出どころは自由** — 決まった形を出せれば何でも。containerlab / FRR なら **`clab-collect.js`** が `vtysh … json` からノードごとに作ります (経路・OSPF/BGP の隣接・インストールされた next-hop)。ほかのベンダーも `show` の出力を同じように対応付けます (DATA-CONTRACT の FRR↔Cisco の表)。
-
-**全体図の GUI を既に持っている** (containerlab の `graph`・VS Code の画面など) なら、それはそのまま — X-Ray に要るのは DeepDive の置き場 (`.xray-deep-engine`) とノードごとの `state` だけ。全体図を補うもので、置き換えるものではありません。
-
-<!-- rcl-readme-ja-catchup-20261104 -->
 ## スコープと保守
 
 - **実機の状態をそのまま描くツールであってシミュレータではない** — 与えた状態を描くだけ。経路計算もプロトコル実行もしない。
@@ -2199,8 +1080,8 @@ X-Ray のノードごとの **DeepDive** は、ほかの UI (containerlab の GU
 
 ## ライセンス
 
-[MIT](./LICENSE) — Copyright (c) 2026 RouteCrushLab (@routecrushlab)。
+[MIT](LICENSE) — Copyright (c) 2026 RouteCrushLab (@routecrushlab)。
 
-第三者のライセンス: NeXt UI 版は NeXt UI Toolkit(EPL-1.0)を同梱しています — [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md) を参照。
+第三者のライセンス: NeXt UI 版は NeXt UI Toolkit(EPL-1.0)を同梱しています — [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照。
 
 DeepDive の右下に、小さな「Powered by RCL」のリンクが出ます。外してもかまいません(MIT)。ページの CSS に `.rcl-fb-badge { display: none !important; }` を足すか、`xray-core.js` の `_xrayEnsureFbBadge()` を呼ぶ行を消してください。

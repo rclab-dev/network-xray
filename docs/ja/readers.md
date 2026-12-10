@@ -35,7 +35,7 @@ node scripts/xray-query.js state <書いたフォルダ>        # その状態�
 ```
 
 両方が動けば、グラフのページ・DeepDive・MCP のツールがそのフォルダを使えます (MCP のツールと `xray-query.js` には `path` に
-フォルダを渡す・グラフのページは `genie-to-xray.js --out` の出力と同じ使い方 = [README の Cisco pyATS / Genie の節](../../README.md#from-cisco-pyats--genie-output))。
+フォルダを渡す・グラフのページは `genie-to-xray.js --out` の出力と同じ使い方 = [README の Cisco pyATS / Genie の節](query.md#cisco-pyats--genie-の出力から))。
 
 **始めの見本.**
 

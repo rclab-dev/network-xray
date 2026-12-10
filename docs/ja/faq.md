@@ -39,7 +39,7 @@ Cisco IOL は SSH で文字の `show` コマンドを使って取得します。
 Weight・Local Preference・AS path・origin・MED と、経路ごとの学び方を collector が記録した時はその次の iBGP より eBGP で比べてわけを説明し、
 それで決まらない時は FRR 自身の `selectionReason` を出します。理由が保存されていない時は、表に出ない判定の段階 (比べなかった時の iBGP より eBGP・IGP のメトリック・
 Older Path・Router ID) で決まったと書き、どの段階かは言い切りません。Cisco IOL では、`show ip bgp` に出る列からわけを割り出します。
-[See it](../../README.md#see-it) と [Query from a script or an AI assistant](../../README.md#query-from-a-script-or-an-ai-assistant) を参照してください。
+[See it](../../README.md#see-it) と [Query from a script or an AI assistant](query.md#スクリプトや-ai-アシスタントから問い合わせる) を参照してください。
 
 ## ほかのツールとの違い
 
@@ -48,7 +48,7 @@ Older Path・Router ID) で決まったと書き、どの段階かは言い切�
 トポロジを描くツールは、何が何に配線されているかを示します。network-xray はその画面の上に乗るもので、リンクを
 その上で動くプロトコルのセッションで色分けし、ルータをクリックするとルーティングテーブル・BGP テーブル・実際に入った
 経路を見せます。トポロジ自体には `containerlab graph --template` を使っています。
-[containerlab graph template](../../README.md#containerlab-graph-template) を参照してください。
+[containerlab graph template](embed.md#containerlab-graph-テンプレート) を参照してください。
 
 ### Batfish のような設定を解析するツールとどう違いますか?
 
@@ -74,7 +74,7 @@ SuzieQ は多くの機器の状態を継続的に集め、表として問い合�
 pyATS は機器にログインし、Genie は `show` の出力を解析します。network-xray はルータに届くのに pyATS を使いません。
 pyATS で既に出力を集めているなら、`genie-to-xray.js` が Genie の解析済みの JSON を読んで描きます。pyATS のコードは
 含んでおらず、要りません (IOS-XE: OSPF と BGP・既定の VRF・IPv4)。
-[From Cisco pyATS / Genie output](../../README.md#from-cisco-pyats--genie-output) を参照してください。
+[From Cisco pyATS / Genie output](query.md#cisco-pyats--genie-の出力から) を参照してください。
 
 ### シミュレータですか? 監視ツールですか?
 
@@ -194,7 +194,7 @@ netlab のツールでは、ラボが動いている間 `network-xray.json` に�
 試せます。[録画した Best-Path Decision のデモ](https://rclab-dev.github.io/network-xray/demo/index-bgp-lp.html) は、
 実際の FRR のラボをブラウザで再生します。貼り付け用のページ (`frr-paste.html`・`bgp-paste.html`・`srl-paste.html`) は
 自分の `show` の出力を描き、すべてブラウザの中で動きます。何もアップロードしません。ネットが無くても動きます: repo の zip (か Release の付属) をダウンロードし、`frr-paste.html` / `bgp-paste.html` をディスクから開きます (読むのは隣の `.js` だけ)。
-[See it](../../README.md#see-it) と [Bring your own network](../../README.md#bring-your-own-network) を参照してください。
+[See it](../../README.md#see-it) と [Bring your own network](embed.md#自分のネットワークを入れる) を参照してください。
 
 ### 手元に何も入れずに、本物のラボを変えてみられますか?
 
@@ -208,8 +208,8 @@ FRR のようなコンテナのノードだけです。
 使えます。`clab-collect.js --fixtures <dir>` と `frr-collect.js --from-dir <dir>` は、保存した FRR の
 `show … json` のファイル (`fixtures/` に例があります) から state を作ります。`scripts/xray-query.js` は保存した state から
 質問に答え、ルータには接続しません。
-[containerlab graph template](../../README.md#containerlab-graph-template) と
-[Query from a script or an AI assistant](../../README.md#query-from-a-script-or-an-ai-assistant) を参照してください。
+[containerlab graph template](embed.md#containerlab-graph-テンプレート) と
+[Query from a script or an AI assistant](query.md#スクリプトや-ai-アシスタントから問い合わせる) を参照してください。
 
 ### 自分のラボで動かすには何が要りますか?
 

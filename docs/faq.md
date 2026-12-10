@@ -40,7 +40,7 @@ No. The winner is always the path the router itself marked best (FRR's `bestpath
 comparing the candidates on Weight, Local Preference, AS path, origin and MED, then eBGP over iBGP when the collector
 recorded how each path was learned, and, where those do not decide it, shows FRR's own `selectionReason`. When no reason
 is stored, it says a step the table does not show (eBGP over iBGP when it was not compared, IGP metric, Older Path, Router ID) decided it, and does not name one. For Cisco IOL the reason is worked out from the printed `show ip bgp` columns. See
-[See it](../README.md#see-it) and [Query from a script or an AI assistant](../README.md#query-from-a-script-or-an-ai-assistant).
+[See it](../README.md#see-it) and [Query from a script or an AI assistant](query.md#query-from-a-script-or-an-ai-assistant).
 
 ## How it compares
 
@@ -49,7 +49,7 @@ is stored, it says a step the table does not show (eBGP over iBGP when it was no
 A topology drawer shows what is cabled to what. network-xray sits on top of that view: it colours each link by the
 protocol session running over it, and lets you click a router to see its routing table, BGP table and the route it
 installed. It uses `containerlab graph --template` for the topology itself. See
-[containerlab graph template](../README.md#containerlab-graph-template).
+[containerlab graph template](embed.md#containerlab-graph-template).
 
 ### How is it different from config analysis tools such as Batfish?
 
@@ -76,7 +76,7 @@ explain a decision to someone else. See [Why](../README.md#why) and
 pyATS logs in to devices and Genie parses their `show` output. network-xray does not use pyATS to reach the routers;
 if you already collect output with pyATS, `genie-to-xray.js` reads Genie's parsed JSON and draws it, with no pyATS code
 included or needed (IOS-XE: OSPF and BGP, default VRF, IPv4). See
-[From Cisco pyATS / Genie output](../README.md#from-cisco-pyats--genie-output).
+[From Cisco pyATS / Genie output](query.md#from-cisco-pyats--genie-output).
 
 ### Is it a simulator or a monitoring tool?
 
@@ -198,7 +198,7 @@ Yes. The [recorded Best-Path Decision demo](https://rclab-dev.github.io/network-
 real FRR lab in the browser. The paste pages (`frr-paste.html`, `bgp-paste.html`, `srl-paste.html`) draw your own
 `show` output and run entirely in the browser: nothing is uploaded. They also work with no network: download the repo zip
 (or the release assets) and open `frr-paste.html` / `bgp-paste.html` from disk (they read only the `.js` files next to them). See [See it](../README.md#see-it) and
-[Bring your own network](../README.md#bring-your-own-network).
+[Bring your own network](embed.md#bring-your-own-network).
 
 ### Can I change a real lab without installing anything locally?
 
@@ -211,8 +211,8 @@ runs container-based nodes such as FRR. See
 
 Yes. `clab-collect.js --fixtures <dir>` and `frr-collect.js --from-dir <dir>` build the state from saved FRR
 `show … json` files (`fixtures/` has samples), and `scripts/xray-query.js` answers questions from saved state with no
-router contacted. See [containerlab graph template](../README.md#containerlab-graph-template) and
-[Query from a script or an AI assistant](../README.md#query-from-a-script-or-an-ai-assistant).
+router contacted. See [containerlab graph template](embed.md#containerlab-graph-template) and
+[Query from a script or an AI assistant](query.md#query-from-a-script-or-an-ai-assistant).
 
 ### What do I need to run it on my own lab?
 

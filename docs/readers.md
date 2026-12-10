@@ -39,7 +39,7 @@ node scripts/xray-query.js state <your-output-folder>        # what network-xray
 
 When both work, the graph pages, DeepDive and the MCP tools can use the folder (give the folder as `path` to the MCP
 tools and `xray-query.js`; for the graph pages, use it the same way as the output of `genie-to-xray.js --out`, see
-[From Cisco pyATS / Genie output](../README.md#from-cisco-pyats--genie-output)).
+[From Cisco pyATS / Genie output](query.md#from-cisco-pyats--genie-output)).
 
 **Examples to start from.**
 
