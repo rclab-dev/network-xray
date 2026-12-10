@@ -474,7 +474,7 @@ leave a host out or use a router's loopback in its place.
 1. Add an **unmanaged switch** (label `nx-mgmt`) and connect every router's **Ethernet0/0** to it (the lab's own links start at Ethernet0/1, as in containerlab).
 2. Add an **Alpine** node labelled **`nx-jump`**: one port to `nx-mgmt` (address `172.31.255.254/24`), one port to an **External Connector** set to **System Bridge**
    (it gets an address on your LAN by DHCP). It must run sshd that takes **your public key only** (`PasswordAuthentication no`, no root password,
-   no default password left), and print `NX-JUMP ip=<its LAN address>` on its console once it has one —
+   no default password left), and print `NX-JUMP ip=<its LAN address>` on its console once it has one (and again whenever it changes) —
    cml-xray reads that line from the console log (nothing is typed there). Or skip that and pass `--jump <user>@<its address>`.
    CML's Alpine comes with the user `cisco` / password `cisco` and sshd on — **as it is, it would let anyone on your LAN in with a password**.
    Its configuration in CML (a shell script it runs as root at boot) can close that, open the jump, and print the line:
@@ -492,6 +492,7 @@ leave a host out or use a router's loopback in its place.
    chown -R nx /home/nx/.ssh && chmod 700 /home/nx/.ssh && chmod 600 /home/nx/.ssh/authorized_keys
    rc-service sshd restart
    echo "NX-JUMP ip=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1)" > /dev/ttyS0      # ttyS0: the line CML keeps in the console log
+   (a0=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1); while sleep 30; do a=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1); if [ -n "$a" ] && [ "$a" != "$a0" ]; then echo "NX-JUMP ip=$a" > /dev/ttyS0; a0=$a; fi; done) &      # a renewed lease can bring a new address (two DHCP servers on the LAN): say the new one
    ```
    You can leave `<your public key>` as it is: when `NX_JUMP_KEY` is set and its `.pub` is next to it, cml-xray puts that line in
    (if nx-jump already runs, cml-xray stops, wipes and starts nx-jump only — about 30 s; the routers keep running; the graph says so meanwhile). A key you put in yourself is never touched.
@@ -1616,7 +1617,7 @@ External Connector はどちらでも数えません。ルータがそれより�
 1. **unmanaged switch** (ラベル `nx-mgmt`) を置き、全部のルータの **Ethernet0/0** をつなぎます (ラボの本来の線は containerlab と同じく Ethernet0/1 から)。
 2. **Alpine** のノードをラベル **`nx-jump`** で置きます: 口の 1 つを `nx-mgmt` に (アドレス `172.31.255.254/24`)、もう 1 つを **System Bridge** にした
    **External Connector** に (家の LAN から DHCP でアドレスを取ります)。sshd は **あなたの公開鍵だけ**で入れる様にし (`PasswordAuthentication no`・root のパスワード無し・
-   既定のパスワードを残さない)、アドレスが付いたらコンソールに `NX-JUMP ip=<LAN のアドレス>` と 1 行出します
+   既定のパスワードを残さない)、アドレスが付いたらコンソールに `NX-JUMP ip=<LAN のアドレス>` と 1 行出します (変わった時も出し直します)
    (cml-xray はこの行をコンソールのログから読みます・そこには何も打ちません)。この行を出さない時は `--jump <ユーザ>@<そのアドレス>` を渡します。
    CML の Alpine は既定でユーザ `cisco` / パスワード `cisco`・sshd が動いています — **そのままだと家の LAN の誰でもパスワードで入れます**。
    CML でのその設定 (起動の時に root で走るシェルの手順) で閉じ、踏み台として通れる様にし、行を出します:
@@ -1634,6 +1635,7 @@ External Connector はどちらでも数えません。ルータがそれより�
    chown -R nx /home/nx/.ssh && chmod 700 /home/nx/.ssh && chmod 600 /home/nx/.ssh/authorized_keys
    rc-service sshd restart
    echo "NX-JUMP ip=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1)" > /dev/ttyS0      # ttyS0 = CML がコンソールのログに残す行
+   (a0=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1); while sleep 30; do a=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1); if [ -n "$a" ] && [ "$a" != "$a0" ]; then echo "NX-JUMP ip=$a" > /dev/ttyS0; a0=$a; fi; done) &      # 借り直しで住所が変わる事がある (LAN に DHCP の配り手が 2 つ等): 新しい住所を書き直す
    ```
    `<あなたの公開鍵>` はそのままでも構いません: `NX_JUMP_KEY` を設定し、その隣に `.pub` があれば cml-xray がその 1 行を入れます
    (nx-jump が既に動いていれば、cml-xray が nx-jump だけを止めて・Wipe して・起動し直します。約 30 秒・ルータは動いたまま・その間は図にもそう出ます)。自分で入れた鍵には触りません。

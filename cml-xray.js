@@ -765,7 +765,11 @@ function sshPlanner(api, lab, view, opt) {
       jumpAt = Date.now();
       return (jumpP = api.get('/labs/' + encodeURIComponent(lab.id) + '/nodes/' + encodeURIComponent(id) + '/consoles/0/log?lines=500').then(function (log) {
         var all = String(log || '').match(/NX-JUMP ip=([0-9A-Fa-f:.]+)/g), last = all && /ip=(\S+)/.exec(all[all.length - 1])[1];
-        if (last && SAFE_ADDR.test(last)) { if (!jump || jump.host !== last) console.log('jump host nx-jump: ' + last); jump = { user: jUser, host: last, key: jKey }; }
+        if (last && SAFE_ADDR.test(last)) {
+          if (jump && jump.host !== last) console.log('jump host nx-jump moved: ' + jump.host + ' -> ' + last + ' (its address on the LAN changed; reading through the new one)');   /* nx_cml_jump_moved */
+          else if (!jump) console.log('jump host nx-jump: ' + last);
+          jump = { user: jUser, host: last, key: jKey };
+        }
         jumpP = null; return jump;
       }, function () { jumpP = null; return jump; }));
     },
@@ -1666,7 +1670,7 @@ else if (require.main === module) {
     if (jid) jumpReviveWatch({   /* nx_cml_jump_revive */
       routers: function () { return col.paused ? [] : ios; },   // paused: nothing is read on purpose
       lastRead: function (n) { var t = col.lastAt && col.lastAt[n]; return t ? Date.parse(t) : 0; },
-      reachable: function () { return cfgC.ssh.jumpHost().then(function (j) { return j ? tcpAnswers(j.host, 22, 5000) : false; }); },
+      reachable: function () { cfgC.ssh.failed(); return cfgC.ssh.jumpHost().then(function (j) { return j ? tcpAnswers(j.host, 22, 5000) : false; }); },   // the newest NX-JUMP ip= first: a moved jump host is followed, not restarted
       revive: function () {
         console.log('nx-jump: no router has been read for 3 minutes and the jump host does not answer - restarting nx-jump (the routers keep running)');
         col.setJumpNote('revived', '');

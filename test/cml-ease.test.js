@@ -219,3 +219,19 @@ test('the restart note on the page: Japanese when the page language is Japanese,
   assert.ok(/could not be reached, so cml-xray restarted it/.test(en.children[0].textContent));
   assert.strictEqual(ja.style.display, 'flex');
 });
+
+test('a jump host that moved: the newest NX-JUMP ip= line is used, and the move is said', async function () {
+  var cml3 = require('../cml-xray.js'), log = 'boot\nNX-JUMP ip=192.0.2.142\n';
+  var api = { get: function (p) { return Promise.resolve(/consoles\/0\/log/.test(p) ? log : 'interface Ethernet0/0\n ip address 172.31.255.11 255.255.255.0\n'); } };
+  var view = function () { return { ids: { r1: 'n0' }, mgmt: { jump: 'nx-jump', jumpId: 'j', ifs: { r1: 'Ethernet0/0' } } }; };
+  var pl = cml3.sshPlanner(api, { id: 'L' }, view, {});
+  var said = [], keep = console.log; console.log = function (t) { said.push(String(t)); };
+  try {
+    assert.strictEqual((await pl.jumpHost()).host, '192.0.2.142');
+    log += 'NX-JUMP ip=192.0.2.54\n';   // the lease was renewed by another DHCP server
+    assert.strictEqual((await pl.jumpHost()).host, '192.0.2.142', 'kept for a while when nothing failed');
+    pl.failed();
+    assert.strictEqual((await pl.jumpHost()).host, '192.0.2.54', 'read again after a failure');
+  } finally { console.log = keep; }
+  assert.ok(said.some(function (t) { return /jump host nx-jump moved: 192\.0\.2\.142 -> 192\.0\.2\.54/.test(t); }), said.join(' | '));
+});

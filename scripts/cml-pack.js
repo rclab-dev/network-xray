@@ -156,7 +156,8 @@ function jumpConfig(net) {
     'mkdir -p /home/' + JUMP_USER + "/.ssh && echo '<your public key>' > /home/" + JUMP_USER + '/.ssh/authorized_keys',
     'chown -R ' + JUMP_USER + ' /home/' + JUMP_USER + '/.ssh && chmod 700 /home/' + JUMP_USER + '/.ssh && chmod 600 /home/' + JUMP_USER + '/.ssh/authorized_keys',
     'rc-service sshd restart',
-    'echo "NX-JUMP ip=$(ip -4 -o addr show dev eth0 | awk \'{print $4}\' | cut -d/ -f1)" > /dev/ttyS0      # ttyS0: the line CML keeps in the console log'
+    'echo "NX-JUMP ip=$(ip -4 -o addr show dev eth0 | awk \'{print $4}\' | cut -d/ -f1)" > /dev/ttyS0      # ttyS0: the line CML keeps in the console log',
+    '(a0=$(ip -4 -o addr show dev eth0 | awk \'{print $4}\' | cut -d/ -f1); while sleep 30; do a=$(ip -4 -o addr show dev eth0 | awk \'{print $4}\' | cut -d/ -f1); if [ -n "$a" ] && [ "$a" != "$a0" ]; then echo "NX-JUMP ip=$a" > /dev/ttyS0; a0=$a; fi; done) &      # a renewed lease can bring a new address (two DHCP servers on the LAN): say the new one'
   ].join('\n');
 }
 
