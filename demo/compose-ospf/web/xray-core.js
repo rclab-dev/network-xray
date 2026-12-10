@@ -13766,10 +13766,38 @@ function _xrayRenderLinkStatus(d, qid) {
     return avail >= 80 ? { rt: null, re: avail } : none;
   }
   window._xrayDeCapPlan = capPlan;
+  /* nx_re_more (v1.9.3): a capped Routing Engine panel (it scrolls inside) says how many rows are below its bottom - "▼ 3 more rows"
+     on one line stuck to its bottom; a click scrolls it down. Gone when nothing is below (or the panel is not capped). */
+  function reMoreCount(re) {
+    var vb = re.getBoundingClientRect().top + re.clientHeight - 2, tops = {};
+    Array.prototype.forEach.call(re.querySelectorAll("*"), function (e) {
+      if (e.children.length || e.closest(".nx-re-more") || !String(e.textContent || "").trim()) return;
+      var r = e.getBoundingClientRect(); if (!r.height || r.bottom <= vb) return;
+      tops[Math.round(r.top / 6)] = 1;   /* one row = one top (a row of several parts counts once) */
+    });
+    return Object.keys(tops).length;
+  }
+  function reMoreSet(re, on) {
+    if (!re) return;
+    var m = re.querySelector(".nx-re-more"), n = on && re.scrollHeight > re.clientHeight + 2 ? reMoreCount(re) : 0;
+    if (!n) { if (m) m.remove(); return; }
+    if (!m) {
+      m = document.createElement("div"); m.className = "nx-re-more";
+      m.style.cssText = "position:sticky;bottom:0;margin-top:2px;padding:1px 0;text-align:center;font-size:11px;color:#7facc9;background:#04121c;border-top:1px solid #1f3a4d;cursor:pointer";
+      var pb = parseFloat(getComputedStyle(re).paddingBottom) || 0;   /* cover the panel's bottom padding too (no half row peeks under it) */
+      if (pb) { m.style.bottom = -pb + "px"; m.style.paddingBottom = (1 + pb) + "px"; }
+      m.addEventListener("click", function (ev) { ev.stopPropagation(); re.scrollBy({ top: Math.max(40, re.clientHeight - 40), behavior: "smooth" }); });
+      re.appendChild(m);
+    }
+    var t = _xrayOspfIfJa() ? "▼ 続き " + n + " 行" : "▼ " + n + " more row" + (n > 1 ? "s" : "");
+    if (m.textContent !== t) m.textContent = t;
+    if (!re._nxMoreWired) { re._nxMoreWired = true; re.addEventListener("scroll", function () { reMoreSet(re, re.classList.contains("nx-re-cap") || re.classList.contains("nx-re-link")); }, { passive: true }); }
+  }
   function capRt(de) {
     var rt = document.getElementById("de-routing-panel"), re = document.getElementById("de-re-panel");
     if (!rt) return;
-    var had = rt.classList.contains("nx-rt-cap"), hadRe = !!(re && re.classList.contains("nx-re-cap")), reScroll = hadRe ? re.scrollTop : 0;
+    var reMore = re && re.querySelector(".nx-re-more"); if (reMore) reMore.remove();   /* nx_re_more: measure without it */
+    var had = rt.classList.contains("nx-rt-cap"), hadRe = !!(re && re.classList.contains("nx-re-cap")), reScroll = hadRe || (re && re.classList.contains("nx-re-link")) ? re.scrollTop : 0;   /* nx_re_more: the left-link cap keeps the place too */
     var hadTop = rt.classList.contains("nx-rt-top");
     if (had) { rt.style.removeProperty("max-height"); rt.style.removeProperty("overflow-y"); }   /* measure the CSS place */
     if (hadTop) rt.style.removeProperty("top");   /* nx_rt_top_fixed: back to the CSS place to measure */
@@ -13822,11 +13850,13 @@ function _xrayRenderLinkStatus(d, qid) {
         var capLk = Math.floor(lt - rr.top - 8);
         if (capLk >= 80 && re.offsetHeight > capLk) {
           if (!reOn || capLk < parseFloat(re.style.maxHeight || "1e9")) { re.style.setProperty("max-height", capLk + "px", "important"); re.style.setProperty("overflow-y", "auto", "important"); }
+          if (reScroll && re.scrollTop !== reScroll) re.scrollTop = reScroll;   /* keep where the reader scrolled to */
           lkOn = true;
         }
       }
     }
     if (re && lkOn !== hadLk) re.classList.toggle("nx-re-link", lkOn);
+    try { reMoreSet(re, reOn || lkOn); } catch (_eMore) {}   /* nx_re_more */
     try { if (typeof _xrayHintWinPlace === "function") _xrayHintWinPlace(); } catch (_eHw) {}   /* the hint window follows the panel's new height */
     if (rtOn !== had) rt.classList.toggle("nx-rt-cap", rtOn);
     if (topOn !== hadTop) rt.classList.toggle("nx-rt-top", topOn);
