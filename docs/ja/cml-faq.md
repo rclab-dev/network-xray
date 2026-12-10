@@ -61,11 +61,12 @@ Cisco とは関係がありません (Cisco が認めた物でもありません
   - [44. cml-pack の手順の順番は? `build` がどこで止まったか分からない](#q44)
   - [45. `write title_en / title_ja and problem_en / problem_ja first` と出る](#q45)
   - [46. `the check in problem.json does not tell the broken lab from the solved one` と出る](#q46)
-  - [47. problem.json を手で直したら `build` が止まった (`Unexpected token` 等)](#q47)
-  - [48. `has a real SSH key in it` / `nx-jump has no <your public key> line` と出る](#q48)
-  - [49. `mgmt` が `the two files have different nodes` / `different links` で止まる](#q49)
+  - [47. `note: the problem text names r1 but the check looks at r3 - if the problem is about r1, see its candidates with …` と出る](#q47)
+  - [48. problem.json を手で直したら `build` が止まった (`Unexpected token` 等)](#q48)
+  - [49. `has a real SSH key in it` / `nx-jump has no <your public key> line` と出る](#q49)
+  - [50. `mgmt` が `the two files have different nodes` / `different links` で止まる](#q50)
 - **H. その他**
-  - [50. 困った時・間違いを見つけた時はどこに聞く?](#q50)
+  - [51. 困った時・間違いを見つけた時はどこに聞く?](#q51)
 
 ### `--check` の番号
 
@@ -301,20 +302,24 @@ problem.json に、解く人が読む題 (`title_en` か `title_ja`) と問題�
 
 problem.json の判定の条件 (`check`) が、壊れた版と直した版で同じ結果になります (例: 直した所と関係の無い値を見ている・壊れた版でも満たす)。作り直すなら、problem.json を消して `node scripts/cml-pack.js check <フォルダ>` を実行します (2 つの状態から新しく作ります。problem.json がある時の `check` は、それを確かめるだけです)。全部の候補を見るなら `node scripts/xray-query.js check suggest <フォルダ>/states/broken.js <フォルダ>/states/solved.js --focus <ルータ>` を実行し、使いたい条件を problem.json に写してから `check` をもう一度実行して確かめてください。候補には直したルータの物が先に出て、問題文の言い方とずれる事があります (問題文の名前と条件のルータが違う時は、`check` が note でこのコマンドを出します)。
 
-### <a id="q47"></a>47. problem.json を手で直したら `build` が止まった (`Unexpected token` 等)
+### <a id="q47"></a>47. `note: the problem text names r1 but the check looks at r3 - if the problem is about r1, see its candidates with …` と出る
+
+問題文 (題・文) が名指すルータ (例 r1) が、判定の条件のどれにも出てきません (条件は直したルータ r3 の状態を見ている)。止まりはしません (note だけ)。解く人は問題文を見て r1 を確かめるので、問題が r1 についてなら、note に出ている `node scripts/xray-query.js check suggest <フォルダ>/states/broken.js <フォルダ>/states/solved.js --focus r1` で r1 の候補を見て、使う条件を problem.json に写し、`check` をもう一度実行して確かめてください。r3 の状態で判定するのが狙いなら、そのままで良いです (問題文に r3 も書くと解く人に分かりやすくなります)。
+
+### <a id="q48"></a>48. problem.json を手で直したら `build` が止まった (`Unexpected token` 等)
 
 problem.json の JSON の書き方の誤りです。文字列は `"` で囲む・最後の項目の後に `,` を付けない・文字列の中の `"` は `\"` にする、を見てください。出た文に場所 (position) が出ます。直したら `build` をもう一度実行してください。
 
-### <a id="q48"></a>48. `has a real SSH key in it` / `nx-jump has no <your public key> line` と出る
+### <a id="q49"></a>49. `has a real SSH key in it` / `nx-jump has no <your public key> line` と出る
 
 配るファイルに本物の SSH の鍵が入っているか、鍵の印 `<your public key>` が消えています (自分で cml-xray を動かした後の lab.yaml を使った時など)。配る物は印のままのファイルから作ります = `node scripts/cml-pack.js mgmt` をもう一度実行して作り直してください。秘密鍵は配る物に入れません。
 
-### <a id="q49"></a>49. `mgmt` が `the two files have different nodes` / `different links` で止まる
+### <a id="q50"></a>50. `mgmt` が `the two files have different nodes` / `different links` で止まる
 
 壊れた版と直した版が同じラボになっていません (ノードかリンクが違う)。直した版は、壊れた版を CML で直して書き出した物を使います (ノードを足したり消したりしない)。そのほか: `the lab already has nx-jump …` = もう管理用ネットワークが付いたラボ (付ける前のラボを使う) / `too many nodes for CML-Free` = CML-Free の台数を超えている (有料の CML なら `--max-nodes`) / `every port is used by the lab` = 空いたインターフェースが無い (→ [5](#q5))。
 
 ## H. その他
 
-### <a id="q50"></a>50. 困った時・間違いを見つけた時はどこに聞く?
+### <a id="q51"></a>51. 困った時・間違いを見つけた時はどこに聞く?
 
 困った時・間違いを見つけた時は、network-xray の GitHub の issue へ (出た文をそのまま貼ってください。パスワードや家の IP アドレスは消してから)。

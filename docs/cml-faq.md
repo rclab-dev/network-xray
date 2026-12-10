@@ -61,11 +61,12 @@ Not affiliated with or endorsed by Cisco. CML and IOS are trademarks of Cisco.
   - [44. What is the order of the cml-pack steps? I cannot tell where `build` stopped](#q44)
   - [45. `write title_en / title_ja and problem_en / problem_ja first` appears](#q45)
   - [46. `the check in problem.json does not tell the broken lab from the solved one` appears](#q46)
-  - [47. I edited problem.json by hand and `build` stopped (`Unexpected token` and so on)](#q47)
-  - [48. `has a real SSH key in it` / `nx-jump has no <your public key> line` appears](#q48)
-  - [49. `mgmt` stops with `the two files have different nodes` / `different links`](#q49)
+  - [47. `note: the problem text names r1 but the check looks at r3 - if the problem is about r1, see its candidates with …` appears](#q47)
+  - [48. I edited problem.json by hand and `build` stopped (`Unexpected token` and so on)](#q48)
+  - [49. `has a real SSH key in it` / `nx-jump has no <your public key> line` appears](#q49)
+  - [50. `mgmt` stops with `the two files have different nodes` / `different links`](#q50)
 - **H. Other questions**
-  - [50. Where can I get help or report a mistake?](#q50)
+  - [51. Where can I get help or report a mistake?](#q51)
 
 ### `--check` codes
 
@@ -301,20 +302,24 @@ problem.json does not yet have the title (`title_en` or `title_ja`) and the prob
 
 The check in problem.json gives the same result for the broken and the solved lab (for example, it looks at a value the fix does not change, or the broken lab already meets it). To start over, delete problem.json and run `node scripts/cml-pack.js check <folder>` (it makes a new one from the two states; when problem.json exists, `check` only verifies it). To see every candidate, run `node scripts/xray-query.js check suggest <folder>/states/broken.js <folder>/states/solved.js --focus <router>`, copy the condition you want into problem.json, then run `check` again to verify it. The candidates for the router you fixed come first and may not match the wording of the problem (when the problem text names a different router from the check, `check` prints a note with this command).
 
-### <a id="q47"></a>47. I edited problem.json by hand and `build` stopped (`Unexpected token` and so on)
+### <a id="q47"></a>47. `note: the problem text names r1 but the check looks at r3 - if the problem is about r1, see its candidates with …` appears
+
+The router the problem text (title and text) names, for example r1, is not in any of the check's conditions (they look at the state of r3, the router you fixed). This is only a note; nothing stops. The person solving it reads the problem and checks r1, so if the problem is about r1, run the command in the note, `node scripts/xray-query.js check suggest <folder>/states/broken.js <folder>/states/solved.js --focus r1`, to see r1's candidates, copy the condition you want into problem.json, then run `check` again to verify it. If judging by r3's state is what you intend, you can leave it (naming r3 in the problem text as well makes it clearer to the person solving it).
+
+### <a id="q48"></a>48. I edited problem.json by hand and `build` stopped (`Unexpected token` and so on)
 
 The JSON in problem.json is not written correctly. Check that strings are in `"`, that there is no `,` after the last item, and that a `"` inside a string is written as `\"`. The message shows the position. Fix it and run `build` again.
 
-### <a id="q48"></a>48. `has a real SSH key in it` / `nx-jump has no <your public key> line` appears
+### <a id="q49"></a>49. `has a real SSH key in it` / `nx-jump has no <your public key> line` appears
 
 A file to hand out contains a real SSH key, or the key placeholder `<your public key>` is gone (for example, a lab.yaml used after running cml-xray yourself). The handout is made from files that still have the placeholder: run `node scripts/cml-pack.js mgmt` again to make them. A private key never goes into a handout.
 
-### <a id="q49"></a>49. `mgmt` stops with `the two files have different nodes` / `different links`
+### <a id="q50"></a>50. `mgmt` stops with `the two files have different nodes` / `different links`
 
 The broken and the solved files are not the same lab (the nodes or links differ). Use, as the solved lab, the broken lab fixed in CML and exported (do not add or remove nodes). Other messages: `the lab already has nx-jump …` = the lab already has a management network (use the lab from before it was added) / `too many nodes for CML-Free` = more nodes than CML-Free allows (on a paid CML, use `--max-nodes`) / `every port is used by the lab` = no free interface (→ [5](#q5)).
 
 ## H. Other questions
 
-### <a id="q50"></a>50. Where can I get help or report a mistake?
+### <a id="q51"></a>51. Where can I get help or report a mistake?
 
 If you need help or find a mistake, open an issue on network-xray's GitHub (paste the exact message you saw, after removing passwords and your home address).
