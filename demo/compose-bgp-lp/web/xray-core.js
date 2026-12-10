@@ -11895,7 +11895,7 @@ function _xrayUnifiedNodeFromLive(config, s) {
   var ifs = s.interfaces || {};
   var rr = s.route_resolution || {};
   var ifKeys = Object.keys(ifs).filter(function(k) {
-    return k !== "lo" && !/^system\d/.test(k);
+    return !/^lo(opback)?\d*$/i.test(k) && !/^system\d/.test(k);   /* nx_simple_no_loopback_link (v1.9.3): a loopback (lo / Loopback0) is no link to a peer */
   });
   var _realIfKeys = ifKeys.filter(function(k) {
     var _ip = ifs[k] && ifs[k].ip;
