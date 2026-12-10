@@ -15,7 +15,7 @@ export CML_USER=<CML のユーザ名>              # 例 admin
 export CML_PASSWORD='<そのパスワード>'        # ' で囲む・道具の命令の行には書かない
 ```
 
-または `node cml-xray.js --setup` を 1 回: 住所とユーザを聞き、CML の証明書を残し、鍵を作ります。あとで聞かれるのはパスワードだけです (残しません)。
+または `node cml-xray.js --setup` を 1 回: IP アドレスとユーザを聞き、CML の証明書を残し、鍵を作ります。あとで聞かれるのはパスワードだけです (残しません)。
 `snapshot` は先に `node cml-xray.js --check` を打ち、直す所を言います。
 
 Node.js 18 以上と network-xray (`git clone https://github.com/rclab-dev/network-xray.git`) が要ります。命令は network-xray のフォルダで打ちます。

@@ -1547,14 +1547,14 @@ network-xray は containerlab の **Cisco IOS-XE** のルータも読みます�
 ```bash
 git clone https://github.com/rclab-dev/network-xray.git
 cd network-xray
-node cml-xray.js --setup                                  # 1 回だけ: CML の住所とユーザ・証明書・鍵
+node cml-xray.js --setup                                  # 1 回だけ: CML の IP アドレスとユーザ・証明書・鍵
 node cml-xray.js --check --lab "<CML でのラボのタイトル>"  # 直す所があれば 1 行ずつ
 node cml-xray.js --lab "<CML でのラボのタイトル>"          # CML のパスワードを聞かれ、そのあと頁を開く
 ```
 `<...>` は自分の値に置き換える目印です。`< >` ごと消して書き、前後の `"` は残します。
 先に CML でラボを Start してから **http://127.0.0.1:8710/** を開きます。ルータが起動し終わると図が埋まっていきます。Start から読めるまで 1〜3 分ほどかかります (IOS のルータは起動の時に SSH の鍵を作るため)。cml-xray は答えるまで読み直し続けます。CML でラボを Stop すると cml-xray も止まります (Ctrl+C でも止まります)。
 
-- **`--setup`** は CML の住所 (`192.0.2.10` の形・`https://` は付けない) とユーザを聞き、CML が見せる証明書を指紋つきで見せ (CML の画面と比べてから残す)、ラボの踏み台に入る鍵 (`~/.ssh/nx_jump`・自分だけ読める) を作ります。場所を `~/.network-xray/cml.json` に書き、**パスワードは残しません** (打つたびに聞きます)。
+- **`--setup`** は CML の IP アドレス (`192.0.2.10` の形・`https://` は付けない) とユーザを聞き、CML が見せる証明書を指紋つきで見せ (CML の画面と比べてから残す)、ラボの踏み台に入る鍵 (`~/.ssh/nx_jump`・自分だけ読める) を作ります。場所を `~/.network-xray/cml.json` に書き、**パスワードは残しません** (打つたびに聞きます)。
 - **`--check`** は読むだけです。1 行ずつ `ok` か `NG` と番号 (`[C1]`〜`[C9]`: CML が答える・証明書・ログイン・ラボ・同じ題が 1 つ・Start 済み・ノードが上がっている・nx-jump・鍵)、`NG` には直し方が付きます。
 - **ラボには小さな管理の網が要ります** (network-xray がルータに届くため・下)。`node scripts/cml-pack.js mgmt` がラボのファイルに足します ([docs/ja/cml-pack.md](docs/ja/cml-pack.md))。
 
@@ -1624,7 +1624,7 @@ External Connector はどちらでも数えません。ルータがそれより�
    ```sh
    hostname nx-jump
    ip link set dev eth1 up; ip address add 172.31.255.254/24 dev eth1
-   udhcpc -i eth0 -b -t 10 || true      # 動き続けて住所を借り直す
+   udhcpc -i eth0 -b -t 10 || true      # 動き続けて IP アドレスを借り直す
    sed -i -E 's/^#?(PasswordAuthentication|KbdInteractiveAuthentication).*/\1 no/' /etc/ssh/sshd_config
    grep -q '^PasswordAuthentication no' /etc/ssh/sshd_config || echo 'PasswordAuthentication no' >> /etc/ssh/sshd_config
    sed -i -E 's/^#?AllowTcpForwarding.*/AllowTcpForwarding yes/' /etc/ssh/sshd_config      # 踏み台に要る (Alpine は既定で off)
@@ -1635,7 +1635,7 @@ External Connector はどちらでも数えません。ルータがそれより�
    chown -R nx /home/nx/.ssh && chmod 700 /home/nx/.ssh && chmod 600 /home/nx/.ssh/authorized_keys
    rc-service sshd restart
    echo "NX-JUMP ip=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1)" > /dev/ttyS0      # ttyS0 = CML がコンソールのログに残す行
-   (a0=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1); while sleep 30; do a=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1); if [ -n "$a" ] && [ "$a" != "$a0" ]; then echo "NX-JUMP ip=$a" > /dev/ttyS0; a0=$a; fi; done) &      # 借り直しで住所が変わる事がある (LAN に DHCP の配り手が 2 つ等): 新しい住所を書き直す
+   (a0=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1); while sleep 30; do a=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1); if [ -n "$a" ] && [ "$a" != "$a0" ]; then echo "NX-JUMP ip=$a" > /dev/ttyS0; a0=$a; fi; done) &      # 借り直しで IP アドレスが変わる事がある (LAN に DHCP の配り手が 2 つ等): 新しい IP アドレスを書き直す
    ```
    `<あなたの公開鍵>` はそのままでも構いません: `NX_JUMP_KEY` を設定し、その隣に `.pub` があれば cml-xray がその 1 行を入れます
    (nx-jump が既に動いていれば、cml-xray が nx-jump だけを止めて・Wipe して・起動し直します。約 30 秒・ルータは動いたまま・その間は図にもそう出ます)。自分で入れた鍵には触りません。
