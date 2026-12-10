@@ -34,6 +34,9 @@
  *                          the tool waits while someone types and has a Pause button) - only when you ask for it
  *   --quiet-wait <s>       --console only: after anything you type on the console, wait this long before reading (default 60); a log that stays this long without a prompt gets one return
  *   -h, --help             this help
+ *   --check                check before you start, one line each with a number ([C1]..[C9]) and how to fix it: CML can be
+ *                          reached, its certificate, the login, the lab (one with that title), started, its nodes up, nx-jump, your key.
+ *                          Reads only; exit 0 when all pass
  *   --snapshot <file>      wait until every IOS router is read and its routes and neighbors stay the same for --settle seconds
  *                          (default 30), write that state to <file> (the xray-states.js form SolvedKit reads) and exit; exit 1 after
  *                          --snapshot-timeout seconds (default 900). For a solved check: one file for the broken lab, one for the solved
@@ -77,6 +80,7 @@ for (var i = 0; require.main === module && i < argv.length; i++) {   // options 
   else if (a === '--problem') opt.problem = argv[++i];   /* nx_cml_problem */
   else if (a === '--save-cert') opt.saveCert = argv[++i];   /* nx_cml_pin */
   else if (a === '--snapshot') opt.snapshot = argv[++i];   /* nx_cml_snapshot */
+  else if (a === '--check') opt.check = true;   /* nx_cml_check */
   else if (a === '--settle') opt.settle = Math.max(0, parseInt(argv[++i], 10));   /* nx_cml_snapshot */
   else if (a === '--snapshot-timeout') opt.snapTimeout = Math.max(30, parseInt(argv[++i], 10) || 900);   /* nx_cml_snapshot */
   else if (a === '--self-test') opt.selfTest = true;
@@ -178,7 +182,8 @@ function apiClient(host, user, pass, ca, insecure) {
     return (token ? Promise.resolve() : login()).then(go).then(function (r) { if (r.status === 401) return login().then(go); return r; })
       .then(function (r) { if (r.status < 200 || r.status >= 300) throw new Error('CML PUT ' + p + ' -> HTTP ' + r.status); return r.body; });
   }
-  return { get: get, patch: patch, put: put };
+  function ping() { return req('GET', '/system_information'); }   /* nx_cml_check: needs no login (is CML there, is the certificate the one kept) */
+  return { get: get, patch: patch, put: put, ping: ping };
 }
 
 // ---- the lab: find it by title, read its topology -----------------------------------------------------------------
@@ -1279,6 +1284,86 @@ function selfTest() {
   });
 }
 
+/* nx_cml_check: the checks before a start, in order; a check after a failed one is not run. Each line: ok / fail, a number the
+   guide's table uses, what was found and how to fix it. Reads only (API GETs and the key file). */
+var CHECK_FIX = {
+  C1: 'CML_HOST is the address only (no https://, no /) and CML is running',
+  C2: 'run node cml-xray.js --save-cert cml.pem again and compare the fingerprint with CML; then CML_CA_FILE=cml.pem',
+  C3: 'CML_USER / CML_PASSWORD are the ones for the CML web page',
+  C4: 'import the lab in CML, or check its title',
+  C5: 'delete the older one in CML (Stop, Wipe, Delete), or pick one with --lab-id',
+  C6: 'Start it in CML, then wait 1-3 minutes',
+  C7: 'stop the other labs in CML (CML-Free counts the nodes of all labs)',
+  C8: 'import lab.yaml (with the management network), not lab-plain.yaml - or add it: node scripts/cml-pack.js mgmt',
+  C9: 'NX_JUMP_KEY = your private key file, with its .pub next to it, readable by you only (chmod 600)'
+};
+function runCheck(api, o) {
+  o = o || {};
+  var out = [], fsx = o.fs || fs, env = o.env || process.env, lab = null;
+  var ok = function (n, t) { out.push({ ok: true, n: n, text: t }); };
+  var bad = function (n, t) { out.push({ ok: false, n: n, text: t, fix: CHECK_FIX[n] }); throw { checkStop: true }; };
+  var certErr = function (e) { return /certificate|self[- ]signed|unable to verify|CERT_|altname|pinned|fingerprint/i.test((e && (e.code || '')) + ' ' + (e && e.message || '')); };
+  return Promise.resolve().then(function () {
+    return api.ping().then(function () { ok('C1', 'CML answers at ' + (o.host || 'CML_HOST')); ok('C2', 'its certificate is accepted'); },
+      function (e) { if (certErr(e)) { ok('C1', 'CML answers at ' + (o.host || 'CML_HOST')); bad('C2', 'the CML certificate is not the one you saved (' + String(e.message).split(' - ')[0] + ')'); } bad('C1', 'cannot reach CML at ' + (o.host || 'CML_HOST') + ' (' + e.message + ')'); });
+  }).then(function () {
+    return api.get('/labs').then(function () { ok('C3', 'logged in as ' + (o.user || 'CML_USER')); },
+      function (e) { if (/login failed|HTTP 40[13]/.test(e.message)) bad('C3', 'CML did not accept the user or the password'); bad('C1', 'CML did not answer: ' + e.message); });
+  }).then(function () {
+    return findLab(api, o.lab, o.labId).then(function (l) { lab = l; ok(o.labId ? 'C4' : 'C5', 'the lab ' + JSON.stringify(l.title) + ' (' + l.id + ')'); },
+      function (e) { var m = /^\[(C[45])\] (.*)$/.exec(e.message); if (m) bad(m[1], m[2]); bad('C4', e.message); });
+  }).then(function () {
+    return api.get('/labs/' + encodeURIComponent(lab.id) + '/state').then(function (st) {
+      if (!/^(STARTED|BOOTED)$/.test(String(st))) bad('C6', 'the lab is not started (' + st + ')');
+      ok('C6', 'the lab is started');
+    });
+  }).then(function () {
+    return api.get('/labs/' + encodeURIComponent(lab.id) + '/nodes?data=true').then(function (nodes) {
+      var down = (nodes || []).filter(function (n) { return n && n.node_definition !== 'unmanaged_switch' && n.node_definition !== 'external_connector' && n.state !== 'BOOTED'; });
+      if (!down.length) return ok('C7', 'every node is up');
+      return api.get('/labs').then(function (ids) {
+        return Promise.all((ids || []).filter(function (x) { return x !== lab.id; }).map(function (x) { return api.get('/labs/' + encodeURIComponent(x)).then(function (l) { return l; }, function () { return null; }); }));
+      }).then(function (others) {
+        var run = others.filter(function (l) { return l && /^(STARTED|BOOTED)$/.test(String(l.state)); }).map(function (l) { return JSON.stringify(l.lab_title || l.title || ''); });
+        var names = down.map(function (n) { return n.label + ' ' + n.state; }).join(', ');
+        if (run.length) bad('C7', 'not up: ' + names + ' - other labs are running: ' + run.join(', '));
+        ok('C7', 'still starting: ' + names + ' (no other lab runs - wait a minute)');
+      });
+    });
+  }).then(function () {
+    return api.get('/labs/' + encodeURIComponent(lab.id) + '/topology').then(function (topo) {
+      var mg = mgmtParts(topo);
+      if (!mg.jump) bad('C8', 'the lab has no nx-jump (no management network)');
+      ok('C8', 'nx-jump and the management network are there');
+      return api.get('/labs/' + encodeURIComponent(lab.id) + '/nodes/' + encodeURIComponent(mg.jumpId));
+    });
+  }).then(function (jn) {
+    var c = jn && jn.configuration, txt = Array.isArray(c) ? c.map(function (x) { return x && x.content || ''; }).join('\n') : String(c || '');
+    var needsKey = /<your public key>|<あなたの公開鍵>/.test(txt), key = env.NX_JUMP_KEY;
+    if (!key) {
+      if (needsKey) bad('C9', 'nx-jump still says <your public key> and NX_JUMP_KEY is not set');
+      return ok('C9', 'nx-jump has a key (your ssh agent or ~/.ssh keys are used)');
+    }
+    var st; try { st = fsx.statSync(key); } catch (e) { bad('C9', 'the key file is missing: ' + key); }
+    if (!fsx.existsSync(key + '.pub')) bad('C9', 'no ' + key + '.pub next to the key file');
+    if (process.platform !== 'win32' && st && (st.mode & 0o077)) bad('C9', 'others can read ' + key + ' (ssh refuses it)');
+    ok('C9', 'the key ' + key + (needsKey ? ' (cml-xray puts its .pub into nx-jump)' : ''));
+  }).then(function () { return { ok: true, lines: out, lab: lab }; }, function (e) {
+    if (!e || !e.checkStop) out.push({ ok: false, n: 'C1', text: String(e && e.message || e), fix: CHECK_FIX.C1 });
+    return { ok: false, lines: out, lab: lab };
+  });
+}
+function checkText(r, title) {
+  var all = ['C1', 'C2', 'C3', 'C5', 'C6', 'C7', 'C8', 'C9'], seen = {}, L = [];
+  r.lines.forEach(function (x) {
+    seen[x.n] = 1; if (x.n === 'C4') seen.C5 = 1; if (x.n === 'C5') seen.C4 = 1;
+    L.push((x.ok ? 'ok  ' : 'NG  ') + '[' + x.n + '] ' + x.text); if (!x.ok) L.push('      fix: ' + x.fix);
+  });
+  all.forEach(function (n) { if (!seen[n]) L.push('-   [' + n + '] (not checked)'); });
+  L.push(r.ok ? 'ready: node cml-xray.js --lab ' + JSON.stringify(title || (r.lab && r.lab.title) || '<title>') : 'not ready: fix the NG line first, then run --check again');
+  return L.join('\n');
+}
+
 /* nx_cml_snapshot: what must stay the same before a state is kept - the routes and the neighbors, not the timers in them */
 function snapKey(states, nodes) {
   var parts = [];
@@ -1334,6 +1419,10 @@ else if (require.main === module) {
   var ca = null;
   if (process.env.CML_CA_FILE) { try { ca = fs.readFileSync(process.env.CML_CA_FILE); } catch (e) { console.error('!! CML_CA_FILE: ' + e.message); process.exit(2); } }
   var api = apiClient(host, user, pass, ca, opt.insecure);
+  if (opt.check) {   /* nx_cml_check */
+    runCheck(api, { host: host, user: user, lab: opt.lab, labId: opt.labId }).then(function (r) { console.log(checkText(r, opt.lab)); process.exit(r.ok ? 0 : 1); });
+    return;
+  }
   var view = null, lab = null, onPos = null;
   var refresh = function () {
     return api.get('/labs/' + encodeURIComponent(lab.id) + '/topology').then(function (topo) {
@@ -1410,5 +1499,5 @@ else if (require.main === module) {
   }   // nx_cml_pin: not --save-cert
 }
 
-module.exports = { labStopWatch: labStopWatch, findLab: findLab, snapKey: snapKey, snapWatch: snapWatch, applyOutside: applyOutside, KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
+module.exports = { runCheck: runCheck, checkText: checkText, labStopWatch: labStopWatch, findLab: findLab, snapKey: snapKey, snapWatch: snapWatch, applyOutside: applyOutside, KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
   SshLine: SshLine, sshAskpass: sshAskpass, sshPlanner: sshPlanner, mgmtAddress: mgmtAddress, loadProblem: loadProblem, fillJumpKey: fillJumpKey, hostAllowed: hostAllowed, staticAllowed: staticAllowed, Collector: Collector, Console: Console, outsideFeatures: outsideFeatures };   /* nx_cml_ssh */   /* nx_cml_problem */
