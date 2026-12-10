@@ -76,13 +76,16 @@
 | `dark` (default) | the single-node panel (`xray-node-panel.js`: the 2D picture and its tables) keeps its own dark ground / 既定の暗い地 |
 | `light` | the panel is drawn on a light ground: the reader also sets its structural tokens (`--xnp-bg`, `--xnp-fg`, `--xnp-border`, `--xnp-accent`, `--xnp-route-fg`, `--xnp-sel-bg`, `--xnp-decider`, `--xnp-decider-strong`, `--xnp-note`, and `--xnp-scheme` / `--xnp-shade` / `--xnp-scroll-thumb` / `--xnp-scroll-track` for the scroll bar) / 明るい地 (構造の色も入れる) |
 
-- **EN** — Only the single-node panel follows the surface. The DeepDive and the topology stay dark whatever the
-  skin (their glow needs a dark ground); they still take the six `colors`. A light skin's colors must read as text
-  on white (the panel prints the winner in the `ospf` color, the BGP header in `bgp`, secondary text in `down`).
+- **EN** — The single-node panel follows the surface. Since v1.9.3 the DeepDive follows it too: with `light` it gets a
+  white ground, white panels with dark text, a lightly filled cylinder and the state colours that read on white (the
+  built-in "Light" skin, id `slate-light`). The topology picture stays as the page draws it. A light skin's colors must
+  read as text on white (the panel prints the winner in the `ospf` color, the BGP header in `bgp`, secondary text in
+  `down`). In every skin a state is also marked (✓ ok / ✕ problem / ! warning), so it is never told by colour alone.
   Added in v1.8.1 as an optional key: a skin without it is `dark`, so every older skin looks as before (§8).
-- **JA** — 地に従うのは単ノードパネルだけ。DeepDive と全体図はどの skin でも暗い地 (光る線が暗い地を前提) で、6 色だけ
-  受ける。明るい skin の色は白地で文字として読める濃さにする。v1.8.1 で足した任意の鍵 = 無ければ `dark` (古い skin は
-  そのまま)。
+- **JA** — 地に従うのは単ノードパネル。v1.9.3 から DeepDive も従う: `light` なら白い地・白い欄に濃い字・薄く塗った円柱・
+  白地で読める状態の色 (組み込みの「Light」= id `slate-light`)。全体図は頁の描き方のまま。明るい skin の色は白地で文字
+  として読める濃さにする。どの skin でも状態に印 (✓ 正常 / ✕ 異常 / ! 注意) が付き、色だけで状態を伝えない。v1.8.1 で
+  足した任意の鍵 = 無ければ `dark` (古い skin はそのまま)。
 
 ### 2c. `panelFigure` — the single-node panel's picture / 単ノードパネルの絵 (v1.8.1)
 

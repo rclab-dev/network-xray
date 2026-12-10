@@ -22,8 +22,8 @@
   var STORAGE_KEY = 'xray.skin';
   var COLOR_KEYS = ['ospf', 'bgp', 'static', 'link', 'idle', 'down'];
   /* nx_skin_surface (v1.8.1): the ground the single-node panel (xray-node-panel.js, the 2D picture and its tables) is
-     drawn on. 'dark' = the panel's own defaults; 'light' = these structural tokens. The DeepDive and the topology stay
-     dark whatever the surface (their glow needs a dark ground). SKIN-CONTRACT.md §2b. */
+     drawn on. 'dark' = the panel's own defaults; 'light' = these structural tokens. Since v1.9.3 a light surface also lights
+     the DeepDive (applyLightDeep below); the topology picture stays as the page draws it. SKIN-CONTRACT.md §2b. */
   var SURFACES = {
     dark: null,
     light: { fg: '#1e2430', bg: '#ffffff', border: '#d3d9e2', accent: '#5b3fc4', 'route-fg': '#333b4a', 'sel-bg': '#edf8f0',
@@ -66,10 +66,11 @@
       protocolOrder: 'bgp-top', engineShape: 'cylinder', processGlyph: 'double-circle', rules: {}
     },
     {
-      // Slate (light) — the single-node panel on a light ground (light grey + violet, the winner in green). The colors
-      // are dark enough to read as text on white; the DeepDive keeps its dark ground and uses the same six colors.
+      // Light — a white ground for the single-node panel AND the DeepDive (white x blue: the panels white, the text dark,
+      // the cylinder lightly filled blue). The id stays 'slate-light' so a stored choice keeps working. Every colour used as
+      // text is 4.5:1 or more on white (nx_skin_light, v1.9.3).
       id: 'slate-light',
-      colors: { ospf: '#16803a', bgp: '#6d4fd8', static: '#7a8494', link: '#7c8aa0', idle: '#e08a00', down: '#667085' },
+      colors: { ospf: '#1e7b3a', bgp: '#1d66c9', static: '#556677', link: '#7a8ca3', idle: '#a35a00', down: '#556677' },
       protocolOrder: 'bgp-top', surface: 'light', engineShape: 'cylinder', processGlyph: 'double-circle', rules: {}
     }
   ];
@@ -182,6 +183,17 @@
     '}';
   }
 
+  /* nx_skin_light (v1.9.3): a light surface also gives the DeepDive a white ground (the panels, the hint window, the cylinder,
+     the buttons); the state colours become the dark ones that read on white. body.nx-surface-light carries it. */
+  var LIGHT_DEEP_CSS = "body.nx-surface-light .topology,body.nx-surface-light .xray-deep-engine{background:#ffffff !important;--xto-bg:#ffffff !important}body.nx-surface-light .xray-deep-engine .de-box-svg rect,body.nx-surface-light .xray-deep-engine .de-box-svg line{stroke:#cfd8e3 !important}body.nx-surface-light .xray-deep-engine [fill=\"rgba(6,20,34,0.72)\"]{fill:#eaf2fd !important}body.nx-surface-light .xray-deep-engine .de-cyl-svg ellipse[fill=\"none\"],body.nx-surface-light .xray-deep-engine .de-occ ellipse[fill=\"none\"]{stroke:#2b7ce9 !important}body.nx-surface-light .xray-deep-engine .de-panel,body.nx-surface-light #de-routing-panel,body.nx-surface-light #de-lsdb,body.nx-surface-light #de-bgp-panel,body.nx-surface-light #de-bgp-decision-panel{background:#ffffff !important;color:#1c2b3a !important;border-color:#cfd8e3 !important;box-shadow:0 1px 3px rgba(28,43,58,.10) !important}body.nx-surface-light .xray-deep-engine .de-panel *,body.nx-surface-light #de-routing-panel *,body.nx-surface-light #de-lsdb *,body.nx-surface-light #de-bgp-panel *{text-shadow:none !important}body.nx-surface-light .xray-deep-engine [style*=\"39ff14\" i]{color:#1e7b3a !important}body.nx-surface-light .xray-deep-engine [style*=\"ff4444\" i],body.nx-surface-light .xray-deep-engine [style*=\"ff5252\" i]{color:#c62828 !important}body.nx-surface-light .xray-deep-engine [style*=\"ff8c00\" i],body.nx-surface-light .xray-deep-engine [style*=\"ffcc00\" i],body.nx-surface-light .xray-deep-engine [style*=\"e0a84d\" i]{color:#a35a00 !important}body.nx-surface-light .xray-deep-engine [style*=\"90a4ae\" i],body.nx-surface-light .xray-deep-engine [style*=\"8fb3c4\" i],body.nx-surface-light #de-re-panel .re-k,body.nx-surface-light #de-re-panel .re-state-h{color:#556677 !important}body.nx-surface-light .xray-deep-engine [style*=\"7facc9\" i],body.nx-surface-light .xray-deep-engine [style*=\"00e5ff\" i],body.nx-surface-light .xray-deep-engine [style*=\"4dd0e1\" i]{color:#1d66c9 !important}body.nx-surface-light .xray-deep-engine .de-rt-pfx,body.nx-surface-light .xray-deep-engine .de-rt-out,body.nx-surface-light .xray-deep-engine .de-rt-hd,body.nx-surface-light .xray-deep-engine .de-title,body.nx-surface-light .xray-deep-engine .de-label,body.nx-surface-light #de-re-panel{color:#1c2b3a !important;text-shadow:none !important}body.nx-surface-light .xray-deep-engine .de-sl-label,body.nx-surface-light .xray-deep-engine .de-tunnel-label{background:#ffffff !important;color:#1c2b3a !important;border-color:#cfd8e3 !important;text-shadow:none !important}body.nx-surface-light .xray-deep-engine svg text{fill:#1c2b3a}body.nx-surface-light #de-lsdb div{color:#1e7b3a !important}body.nx-surface-light #de-lsdb .lsdb-hd{color:#a35a00 !important}body.nx-surface-light #de-re-panel .nx-re-more{background:#f4f8fd !important;color:#1d66c9 !important;border-top-color:#cfd8e3 !important}body.nx-surface-light #xray-deep-mode-toggle,body.nx-surface-light #de-skin-btn{background:#ffffff !important;color:#1c2b3a !important;border-color:#a9b8cc !important}body.nx-surface-light .xray-focus-close{background:#ffffff !important;color:#c62828 !important;border-color:#c62828 !important}body.nx-surface-light #nx-hint-tg{background:#ffffff !important;color:#1d66c9 !important;border-color:#1d66c9 !important}body.nx-surface-light #nx-hint-tg.nx-off{color:#556677 !important;border-color:#a9b8cc !important}body.nx-surface-light #nx-hint-win{background:#f4f8fd !important;color:#1c2b3a !important;border-color:#b9cdea !important;box-shadow:0 2px 8px rgba(28,43,58,.12) !important}body.nx-surface-light #nx-hint-win .nx-hw-hd{color:#1d66c9 !important;background:#e8f0fb !important;border-bottom-color:#b9cdea !important}body.nx-surface-light #nx-hint-win .nx-hw-b{color:#1d66c9 !important;border-color:#1d66c9 !important}body.nx-surface-light #nx-hint-win .nx-hw-how{color:#556677 !important}body.nx-surface-light #nx-hint-win [style*=\"ff4444\" i]{color:#c62828 !important}body.nx-surface-light #nx-hint-win [style*=\"90a4ae\" i]{color:#556677 !important}body.nx-surface-light #nx-hint-win [style*=\"7facc9\" i]{color:#1d66c9 !important}body.nx-surface-light #nx-hint-win [style*=\"ffcc00\" i],body.nx-surface-light #nx-hint-win [style*=\"e0a84d\" i],body.nx-surface-light #nx-hint-win [style*=\"ff8c00\" i]{color:#a35a00 !important}body.nx-surface-light #nx-hint-win [style*=\"39ff14\" i]{color:#1e7b3a !important}body.nx-surface-light #de-skin-pop{background:#ffffff !important;color:#1c2b3a !important;border-color:#cfd8e3 !important}body.nx-surface-light #de-skin-pop .de-skin-item{color:#1c2b3a !important}body.nx-surface-light .xu-fig > rect[stroke^=\"var(--xto-ok\"]{stroke:#cfd8e3 !important}body.nx-surface-light #de-lsdb .lsdb-bar{background:#e3e9f1 !important}";
+  function applyLightDeep(s) {
+    var doc = global.document; if (!doc || !doc.body || !doc.body.classList || typeof doc.body.classList.toggle !== 'function') return;
+    var on = s.surface === 'light';
+    doc.body.classList.toggle('nx-surface-light', on);
+    var st = doc.getElementById('nx-skin-light-deep');
+    if (on && !st) { st = doc.createElement('style'); st.id = 'nx-skin-light-deep'; st.textContent = LIGHT_DEEP_CSS; (doc.head || doc.documentElement).appendChild(st); }
+  }
+
   // Apply a skin: hand it to the engine, and always set the CSS vars (both namespaces).
   // Engine global (canonical) = window.xraySetSkin(skin). The xrayCore.setSkin facade (present only
   // when the OSS wrapper is loaded) is a 1:1 shim over it — call whichever is available.
@@ -192,6 +204,7 @@
     else if (global.xrayCore && typeof global.xrayCore.setSkin === 'function') { try { global.xrayCore.setSkin(s); } catch (e) {} }
     applyCssVars(s);   // --xto-* (X-Ray engine + gallery demos)
     applyXnpVars(s);   // --xnp-* (SR-Linux node panel / topo-explorer) — universal bridge
+    try { applyLightDeep(s); } catch (e) {}   // nx_skin_light: a light skin lights the DeepDive too
     /* nx_panel_figure: tell drawn views (the single-node panel redraws when its picture changes: the colours follow the
        CSS variables by themselves, the shape is fixed when it draws) */
     try { var _d = global.document; if (_d && typeof global.CustomEvent === 'function') _d.dispatchEvent(new global.CustomEvent('xray:skin', { detail: clone(s) })); } catch (e) {}

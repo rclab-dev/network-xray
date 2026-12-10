@@ -34,7 +34,7 @@ window.xrayI18n = {
   "エディタで細かく変える →": "Open full editor →",
   "フラット / 文書": "Flat / Docs",
   "見やすさ重視": "Accessible",
-  "Slate (明るい)": "Slate (light)",
+  "明るい": "Light",
   "閉じる": "Close",
   "&#10005; 閉じる": "&#10005; Close",
   "解説": "Explanation",

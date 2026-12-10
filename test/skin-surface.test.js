@@ -60,7 +60,7 @@ test('applyXnpVars: a light ground writes the structural tokens; a dark one writ
   assert.match(t, /--xnp-bg:#ffffff !important;/);
   assert.match(t, /--xnp-fg:#1e2430 !important;/);
   assert.match(t, /--xnp-border:#d3d9e2 !important;/);
-  assert.match(t, /--xnp-ospf:#16803a !important;/);
+  assert.match(t, /--xnp-ospf:#1e7b3a !important;/);
   S.apply(S.presetById('signature'));
   t = css();
   assert.doesNotMatch(t, /--xnp-bg:/, 'back on a dark skin the panel keeps its own ground');
