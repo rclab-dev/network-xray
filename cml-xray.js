@@ -50,9 +50,10 @@
  *   NX_IOS_USER / NX_IOS_PASSWORD (the routers, default admin / admin as in the examples); NX_JUMP_USER (the jump host, default
  *   nx = the user the README's jump host script makes) and NX_JUMP_KEY (its private key file; else your ssh agent / ~/.ssh keys). The jump host takes a key only:
  *   cml-xray never sends it a password.
- * Read only: the tool sends `show` commands and API GETs; it never configures a router. It changes the lab in one case only: while
+ * Read only: the tool sends `show` commands and API GETs; it never configures a router. It changes the lab on nx-jump only: while
  *   nx-jump's configuration still says '<your public key>', that is replaced with NX_JUMP_KEY's .pub (nx-jump is restarted if it
- *   runs).
+ *   runs); and when no router has been read for 3 minutes and the jump host does not answer on port 22, nx-jump is stopped and
+ *   started (at most once an hour; the routers are not touched).
  */
 'use strict';
 var fs = require('fs'), path = require('path'), http = require('http'), https = require('https');
@@ -388,13 +389,15 @@ var JUMP_WORDS = {
     nopub: ['🔑 nx-jump has no key yet', 'There is no .pub next to NX_JUMP_KEY. Put it there and start cml-xray again, or paste your public key into nx-jump in CML.'],
     badpub: ['🔑 nx-jump has no key yet', 'The .pub next to NX_JUMP_KEY is not one public key line. nx-jump was left as it is.'],
     stopped: ['🔑 Your key is in nx-jump', 'nx-jump is stopped: start it in CML, and the routers are read once it is up.'],
-    error: ['🔑 Your key could not be put into nx-jump', 'Paste your public key into nx-jump in CML. Reason: '] },
+    error: ['🔑 Your key could not be put into nx-jump', 'Paste your public key into nx-jump in CML. Reason: '],
+    revived: ['🔁 The jump host (nx-jump) could not be reached, so cml-xray restarted it', 'No router could be read for 3 minutes. The routers keep running; they are read again once nx-jump is up (about 1 minute). At most once an hour.'] },
   ja: { putting: ['🔑 踏み台 (nx-jump) にあなたの公開鍵を入れて、立て直しています…', '30 秒ほど。ルータは動いたままです。nx-jump が立ち上がったら読み始めます。'],
     nokey: ['🔑 踏み台 (nx-jump) にまだ鍵がありません', '設定が <your public key> のままです。NX_JUMP_KEY=<秘密鍵のファイル> (隣に .pub) を設定して cml-xray を起動し直すか、CML で nx-jump に公開鍵を貼ってください。'],
     nopub: ['🔑 踏み台 (nx-jump) にまだ鍵がありません', 'NX_JUMP_KEY の隣に .pub がありません。置いて cml-xray を起動し直すか、CML で nx-jump に公開鍵を貼ってください。'],
     badpub: ['🔑 踏み台 (nx-jump) にまだ鍵がありません', 'NX_JUMP_KEY の隣の .pub が公開鍵の 1 行ではありません。nx-jump はそのままにしました。'],
     stopped: ['🔑 踏み台 (nx-jump) に鍵を入れました', 'nx-jump は止まっています。CML で起動すると、立ち上がった後にルータを読みます。'],
-    error: ['🔑 踏み台 (nx-jump) に鍵を入れられませんでした', 'CML で nx-jump に公開鍵を貼ってください。理由: '] }
+    error: ['🔑 踏み台 (nx-jump) に鍵を入れられませんでした', 'CML で nx-jump に公開鍵を貼ってください。理由: '],
+    revived: ['🔁 踏み台 (nx-jump) に届かないので、cml-xray が起こし直しました', '3 分間どのルータも読めませんでした。ルータは動いたままです。nx-jump が立ち上がったら (1 分ほど) また読みます。起こし直すのは 1 時間に 1 回までです。'] }
 };
 var JUMP_JS = '<script>(function(){var W=' + JSON.stringify(JUMP_WORDS).replace(/</g, '\\u003c') + ',box=null;' +
   'var L=function(){try{return (localStorage.getItem("nx-lang")||"en")==="ja"?"ja":"en";}catch(e){return "en";}};' +
@@ -1303,6 +1306,49 @@ function selfTest() {
   });
 }
 
+/* nx_cml_jump_revive (2026-12-06): a jump host that has gone away (it lost its address on the LAN after some hours) is restarted:
+   when no router has been read for 3 minutes after they had been, and the jump host does not answer on port 22, nx-jump alone is
+   stopped and started through the API (the routers are not touched) - at most once an hour. The same way as putting the key in. */
+function jumpReviveWatch(o) {
+  var now = o.now || Date.now, after = o.after || 180000, gap = o.gap || 3600000, lastRevive = -Infinity, busy = false, seen = false;
+  var tick = function () {
+    if (busy) return Promise.resolve('busy');
+    var rs = o.routers(); if (!rs.length) return Promise.resolve('none');
+    var times = rs.map(function (n) { return o.lastRead(n) || 0; }), newest = Math.max.apply(null, times);
+    if (newest > 0) seen = true;
+    if (!seen) return Promise.resolve('never read');   // still booting, or the key is not in yet: not this
+    if (now() - newest < after) return Promise.resolve('reading');
+    if (now() - lastRevive < gap) return Promise.resolve('waiting an hour');
+    busy = true;
+    return o.reachable().then(function (ok) {
+      if (ok) { busy = false; return 'jump answers'; }
+      lastRevive = now();
+      return o.revive().then(function () { busy = false; return 'revived'; }, function (e) { busy = false; if (o.log) o.log('!! nx-jump could not be restarted: ' + e.message); return 'failed'; });
+    }, function () { busy = false; return 'jump answers'; });
+  };
+  var t = o.every === 0 ? null : setInterval(tick, o.every || 20000);
+  return { tick: tick, stop: function () { if (t) clearInterval(t); } };
+}
+function tcpAnswers(host, port, ms) {   // is anything listening there (a TCP connect, nothing sent)
+  return new Promise(function (res) {
+    var c = require('net').connect({ host: host, port: port });
+    var done = function (v) { try { c.destroy(); } catch (e) {} res(v); };
+    c.setTimeout(ms || 5000, function () { done(false); }); c.on('connect', function () { done(true); }); c.on('error', function () { done(false); });
+  });
+}
+function restartNode(api, labId, nodeId, o) {   // stop, wait until stopped, start
+  o = o || {};
+  var base = '/labs/' + encodeURIComponent(labId) + '/nodes/' + encodeURIComponent(nodeId), wait = o.pollMs == null ? 2000 : o.pollMs;
+  var until = function (want, tries) {
+    return api.get(base).then(function (n) {
+      if (want.indexOf(n.state) >= 0) return n;
+      if (tries <= 0) throw new Error('nx-jump did not reach ' + want.join(' / ') + ' (it is ' + n.state + ')');
+      return new Promise(function (r) { setTimeout(r, wait); }).then(function () { return until(want, tries - 1); });
+    });
+  };
+  return api.put(base + '/state/stop').then(function () { return until(['STOPPED', 'DEFINED_ON_CORE'], 30); }).then(function () { return api.put(base + '/state/start'); });
+}
+
 /* nx_cml_setup: the places --setup keeps (no secret in them) and the questions it asks */
 var SETUP_DIR = path.join(require('os').homedir(), '.network-xray'), SETUP_FILE = path.join(SETUP_DIR, 'cml.json');
 function loadSetup(file) {
@@ -1612,9 +1658,20 @@ else if (require.main === module) {
     console.log('reading ' + ios.join(', ') + (opt.console ? ' over the CML console' : ' over SSH on the management network') + ' every ' + opt.interval + ' s (show commands only)');
     var jid = !opt.console && !opt.jump && view.mgmt && view.mgmt.jumpId;   /* nx_cml_jumpkey: the key first, then the first read (the jump host's address comes after its restart) */
     (jid ? fillJumpKey(api, lab, jid, process.env.NX_JUMP_KEY || '', { onStep: function (s, m) { col.setJumpNote(s, m); } }) : Promise.resolve()).then(function () { col.loop(); });
+    if (jid) jumpReviveWatch({   /* nx_cml_jump_revive */
+      routers: function () { return col.paused ? [] : ios; },   // paused: nothing is read on purpose
+      lastRead: function (n) { var t = col.lastAt && col.lastAt[n]; return t ? Date.parse(t) : 0; },
+      reachable: function () { return cfgC.ssh.jumpHost().then(function (j) { return j ? tcpAnswers(j.host, 22, 5000) : false; }); },
+      revive: function () {
+        console.log('nx-jump: no router has been read for 3 minutes and the jump host does not answer - restarting nx-jump (the routers keep running)');
+        col.setJumpNote('revived', '');
+        return restartNode(api, lab.id, jid).then(function () { cfgC.ssh.failed(); });
+      },
+      log: function (t) { console.error(t); }
+    });
   }).catch(function (e) { console.error('!! ' + e.message); process.exit(1); });
   }   // nx_cml_pin: not --save-cert
 }
 
-module.exports = { loadSetup: loadSetup, setupEnv: setupEnv, cleanHost: cleanHost, runCheck: runCheck, checkText: checkText, labStopWatch: labStopWatch, findLab: findLab, snapKey: snapKey, snapWatch: snapWatch, applyOutside: applyOutside, KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
+module.exports = { jumpReviveWatch: jumpReviveWatch, restartNode: restartNode, tcpAnswers: tcpAnswers, loadSetup: loadSetup, setupEnv: setupEnv, cleanHost: cleanHost, runCheck: runCheck, checkText: checkText, labStopWatch: labStopWatch, findLab: findLab, snapKey: snapKey, snapWatch: snapWatch, applyOutside: applyOutside, KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
   SshLine: SshLine, sshAskpass: sshAskpass, sshPlanner: sshPlanner, mgmtAddress: mgmtAddress, loadProblem: loadProblem, fillJumpKey: fillJumpKey, hostAllowed: hostAllowed, staticAllowed: staticAllowed, Collector: Collector, Console: Console, outsideFeatures: outsideFeatures };   /* nx_cml_ssh */   /* nx_cml_problem */

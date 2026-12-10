@@ -444,8 +444,9 @@ The environment wins over what `--setup` kept.
   `show` commands (the same reader as IOL in containerlab) every 10 s (`--interval`). Other nodes are drawn but not read.
 - **Your consoles stay yours:** nothing is typed on the CML consoles. Use them exactly as you would without network-xray. One SSH session per router
   stays open, so the router logs the login (`%SEC_LOGIN-5-LOGIN_SUCCESS` ...) once when cml-xray starts, not every round.
-- **Read only:** it sends `show` commands and API GETs. It never configures a router. It changes the lab only to put your public key into nx-jump
-  (above, while it still says `<your public key>`).
+- **Read only:** it sends `show` commands and API GETs. It never configures a router. It changes the lab only on nx-jump: to put your public key into it
+  (above, while it still says `<your public key>`), and to restart it when it cannot be reached - no router read for 3 minutes and nothing
+  answering on the jump host's port 22 - at most once an hour (the routers keep running; the page and the terminal say so).
 - **Passwords** are taken from the environment only (never from the command line) and handed to ssh through a short-lived askpass helper.
 - **Certificates:** CML's certificate is issued by CML itself for the name `cml-controller`, so a normal check fails. `--save-cert <file>` saves the
   certificate CML shows (nothing else is sent; compare the fingerprint with CML if you can), and `CML_CA_FILE=<file>` then accepts that one
@@ -1585,8 +1586,9 @@ node cml-xray.js --lab "<CML でのラボのタイトル>"
   (containerlab の IOL と同じ読み取り・既定は 10 秒ごと = `--interval`)。ほかのノードは描くだけです。
 - **コンソールはあなたの物のまま:** CML のコンソールには何も打ちません。network-xray が無い時と同じに使えます。ルータ 1 台に SSH を 1 本
   つないだままにするので、ルータのログインのログ (`%SEC_LOGIN-5-LOGIN_SUCCESS` …) は cml-xray の起動の時に 1 回だけ出ます (毎回ではありません)。
-- **読むだけ:** 送るのは `show` と API の GET だけ。ルータの設定は変えません。ラボを変えるのは、nx-jump にあなたの公開鍵を入れる時だけです
-  (下の `<あなたの公開鍵>` のままの時だけ)。
+- **読むだけ:** 送るのは `show` と API の GET だけ。ルータの設定は変えません。ラボで変えるのは nx-jump だけです: あなたの公開鍵を入れる時
+  (下の `<あなたの公開鍵>` のままの時だけ) と、踏み台に届かない時 (3 分間どのルータも読めず、踏み台の 22 番に何も答えない) に起こし直す時
+  (1 時間に 1 回まで・ルータは動いたまま・頁と端末に出します)。
 - **パスワード**は環境変数からだけ読み (コマンドの引数には出しません)、ssh へは一時的な askpass で渡します。
 - **証明書:** CML の証明書は CML 自身が `cml-controller` という名前で出した物なので、ふつうの確かめは通りません。`--save-cert <ファイル>` で
   CML が見せる証明書を保存し (ほかには何も送りません・できれば指紋を CML の物と見比べる)、`CML_CA_FILE=<ファイル>` にするとその 1 枚だけを

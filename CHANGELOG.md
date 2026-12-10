@@ -4,6 +4,7 @@ User-visible changes in each release of rclab-dev/network-xray, newest first. Da
 
 ## Unreleased
 
+- **cml-xray restarts a jump host that has gone away:** when no router has been read for 3 minutes after they had been, and nothing answers on the jump host's port 22 (seen after some hours: nx-jump lost its address on the LAN), cml-xray stops and starts nx-jump alone through the CML API, at most once an hour. The routers keep running; the page and the terminal say so. README (the read-only note) says it.
 - **DeepDive: a hints window.** What is wrong, the change since the kept state and the readings (Hello sent, no neighbor) move to a window you can drag by its title, fold or hide; a Hints button next to Close shows or hides it (on at first). Its place and state last only while the page is open; a narrow screen shows it at the bottom. Long rows wrap, and the rows follow a language switch at once.
 - **DeepDive: the Routing Engine panel** lists the device state as name / value rows under a small heading. A changed OSPF value is a note (yellow), not bad (red): the change can be the fix. In Simple, the panel finds the router's hostname by its name (not the last label of the picture) and is never pushed out of the DeepDive.
 - **The baseline line** reads "Snapshot the state now (change the config, then see the diff)", with a tooltip (every router is kept, only while the page is open, nothing is saved); keeping and clearing draw the panel again at once. The mode button on a Japanese page is 簡易 / 標準.

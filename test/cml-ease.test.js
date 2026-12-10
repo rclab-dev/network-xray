@@ -149,3 +149,54 @@ test('snapshot: routes that keep changing until the time is up -> an error that 
   assert.ok(/the routes kept changing/.test(err.message));
   assert.strictEqual(calls, 1);
 });
+
+test('jump revive: only after the routers were read, then none for 3 minutes, and the jump host does not answer; at most once an hour', async function () {
+  var t = 1000000, read = {}, answers = false, revived = 0;
+  var w = cml.jumpReviveWatch({ every: 0, now: function () { return t; }, routers: function () { return ['r1', 'r2']; },
+    lastRead: function (n) { return read[n] || 0; }, reachable: function () { return Promise.resolve(answers); },
+    revive: function () { revived++; return Promise.resolve(); } });
+  assert.strictEqual(await w.tick(), 'never read', 'booting or no key yet: not this');
+  t += 600000; assert.strictEqual(await w.tick(), 'never read');
+  read.r1 = t; read.r2 = t - 5000;
+  t += 60000; assert.strictEqual(await w.tick(), 'reading', 'read a minute ago');
+  t += 130000; assert.strictEqual(await w.tick(), 'revived', '3 minutes and more since the last read, the jump host silent');
+  assert.strictEqual(revived, 1);
+  t += 600000; assert.strictEqual(await w.tick(), 'waiting an hour');
+  t += 3600000; answers = true; assert.strictEqual(await w.tick(), 'jump answers', 'the jump host answers: the routers are the problem, not it');
+  answers = false; assert.strictEqual(await w.tick(), 'revived');
+  assert.strictEqual(revived, 2);
+  read.r2 = t; t += 1000; assert.strictEqual(await w.tick(), 'reading', 'one router read again is enough');
+});
+
+test('jump revive: a failed restart is said and does not stop the watch; one check at a time', async function () {
+  var t = 5000000, logs = [], release;
+  var w = cml.jumpReviveWatch({ every: 0, now: function () { return t; }, routers: function () { return ['r1']; }, lastRead: function () { return 1; },
+    reachable: function () { return new Promise(function (r) { release = r; }); }, revive: function () { return Promise.reject(new Error('HTTP 403')); },
+    log: function (s) { logs.push(s); } });
+  var first = w.tick();
+  assert.strictEqual(await w.tick(), 'busy');
+  release(false);
+  assert.strictEqual(await first, 'failed');
+  assert.ok(/nx-jump could not be restarted: HTTP 403/.test(logs[0]));
+});
+
+test('restartNode: stop, wait until stopped, start - nx-jump only', async function () {
+  var calls = [], state = 'BOOTED', reads = 0;
+  var api = { put: function (p) { calls.push(p); if (/stop$/.test(p)) setTimeout(function () { state = 'STOPPED'; }, 5); return Promise.resolve(); },
+    get: function (p) { calls.push('GET ' + p); reads++; return Promise.resolve({ state: state }); } };
+  await cml.restartNode(api, 'L1', 'n9', { pollMs: 5 });
+  assert.strictEqual(calls[0], '/labs/L1/nodes/n9/state/stop');
+  assert.strictEqual(calls[calls.length - 1], '/labs/L1/nodes/n9/state/start');
+  assert.ok(calls.every(function (c) { return /\/nodes\/n9/.test(c); }), 'no other node');
+  var stuck = { put: function () { return Promise.resolve(); }, get: function () { return Promise.resolve({ state: 'BOOTED' }); } };
+  await assert.rejects(cml.restartNode(stuck, 'L1', 'n9', { pollMs: 1 }), /did not reach STOPPED/);
+});
+
+test('tcpAnswers: a listening port answers, a closed one does not', async function () {
+  var net = require('net'), srv = net.createServer(function (c) { c.end(); });
+  await new Promise(function (r) { srv.listen(0, '127.0.0.1', r); });
+  var port = srv.address().port;
+  assert.strictEqual(await cml.tcpAnswers('127.0.0.1', port, 2000), true);
+  await new Promise(function (r) { srv.close(r); });
+  assert.strictEqual(await cml.tcpAnswers('127.0.0.1', port, 2000), false);
+});
