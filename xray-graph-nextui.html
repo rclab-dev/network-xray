@@ -255,6 +255,7 @@
     try { localStorage.setItem('nx-lang', lang); } catch(e){}
     if (window.clabXray && window.clabXray.markSynthetic && document.body.classList.contains('nx-synthetic')) window.clabXray.markSynthetic(true, lang);   /* nx_synthetic_badge */
     if (window.__nxPaintProblem) window.__nxPaintProblem(lang);   /* nx_problem_band */
+    document.querySelectorAll('.nx-unread').forEach(function (n) { if (n._nxText) n.textContent = n._nxText(lang === 'ja'); });   /* nx_unread_lang */
     if (window.__nxValidateTick) { window.__nxValidateSig = ''; window.__nxValidateTick(); }   /* nx_netlab_validate */
   }
   function init(){
@@ -401,6 +402,7 @@ window.__xrayGraphBoot = function () {
     if (_ust && _ust.nx_unread) {
       var _uL = 'en'; try { _uL = localStorage.getItem('nx-lang') || 'en'; } catch (e) {}
       var _uja = _uL === 'ja';
+      var _uText = function (_uja) {
       var _umsg = ({
         device: _uja ? 'この機器は network-xray では中を読みません (読むのは FRR・SR Linux・Cisco IOS-XE)。図にだけ出しています。' : 'network-xray does not read inside this device (it reads FRR, SR Linux and Cisco IOS-XE). It is drawn in the topology only.',
         stopped: _uja ? 'コンテナが止まっています。中は読めません。' : 'The container is not running: nothing to read.',
@@ -416,18 +418,23 @@ window.__xrayGraphBoot = function () {
       if (!_ustale && (_ust.nx_unread === 'busy' || _ust.nx_unread === 'paused')) _umsg += _uja ? ' まだ一度も読めていないので、状態は出しません。' : ' It has not been read yet, so no state is shown.';   /* nx_never_read (2026-11-27): never drawn as if read */
       var _uat = (function (t) { try { var d = new Date(t); return isNaN(d) ? (t || '?') : d.toLocaleTimeString(); } catch (e) { return t || '?'; } })(_ust.nx_stale_since);   /* nx_cml_share2: the local time */
       if (_ustale) _umsg += _uja ? ' 下は最後に読めた時 (' + _uat + ') の情報です。' : ' Below is its last good state (' + _uat + '), which may be out of date.';
-      _unote = document.createElement('div'); _unote.className = 'nx-unread'; _unote.textContent = nodeId + ': ' + _umsg;
+        return nodeId + ': ' + _umsg;
+      };
+      _unote = document.createElement('div'); _unote.className = 'nx-unread'; _unote.textContent = _uText(_uja); _unote._nxText = _uText;   /* nx_unread_lang: the language toggle writes it again */
       if (!_ustale) { box.appendChild(_unote); var _ude = document.querySelector('.xray-deep-engine'); if (_ude) _ude.style.display = 'none'; return; }
     }
     /* nx_ios_parse_warnings (2026-10-27): the IOS collector says which outputs it could not read completely (cut by --More--,
        a command the image does not know, an empty answer, VRFs) - shown as a note above the drawing, never guessed */
     if (_ust && _ust.parse_warnings && _ust.parse_warnings.length && !_unote) {
       var _wL = 'en'; try { _wL = localStorage.getItem('nx-lang') || 'en'; } catch (e) {}
-      var _wja = _wL === 'ja', _wn = _ust.parse_warnings.length;
+      var _wText = function (_wja) {   /* nx_unread_lang */
+      var _wn = _ust.parse_warnings.length;
       var _wwhy = { paging: _wja ? '--More-- で切れた' : 'cut by --More--', cli_error: _wja ? 'コマンドが通らない' : 'command not accepted', empty: _wja ? '空の答え' : 'empty answer', vrf: _wja ? 'VRF は未対応' : 'VRFs not read yet', unparsed: _wja ? '読めない行がある' : 'some lines not read' };
       var _wlist = _ust.parse_warnings.map(function (w) { return w.cmd + ' (' + (_wwhy[w.why] || w.why) + ')'; }).join(', ');
       _unote = document.createElement('div'); _unote.className = 'nx-unread';
-      _unote.textContent = nodeId + ': ' + (_wja ? '読めなかった出力が ' + _wn + ' つあります: ' + _wlist + '。下の絵はそれを除いて描いています。' : _wn + ' output' + (_wn > 1 ? 's' : '') + ' could not be read completely: ' + _wlist + '. The drawing below leaves them out.');
+        return nodeId + ': ' + (_wja ? '読めなかった出力が ' + _wn + ' つあります: ' + _wlist + '。下の絵はそれを除いて描いています。' : _wn + ' output' + (_wn > 1 ? 's' : '') + ' could not be read completely: ' + _wlist + '. The drawing below leaves them out.');
+      };
+      _unote.textContent = _wText(_wL === 'ja'); _unote._nxText = _wText;
     }
     /* nx_outside: what the router's configuration uses that network-xray does not read (HSRP, VRRP, NAT, Layer 2) -
        said above the drawing, so the picture is not taken as covering it */
@@ -436,7 +443,8 @@ window.__xrayGraphBoot = function () {
       var _oL = 'en'; try { _oL = localStorage.getItem('nx-lang') || 'en'; } catch (e) {}
       var _oja = _oL === 'ja', _olist = _ust.nx_outside.map(String).join(', ');
       _onote = document.createElement('div'); _onote.className = 'nx-unread';
-      _onote.textContent = nodeId + ': ' + (_oja ? '設定に ' + _olist + ' がありますが、network-xray はこれを読みません (読む範囲の外)。下の絵にこれは出ません。' : 'its configuration uses ' + _olist + ', which network-xray does not read (outside what it reads); the picture below does not show it.');
+      _onote._nxText = function (_oja) { return nodeId + ': ' + (_oja ? '設定に ' + _olist + ' がありますが、network-xray はこれを読みません (読む範囲の外)。下の絵にこれは出ません。' : 'its configuration uses ' + _olist + ', which network-xray does not read (outside what it reads); the picture below does not show it.'); };   /* nx_unread_lang: the language toggle writes it again */
+      _onote.textContent = _onote._nxText(_oja);
     }
     var views = window.clabXray.deepViews(fullCfg, nodeId, { state: window.LIVE_STATES && window.LIVE_STATES[nodeId], focusPrefix: window.XRAY_PROBLEM && window.XRAY_PROBLEM.focus && window.XRAY_PROBLEM.focus.prefix });   /* nx_default_pair */
     var _pL = 'en'; try { _pL = localStorage.getItem('nx-lang') || 'en'; } catch (e) {}

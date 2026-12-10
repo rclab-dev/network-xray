@@ -612,7 +612,9 @@
   var _JA_HEADINGS = [
     { en: 'Router — Internal View', ja: 'ルータの中' },
     { en: 'Routing table', ja: '経路表' }, { en: 'BGP Table', ja: 'BGP の表' }, { en: 'Best-Path Decision', ja: '最良経路の決め方' },
-    { en: 'No routes', ja: '経路なし' }, { en: 'Skin preset', ja: 'スキン' }
+    { en: 'No routes', ja: '経路なし' }, { en: 'Skin preset', ja: 'スキン' },
+    { en: 'Open full editor →', ja: 'エディタで細かく変える →' }, { en: '🎨 Skin', ja: '🎨 スキン' },   /* nx_skin_ja (v1.9.3): the Skin menu */
+    { en: 'Flat / Docs', ja: 'フラット / 文書' }, { en: 'Accessible', ja: '見やすさ重視' }, { en: 'Slate (light)', ja: 'Slate (明るい)' }
   ];
   function _jaHeading(t) {
     var k = String(t == null ? '' : t).trim(), i;

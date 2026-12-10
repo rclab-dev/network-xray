@@ -2718,6 +2718,7 @@ function _xrayHintWinCss() {
   st.textContent =
     "#nx-hint-win{position:absolute;z-index:62;width:max-content;max-width:min(560px,calc(100% - 24px));background:rgba(8,18,26,.96);border:1px solid #e0a84d;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.6);font-size:12px;line-height:1.7;pointer-events:auto}" +
     ".nx-hw-hd{display:flex;align-items:center;gap:8px;padding:4px 8px;background:rgba(224,168,77,.16);border-bottom:1px solid rgba(224,168,77,.5);cursor:move;font:700 12px sans-serif;color:#e0a84d;border-radius:8px 8px 0 0;user-select:none;touch-action:none}" +
+    ".nx-hw-how{font:400 11px sans-serif;color:#a8936a}#nx-hint-win.nx-hw-phone .nx-hw-how{display:none}" +
     ".nx-hw-sp{flex:1}.nx-hw-b{background:none;border:1px solid rgba(224,168,77,.6);border-radius:4px;padding:0 6px;font:400 11px sans-serif;color:#e0c48d;cursor:pointer}" +
     ".nx-hw-bd{padding:6px 10px}.nx-hw-bd>div{white-space:normal;overflow-wrap:anywhere}#nx-hint-win.nx-hw-fold .nx-hw-bd{display:none}" +
     "#nx-hint-win.nx-hw-dock{position:relative;left:auto;top:auto;max-width:none;box-shadow:none;margin:8px 0;z-index:auto}" +
@@ -2779,7 +2780,9 @@ function _xrayHintWinDockPut(w, host) {
     w.style.left = ""; w.style.top = "";
   } else { w.style.marginLeft = ""; w.style.width = ""; }
   var hd = w.querySelector(".nx-hw-hd"), ja = _xrayOspfIfJa();
-  if (hd && !w.classList.contains("nx-hw-phone")) hd.title = dockAt ? (ja ? "ドラッグで図の上へ動かせます" : "Drag to move it onto the drawing") : (ja ? "ダブルクリックで図の下に戻す" : "Double-click to put it back under the drawing");
+  var how = dockAt ? (ja ? "ドラッグで図の上へ動かせます" : "Drag to move it onto the drawing") : (S.free ? (ja ? "ダブルクリックで図の下に戻す" : "Double-click to put it back under the drawing") : "");
+  if (hd && !w.classList.contains("nx-hw-phone")) hd.title = how;
+  var hw = w.querySelector(".nx-hw-how"); if (hw && hw.textContent !== how) hw.textContent = how;   /* nx_hintwin_how: said on the bar too, not only in the tip */
   return !!dockAt;
 }
 function _xrayHintWinRender(panel, hint, ja) {
@@ -2790,7 +2793,7 @@ function _xrayHintWinRender(panel, hint, ja) {
   if (!w) {
     w = document.createElement("div");
     w.id = "nx-hint-win";
-    w.innerHTML = '<div class="nx-hw-hd"><span class="nx-hw-t"></span><span class="nx-hw-sp"></span><button type="button" class="nx-hw-b" data-act="fold"></button><button type="button" class="nx-hw-b" data-act="off"></button></div><div class="nx-hw-bd"></div>';
+    w.innerHTML = '<div class="nx-hw-hd"><span class="nx-hw-t"></span><span class="nx-hw-how"></span><span class="nx-hw-sp"></span><button type="button" class="nx-hw-b" data-act="fold"></button><button type="button" class="nx-hw-b" data-act="off"></button></div><div class="nx-hw-bd"></div>';
     _xrayHintWinWire(w);
   }
   var dockAt = _xrayHintWinDockPut(w, host);   /* nx_hintwin_dock */
@@ -2827,8 +2830,30 @@ function _xrayHintWinRender(panel, hint, ja) {
   tg.setAttribute("aria-pressed", S.on ? "true" : "false");
   var tgHost = (cl && cl.offsetParent) || host;
   if (tg.parentElement !== tgHost) tgHost.appendChild(tg);
-  if (cl) { tg.style.top = (cl.offsetTop + Math.max(0, (cl.offsetHeight - tg.offsetHeight) / 2)) + "px"; tg.style.left = Math.max(4, cl.offsetLeft - tg.offsetWidth - 10) + "px"; }
-  else { tg.style.top = "8px"; tg.style.right = "8px"; }
+  _xrayHintTgPlace();
+  if (!window._nxHintResizeWired) {   /* nx_hintwin_resize (v1.9.3): the page width changed (window resized, phone turned) - the window's
+     width / place and the button follow at once, not at the next state */
+    window._nxHintResizeWired = true;
+    var _rt = 0;
+    window.addEventListener("resize", function () {
+      clearTimeout(_rt);
+      _rt = setTimeout(function () {
+        var w2 = document.getElementById("nx-hint-win"); if (!w2 || !w2._nxHost || !w2._nxHost.isConnected) return;
+        w2.classList.toggle("nx-hw-phone", window.innerWidth < 600);
+        var docked = _xrayHintWinDockPut(w2, w2._nxHost), S2 = _xrayHintWinState();
+        if (!docked && !w2.classList.contains("nx-hw-phone")) { if (S2.x == null) _xrayHintWinPlace(); else { var h2 = w2._nxHost; S2.x = Math.min(S2.x, Math.max(0, h2.clientWidth - w2.offsetWidth)); S2.y = Math.min(S2.y, Math.max(0, h2.clientHeight - w2.offsetHeight)); w2.style.left = S2.x + "px"; w2.style.top = S2.y + "px"; } }
+        _xrayHintTgPlace();
+      }, 120);
+    });
+  }
+}
+/* the on / off button sits just left of Close */
+function _xrayHintTgPlace() {
+  var tg = document.getElementById("nx-hint-tg"); if (!tg) return;
+  var cl = (tg.parentElement && tg.parentElement.querySelector(".xray-focus-close")) || document.querySelector(".xray-focus-close");
+  if (cl && cl.offsetParent === tg.offsetParent) { tg.style.right = ""; tg.style.left = "0px";   /* measure its own width where it is not squeezed */
+    tg.style.top = (cl.offsetTop + Math.max(0, (cl.offsetHeight - tg.offsetHeight) / 2)) + "px"; tg.style.left = Math.max(4, cl.offsetLeft - tg.offsetWidth - 10) + "px"; }
+  else { tg.style.left = ""; tg.style.top = "8px"; tg.style.right = "8px"; }
 }
 function _xrayHintWinApply() {
   var S = _xrayHintWinState(), w = document.getElementById("nx-hint-win"), tg = document.getElementById("nx-hint-tg");
@@ -2868,6 +2893,7 @@ function _xrayHintWinRelabel() {
     w.querySelector('[data-act="off"]').textContent = ja ? "✕ 消す" : "✕ hide";
   }
   if (tg) tg.textContent = ja ? "💡 ヒント" : "💡 Hints";
+  if (w && w._nxHost) _xrayHintWinDockPut(w, w._nxHost);   /* nx_hintwin_how: the bar's words in the new language */
   _xrayHintWinApply();
 }
 function _xrayHintWinWire(w) {
@@ -2890,6 +2916,7 @@ function _xrayHintWinWire(w) {
       var y0 = Math.min(Math.max(0, host.clientHeight - w.offsetHeight), Math.max(0, ev.clientY - hr.top - 12));
       w.style.left = x0 + "px"; w.style.top = y0 + "px"; S0.x = x0; S0.y = y0;
       hd.title = _xrayOspfIfJa() ? "ダブルクリックで図の下に戻す" : "Double-click to put it back under the drawing";
+      var hw0 = w.querySelector(".nx-hw-how"); if (hw0) hw0.textContent = hd.title;
     }
     drag = { id: ev.pointerId, dx: ev.clientX - w.offsetLeft, dy: ev.clientY - w.offsetTop };
     try { hd.setPointerCapture(ev.pointerId); } catch (_e) {}
@@ -3569,7 +3596,7 @@ function _xrayDiffLines(s) {
   var t = res.at, hh = ("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2) + ":" + ("0" + t.getSeconds()).slice(-2);
   var out = [{ cls: "re-diff-title", style: "color:#7facc9;font-weight:700", text: (ja ? "覚えた時 (" + hh + ") との差" : "Diff since the snapshot (" + hh + ")") +
     " &nbsp;" + btn("_xrayDiffKeep", ja ? "今で覚え直す" : "retake", tip) + " · " + btn("_xrayDiffClear", ja ? "解除" : "clear") }];
-  if (res.none) { out.push({ cls: "re-diff-none", style: "padding-left:1.2em;color:#39ff14", text: ja ? "(none) 覚えた時と同じ" : "(none) no change since the snapshot" }); return out; }
+  if (res.none) { out.push({ cls: "re-diff-none", style: "padding-left:1.2em;color:#39ff14", text: ja ? "差は無し (覚えた時と同じ)" : "(none) no change since the snapshot" }); return out; }
   /* folded by default when there are many (the owner 11-13): the first FEW (causes first), then "▸ N more" opens the rest;
      open / closed is kept while the page is open (window._xrayDiffOpen), for every router */
   var col = { bad: "#ff4444", good: "#39ff14", note: "#ffcc00" }, FEW = 3, MAX = 50;
@@ -12361,13 +12388,15 @@ function _xrayUnifiedMount(config) {
     document.head.appendChild(st);
   }
   /* nx_deep_mode_label_ja (v1.9.3): the mode names are the page's own words, not device output = Japanese on a Japanese page */
+  /* nx_mode_tip (v1.9.3): the button names the mode shown now - its tip says so, and what a click does */
+  var _modeTip = function (m) { var ja = _xrayOspfIfJa(); return m === "simple" ? (ja ? "今は簡易。押すと標準に切り替え" : "Simple now - click for Standard") : (ja ? "今は標準。押すと簡易に切り替え" : "Standard now - click for Simple"); };
   var _modeLabel = function (m) { var ja = _xrayOspfIfJa(); return "DeepDive: " + (m === "simple" ? (ja ? "簡易" : "Simple") : (ja ? "標準" : "Standard")); };
   var _tgOld = document.getElementById("xray-deep-mode-toggle");
-  if (_tgOld) _tgOld.textContent = _modeLabel(xrayDeepMode());   /* the page language may have changed since */
+  if (_tgOld) { _tgOld.textContent = _modeLabel(xrayDeepMode()); _tgOld.title = _modeTip(xrayDeepMode()); }   /* the page language may have changed since */
   if (!window._xrayModeLangObs && typeof MutationObserver !== "undefined") {   /* the page's language switch (html lang) relabels at once */
     window._xrayModeLangObs = new MutationObserver(function () {
       var t = document.getElementById("xray-deep-mode-toggle");
-      if (t) t.textContent = _modeLabel(xrayDeepMode());
+      if (t) { t.textContent = _modeLabel(xrayDeepMode()); t.title = _modeTip(xrayDeepMode()); }
       try { _xrayHintWinRelabel(); } catch (_e) {}
       try { [].forEach.call(document.querySelectorAll(".xray-focus-close .xfc-t"), function (t) { t.textContent = _xrayOspfIfJa() ? "閉じる" : "Close"; }); } catch (_e4) {}   /* nx_close_lang */
       try {   /* the "Powered by" link carries the page language too */
@@ -12382,13 +12411,13 @@ function _xrayUnifiedMount(config) {
     var tg = document.createElement("button");
     tg.id = "xray-deep-mode-toggle";
     tg.className = "xray-deep-mode-toggle";
-    tg.textContent = _modeLabel(xrayDeepMode());
+    tg.textContent = _modeLabel(xrayDeepMode()); tg.title = _modeTip(xrayDeepMode());
     tg.onclick = function() {
       var nm = xrayDeepMode() === "simple" ? "normal" : "simple";
       try {
         localStorage.setItem("routecrush_deepdive_mode", nm);
       } catch (e) {}
-      tg.textContent = _modeLabel(nm);
+      tg.textContent = _modeLabel(nm); tg.title = _modeTip(nm);
       window._xrayUnifiedLastSig = null;
       _xrayUnifiedMount(config);
       if (window.applyXrayState && window._lastXrayState) {
@@ -13827,6 +13856,7 @@ function _xrayRenderLinkStatus(d, qid) {
     if (!re) return;
     var m = re.querySelector(".nx-re-more"), n = on && re.scrollHeight > re.clientHeight + 2 ? reMoreCount(re) : 0;
     if (!n) { if (m) m.remove(); return; }
+    if (m && m.style.display) m.style.display = "";
     if (!m) {
       m = document.createElement("div"); m.className = "nx-re-more";
       m.style.cssText = "position:sticky;bottom:0;margin-top:2px;padding:1px 0;text-align:center;font-size:11px;color:#7facc9;background:#04121c;border-top:1px solid #1f3a4d;cursor:pointer";
@@ -13842,7 +13872,7 @@ function _xrayRenderLinkStatus(d, qid) {
   function capRt(de) {
     var rt = document.getElementById("de-routing-panel"), re = document.getElementById("de-re-panel");
     if (!rt) return;
-    var reMore = re && re.querySelector(".nx-re-more"); if (reMore) reMore.remove();   /* nx_re_more: measure without it */
+    var reMore = re && re.querySelector(".nx-re-more"); if (reMore) reMore.style.display = "none";   /* nx_re_more: measure without it (hidden, not re-made: a click must not land on a line that is being replaced) */
     var had = rt.classList.contains("nx-rt-cap"), hadRe = !!(re && re.classList.contains("nx-re-cap")), reScroll = hadRe || (re && re.classList.contains("nx-re-link")) ? re.scrollTop : 0;   /* nx_re_more: the left-link cap keeps the place too */
     var hadTop = rt.classList.contains("nx-rt-top");
     if (had) { rt.style.removeProperty("max-height"); rt.style.removeProperty("overflow-y"); }   /* measure the CSS place */
