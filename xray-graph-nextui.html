@@ -1112,8 +1112,12 @@ window.__initNeXtOverview = function (data) {
       else window.__nxSolvedSince = 0;
       r.solved = !!(r.defined && r.ok && window.__nxSolvedSince && (Date.now() - window.__nxSolvedSince >= hold));
       window.__nxSolvedLast = r;                 // for debugging: {defined, ok, results, solved}
+      var _nxWas = window.__nxSolved;
       window.__nxSolved = !!r.solved;
       nxSolvedPaint();
+      /* nx_solved_redraw (v1.9.3): Solved came or went - draw the open DeepDive again with the last state, so the Hints heading
+         ("✓ Solved" / "What's wrong") follows now, not only when the routers change */
+      if (_nxWas !== window.__nxSolved && window._lastXrayState && typeof window.applyXrayState === "function" && document.body.classList.contains("is-xray-deep")) { try { window.applyXrayState(window._lastXrayState); } catch (e2) {} }
     } catch (e) {}
   };
   /* nx_netlab_validate (2026-10-15): window.XRAY_VALIDATE (clab-xray-collect.js --validate, from the netlab lab's
