@@ -41,7 +41,7 @@ Linux の `git` で、`/mnt/c/...` ではなく Linux のホーム (`~`) に clo
 
 ## 動かす
 
-**やり方 A: `xray.sh`** (例題のラボを作り、読み、ポート 8080 で画面を出す):
+**やり方 A: `xray.sh`** (例題のラボを作り、状態を取得し、ポート 8080 で画面を出す):
 
 ```bash
 ./xray.sh examples/q21-bgp-lp/q21.clab.yml
@@ -95,15 +95,15 @@ Docker Desktop なら、代わりにそのディストリビューションの W
 
 ### コンテナのノードには入れ子の仮想化は要らない
 
-network-xray が読むルータはコンテナです: FRR (`frrouting/frr`)、Nokia SR Linux (`nokia_srlinux`)、Cisco IOL (`cisco_iol`)。
+network-xray が状態を取得するルータはコンテナです: FRR (`frrouting/frr`)、Nokia SR Linux (`nokia_srlinux`)、Cisco IOL (`cisco_iol`)。
 WSL2 の中で普通のコンテナとして動き、入れ子の仮想化 / KVM は要りません。KVM が要るのは VM の containerlab の kind
-(例: `cisco_c8000v`、`cisco_csr1000v`) だけで、network-xray はそれらを読みません (描くだけ)。Cisco IOL に KVM が要らないことは、
+(例: `cisco_c8000v`、`cisco_csr1000v`) だけで、network-xray はそれらの状態を取得しません (描くだけ)。Cisco IOL に KVM が要らないことは、
 containerlab の `cisco_iol` の kind の説明によります。**(ここでは未確認)**
 
 ### Cisco IOL のノードが "not ready yet" のまま
 
-IOL のノードは SSH で読みます。collector は containerlab のラベルで各ノードのコンテナを見つけ、`docker inspect` が返す
+IOL のノードは SSH で状態を取得します。collector は containerlab のラベルで各ノードのコンテナを見つけ、`docker inspect` が返す
 管理の IP に繋ぐので、Linux 側からラボの管理のネットワークに届く必要があります。ディストリビューションの中の Docker Engine なら
 Linux と同じです。Docker Desktop ではコンテナが Docker Desktop の VM の中で動くので、ディストリビューションから管理の
 ネットワークに届かないことがあります。**(未確認)**
-FRR と SR Linux は `docker exec` で読むので、影響を受けません。
+FRR と SR Linux は `docker exec` で状態を取得するので、影響を受けません。

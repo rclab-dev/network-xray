@@ -1,6 +1,6 @@
-# cml-pack: 自分の CML のラボを X-Ray と答え合わせ付きで配る
+# cml-pack: 自分の CML のラボを X-Ray と答え合わせ付きで配布する
 
-Cisco CML で障害を仕込んだラボと、直した版のラボがあれば、`cml-pack` がその 2 つのラボのファイルから配れるフォルダを 1 つ作ります。
+Cisco CML で障害を仕込んだラボと、直した版のラボがあれば、`cml-pack` がその 2 つのラボのファイルから配布できるフォルダを 1 つ作ります。
 受け取った人は自分の CML に取り込み、コンソールで解きます。network-xray を使う人には X-Ray の画面が出て、直せば **✓ Solved** が付きます。
 あなたのラボは変えません。どこにも送りません (全部あなたの PC と あなたの CML の間で動きます)。
 
@@ -34,19 +34,19 @@ node scripts/cml-pack.js build    mylab --out mylab-handout                # 4. 
 ほかの名前 (`mylab`・`mylab-handout`) は cml-pack が作るフォルダなので、そのままで構いません。
 
 **1. mgmt。** CML から 2 つのラボを書き出します (**Lab → Download Lab**)。壊れた版と直した版で 1 つずつです。
-同じラボ (ノードとリンクが同じ・違うのは設定だけ) にしてください。`mgmt` は network-xray がルータを読むための物を足します:
+同じラボ (ノードとリンクが同じ・違うのは設定だけ) にしてください。`mgmt` は network-xray がルータの状態を取得するための物を足します:
 X-Ray 用の中継ノード `nx-jump` (ジャンプホスト・Alpine・あなたの鍵だけ・パスワードなし)・スイッチ `nx-mgmt`・`nx-lan` (LAN への External Connector)・
 各ルータの管理用インターフェース (管理用の独立した経路表 = VRF `MGMT` の中 = 管理の経路はラボのルーティング表に混ざりません)。自動で選ぶ物:
 
 - インターフェース: ラボが `Ethernet0/0` を使っていなければそれ、使っていれば使っていない最後のインターフェース (`--mgmt-port r1=Ethernet1/3` で選べます)
 - ネットワーク: `172.31.255.0/24`。ラボが使っていれば下の `172.31.x.0/24` (`--mgmt-net`)
-- network-xray がルータに入るログイン: `admin` / `admin` (`--ios-password`)。nx-jump は鍵でしか入れないので、このログインには nx-jump 越しでしか届きません。ラボの設定に自分の `username` / `line vty` があるルータは、それを残して管理用のインターフェースと SSH だけを足します (cml-xray はそのログインで入る = `NX_IOS_USER` / `NX_IOS_PASSWORD`・配るフォルダの README にも出ます)。`--login add` で network-xray の admin のログインを足す形に、`--login stop` で止める形にできます
+- network-xray がルータに入るログイン: `admin` / `admin` (`--ios-password`)。nx-jump は鍵でしか入れないので、このログインには nx-jump 越しでしか届きません。ラボの設定に自分の `username` / `line vty` があるルータは、それを残して管理用のインターフェースと SSH だけを足します (cml-xray はそのログインで入る = `NX_IOS_USER` / `NX_IOS_PASSWORD`・配布用のフォルダの README にも出ます)。`--login add` で network-xray の admin のログインを足す形に、`--login stop` で止める形にできます
 
 止まる時 (理由を 1 行で出します): ルータが既に `MGMT` という VRF を使っている・2 つのファイルが同じラボでない・CML-Free の台数を超える
 (CML 2.11 から ネットワーク機器 5 台。2.10 までは nx-jump 込みで 5 台 = `--cml 2.10`。有料の CML は `--max-nodes`)。
 あなたが直した設定の行も、ルータごとに出します。
 
-**2. snapshot。** `mylab/broken.yaml` を CML に取り込んで Start し、1 つ目の `snapshot` を打ちます。全部のルータが読めて経路が 30 秒変わらなくなるまで
+**2. snapshot。** `mylab/broken.yaml` を CML に取り込んで Start し、1 つ目の `snapshot` を打ちます。全部のルータの状態を取得できて経路が 30 秒変わらなくなるまで
 cml-xray を動かし、その状態を `mylab/states/broken.js` に残して自分で止まります。
 (cml-xray を自分で動かした時は、CML でラボを Stop すれば cml-xray も止まります。Ctrl+C でも止まります。)そのラボを止め、`mylab/solved.yaml` を取り込んで Start し、2 つ目を打ちます。
 `NX_JUMP_KEY` に秘密鍵のファイル (横に `.pub`) を入れておけば、cml-xray が公開鍵を nx-jump に入れます。証明書 (`--save-cert` を 1 回 → `CML_CA_FILE`) は
@@ -79,7 +79,7 @@ r1 の管理の行を次の番号で写します。これらのノード無し�
 ## しないこと
 
 - CML や IOS のイメージは入れません (ラボのファイルはノードの種類の名前だけ)。受け取る人は自分の CML が要ります (CML-Free で動きます)。
-- CML の中のあなたのラボは変えません。`mgmt` と `build` はファイルだけ、`snapshot` は読むだけ (show のコマンドと API の GET) で、変えるのは cml-xray と同じく nx-jump の鍵の 1 行だけです。
-- network-xray が読むのは IOS のノード (`iol-xe`・`ioll2-xe`・`iosv`・`iosvl2`・`csr1000v`・`cat8000v`) です。ほかは描くだけで読みません。
+- CML の中のあなたのラボは変えません。`mgmt` と `build` はファイルだけ、`snapshot` は読み取り専用 (show のコマンドと API の GET) で、変えるのは cml-xray と同じく nx-jump の鍵の 1 行だけです。
+- network-xray が状態を取得するのは IOS のノード (`iol-xe`・`ioll2-xe`・`iosv`・`iosvl2`・`csr1000v`・`cat8000v`) です。ほかは描くだけで状態は取得しません。
 
 Cisco とは関係がなく、Cisco の承認も受けていません。Cisco・CML・IOS は Cisco Systems, Inc. の商標です。

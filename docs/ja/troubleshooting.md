@@ -148,7 +148,7 @@ node.js not found (needed to collect router state)
 error: unable to create file test/fixtures/...: Filename too long
 ```
 
-**原因。** 試験の資料のパスに長い物があり (110 字ほどまで)、Windows は長いパスを許す設定にしないとパス全体を 260 字までに限ります。
+**原因。** テスト用データのパスに長い物があり (110 字ほどまで)、Windows は長いパスを許す設定にしないとパス全体を 260 字までに限ります。
 
 **対処。** Windows では、WSL2 の中で Linux の `git` で clone するのが勧める形です ([Windows (WSL2) で動かす](windows-wsl2.md))。
 Git for Windows で clone するなら、`git config --global core.longpaths true` を打ってから clone し直すか、短いフォルダ
@@ -199,11 +199,11 @@ containerlab の `sudo` も省けます: `SUDO= ./xray.sh ...`。
   r1 not ready yet (IOL is booting, SSH not up yet) - retrying
 ```
 
-読めるようになるまで、画面ではルータが灰色です。
+状態を取得できるようになるまで、画面ではルータが灰色です。
 
-**原因。** Cisco IOL のノードは SSH で読みます。IOL の起動には 1 分ほどかかり、SSH が応えるまでは
-読む物がありません。collector は読み直しを続け、ルータが応えると `  r1 collect OK again (after N failure(s))` と
-出します。IOL のノードは 10 秒ごとに読む (`NX_IOS_INTERVAL=<seconds>` で変えられます) ので、
+**原因。** Cisco IOL のノードは SSH で状態を取得します。IOL の起動には 1 分ほどかかり、SSH が応えるまでは
+取得する物がありません。collector は取得し直しを続け、ルータが応えると `  r1 collect OK again (after N failure(s))` と
+出します。IOL のノードは 10 秒ごとに取得する (`NX_IOS_INTERVAL=<seconds>` で変えられます) ので、
 FRR より少しゆっくり画面が追いつきます。
 
 **対処。** 待ちます。いつまでも上がらない時は、`docker ps -a` でコンテナを、
@@ -223,7 +223,7 @@ FRR より少しゆっくり画面が追いつきます。
 ```
 
 **原因。** FRR のルータも起動の後に少し時間がかかることがあります。`xray.sh` はそれを待ち、FRR がきちんと立ち上がらなかった時は
-FRR を立て直します。FRR が動くまでは、そのルータは読めません。
+FRR を再起動します。FRR が動くまでは、そのルータは読めません。
 
 **対処。** 待ちます。それでも駄目な時は `xray.sh` が
 `==> <container>: FRR is still not running. Try: docker exec <container> /usr/lib/frr/watchfrr.sh restart all` と出すので、そのコマンドを動かします。
@@ -239,7 +239,7 @@ FRR を立て直します。FRR が動くまでは、そのルータは読めま
 
 画面でそのノードをクリックすると `network-xray does not read inside this device (it reads FRR, SR Linux and Cisco IOS-XE). It is drawn in the topology only.` と出ます。
 
-**原因。** collector は、ノードの containerlab の `kind` で読み方を選びます: `nokia_srlinux` (SR Linux)、
+**原因。** collector は、ノードの containerlab の `kind` で取得の方法を選びます: `nokia_srlinux` (SR Linux)、
 `cisco_iol` (Cisco IOL)、それ以外はすべて FRR。`vtysh` の無いノード (例えば Alpine のホストや
 他のベンダーのイメージ) は状態を取得できない (未対応) ので、トポロジには描きますが DeepDive (ルータをクリックすると開く、ルータの中を見る欄) はありません。
 
@@ -248,7 +248,7 @@ FRR を立て直します。FRR が動くまでは、そのルータは読めま
 <a id="routes-do-not-show"></a>
 ## 経路が出ない
 
-**出ること。** ルータは読めている (灰色ではない) のに、DeepDive の経路表や BGP の表が空、またはリンクに OSPF / BGP の色が付かない。
+**出ること。** ルータは状態を取得できている (灰色ではない) のに、DeepDive の経路表や BGP の表が空、またはリンクに OSPF / BGP の色が付かない。
 
 OSPF / BGP の色は、ルータの DeepDive のトンネルに付きます。OSPF: ネイバーが立ち上がる途中は橙 (Init = 点線・2-Way = 実線)、
 ExStart から先は緑 (ExStart / Exchange / Loading = 点線・Full = 実線)。BGP: Established なら紫・そうでない時は薄い紫。
@@ -269,7 +269,7 @@ ExStart から先は緑 (ExStart / Exchange / Loading = 点線・Full = 実線)�
    docker exec clab-<lab>-r1 vtysh -c 'show ip ospf neighbor json'
    ```
 
-   SR Linux (collector が読むのと同じ物):
+   SR Linux (collector が取得するのと同じ物):
 
    ```
    docker exec clab-<lab>-<node> sr_cli 'info from state network-instance default route-table ipv4-unicast'
@@ -282,11 +282,11 @@ ExStart から先は緑 (ExStart / Exchange / Loading = 点線・Full = 実線)�
 
    ルータ自身にも経路やネイバーが無ければ、原因はラボの方です。設定を見ます
    (`docker exec -it clab-<lab>-r1 vtysh -c 'show running-config'`)。
-3. 取得しない (未対応の) 物があります: FRR の IPv6 の BGP の表 ([FAQ](faq.md#ipv6-は読みますか)) と、Cisco IOL の VRF
-   ([FAQ](faq.md#vrf-には対応していますか))。SR Linux は `default` の network-instance だけを読みます。FRR では、VRF のボタンで
+3. 取得しない (未対応の) 物があります: FRR の IPv6 の BGP の表 ([FAQ](faq.md#ipv6-の状態は取得しますか)) と、Cisco IOL の VRF
+   ([FAQ](faq.md#vrf-には対応していますか))。SR Linux は `default` の network-instance だけを取得します。FRR では、VRF のボタンで
    1 度に 1 つの VRF を見ます。
 4. ルータは答えるのに画面が空のままなら、network-xray のログを見て (コンテナでは
-   `docker logs <network-xray のコンテナ> 2>&1 | tail -30`: 読むコンテナ `clab-<lab>-*` の名前が出る)、両方を付けて issue を開いてください。
+   `docker logs <network-xray のコンテナ> 2>&1 | tail -30`: 状態を取得するコンテナ `clab-<lab>-*` の名前が出る)、両方を付けて issue を開いてください。
 
 <a id="old-state-after-the-lab-is-destroyed"></a>
 ## ラボを消した後に古い状態が残る
@@ -299,9 +299,9 @@ ExStart から先は緑 (ExStart / Exchange / Loading = 点線・Full = 実線)�
 
 画面には `The container is not running: nothing to read.` と出ます。しばらく応答しなくなったルータでは
 `  r1 cannot be read: no answer - showing its last good state as stale` と出て、画面では古い状態に
-最後に読めた時刻の印が付きます。
+最後に取得できた時刻の印が付きます。
 
-**原因。** collector は毎秒ラボを読み (`--interval` で変えられる・Cisco IOL はもっと間を空ける)、状態が変わった時だけリポジトリのフォルダの `xray-states.js` を書き直します。
+**原因。** collector は毎秒ラボの状態を取得し (`--interval` で変えられる・Cisco IOL はもっと間を空ける)、状態が変わった時だけリポジトリのフォルダの `xray-states.js` を書き直します。
 collector が動いている間にラボを消した (またはコンテナが止まった) 時は、読む物がもう残っていません。
 `xray-states.js` は止めても消えないので、次に動かして書き直されるまで、最後に動かしたラボの状態が残ります。
 

@@ -2,7 +2,7 @@
 
 # CML で cml-xray を使う時の FAQ (よくある質問)
 
-Cisco Modeling Labs (CML) のラボで X-Ray (`cml-xray.js`) を使う時の よくある質問です。network-xray v1.9.3 の動きです。エラーの文は見出しにそのまま書いてあるので、出た文で探してください (Ctrl+F)。`--check` の番号 ([C1]〜[C9]) から引く時は 目次の下の表を。
+Cisco Modeling Labs (CML) のラボで X-Ray (`cml-xray.js`) を使う時の よくある質問です。network-xray v1.9.3 の動きです。エラーメッセージは見出しにそのまま書いてあるので、出たメッセージで探してください (Ctrl+F)。`--check` の番号 ([C1]〜[C9]) から引く時は 目次の下の表を。
 
 自分の CML のラボを配る作り方は [cml-pack](cml-pack.md) を、README の [Cisco CML2](../../README.md#cisco-cml2-cml-free-でも) の節も見てください。
 
@@ -16,7 +16,7 @@ Cisco とは関係がありません (Cisco が認めた物でもありません
   - [5. 自分のラボでも使える?](#q5)
   - [6. 要る物は?](#q6)
 - **B. 準備 (1 回だけ)**
-  - [7. Node.js と git の入れ方と確かめ方 (`node` / `git` が見つからないと出る)](#q7)
+  - [7. Node.js と git のインストールと確認 (`node` / `git` が見つからないと出る)](#q7)
   - [8. git が使えない・会社の PC で GitHub に届かない](#q8)
   - [9. X-Ray のフォルダはどこ? バージョンの確かめ方は?](#q9)
   - [10. [C9] 鍵 (`nx_jump`) の作り方と、失敗した時](#q10)
@@ -80,9 +80,9 @@ Cisco とは関係がありません (Cisco が認めた物でもありません
 
 - ルータには `show` コマンドを送って状態を取得するだけです。設定は変えません。CML の API も取得するだけ (GET) です。
 - 読んだ物は、自分の PC の画面 (`http://127.0.0.1:8710/`) に出すだけです。外のサービスには送りません。
-- パスワードは保存しません。`--setup` が覚えるのは CML の IP アドレス・ユーザ・証明書のファイル・鍵のファイルの場所だけです (`~/.network-xray/cml.json`)。
+- パスワードは保存しません。`--setup` が保存するのは CML の IP アドレス・ユーザ・証明書のファイル・鍵のファイルの場所だけです (`~/.network-xray/cml.json`)。
 - ラボを変えるのは 1 か所だけ: X-Ray 用の中継ノード `nx-jump` (ジャンプホスト) の設定にある `<your public key>` を、あなたの公開鍵に置き換えます (その時 nx-jump だけを作り直します = Wipe → Start)。
-- `nx-jump` は、PC からルータの管理用インターフェース (`Ethernet0/0`) に届くための小さな Linux ノードです。パスワードでは入れず、あなたの鍵だけで入れます。要らなければ nx-jump の無いラボ (cml-pack が作る `lab-plain.yaml` 等) を使ってください。
+- `nx-jump` は、PC からルータの管理用インターフェース (`Ethernet0/0`) に届くための小さな Linux ノードです。パスワードでは入れず、あなたの鍵だけで接続できます。要らなければ nx-jump の無いラボ (cml-pack が作る `lab-plain.yaml` 等) を使ってください。
 
 ### <a id="q2"></a>2. どの CML で動く? CML-Free で足りる? PC の要件と費用は?
 
@@ -93,8 +93,8 @@ PC の要件は CML (CML-Free) の要件のとおりです。X-Ray の側は Nod
 
 社内ネットワークでは確かめていません。見分け方だけ書きます。
 
-- PC のブラウザで CML の画面が開けば、PC から CML には届いています (`--check` の [C1])。
-- X-Ray はそのほかに、`nx-jump` がネットワークから IP アドレス (DHCP) をもらい、PC からその IP アドレスに SSH で届く必要があります。社内ネットワークではこれが出来ないことがあります。`node cml-xray.js --check --lab "<ラボ名>"` の [C8] (nx-jump があるか) と、その後の起動時のメッセージで分かります。
+- PC のブラウザで CML の画面が開けば、PC から CML に接続できています (`--check` の [C1])。
+- X-Ray はそのほかに、`nx-jump` がネットワークから IP アドレス (DHCP) を取得し、PC からその IP アドレスに SSH で届く必要があります。社内ネットワークではこれが出来ないことがあります。`node cml-xray.js --check --lab "<ラボ名>"` の [C8] (nx-jump があるか) と、その後の起動時のメッセージで分かります。
 - 出来ない時の相談先は、その CML とネットワークの管理者です。X-Ray なしなら CML の画面だけで使えます。
 
 ### <a id="q4"></a>4. 研修や授業で使える?
@@ -114,7 +114,7 @@ X-Ray なし = CML だけ。
 
 ## B. 準備 (1 回だけ)
 
-### <a id="q7"></a>7. Node.js と git の入れ方と確かめ方 (`node` / `git` が見つからないと出る)
+### <a id="q7"></a>7. Node.js と git のインストールと確認 (`node` / `git` が見つからないと出る)
 
 Node.js は nodejs.org の LTS を、git は git-scm.com から入れます。入れた後、新しいターミナル (PowerShell) で `node -v` と `git --version` がバージョンを表示すれば OK です。インストール前に開いていたターミナルでは見つからないことがあるので、ターミナルを開き直してください。
 
@@ -136,7 +136,7 @@ GitHub の network-xray の Releases から、版 (例 v1.9.3) の「Source code
 
 ### <a id="q11"></a>11. Windows (PowerShell) と Mac / Linux での書き方の違いは?
 
-`--setup` を使えば、環境変数を打つ場面はほとんど無くなります。
+`--setup` を使えば、環境変数を設定する場面はほとんど無くなります。
 
 ### <a id="q12"></a>12. コマンドに出てくる `<…>` はどう打つ?
 
@@ -150,7 +150,7 @@ GitHub の network-xray の Releases から、版 (例 v1.9.3) の「Source code
 
 ### <a id="q14"></a><a id="c7"></a>14. [C7] `5 of 5 … node licenses are in use` / `other labs are running` と出る
 
-他のラボが動いています。CML で止めてください (CML-Free は全部のラボの台数を数えます・2.11 は機器と補助を別に数える)。`--check` では [C7] に出ます。
+他のラボが動いています。CML で停止してください (CML-Free は全部のラボの台数を数えます・2.11 は機器と補助を別に数える)。`--check` では [C7] に出ます。
 
 ### <a id="q15"></a><a id="c5"></a>15. [C5] `CML labs are titled "…"` (同じ名前のラボが 2 つ) と出る
 
@@ -170,7 +170,7 @@ GitHub の network-xray の Releases から、版 (例 v1.9.3) の「Source code
 
 ### <a id="q19"></a>19. `nx-jump` / `nx-mgmt` / `nx-lan` は何? `Ethernet0/0` を触ってしまった
 
-`lab.yaml` にある X-Ray 用の物です (nx-jump・管理用スイッチ・ローカルネットワークへの外部接続 = External Connector)。各ルータの `Ethernet0/0` は管理用インターフェースで、**問題用のインターフェースは `Ethernet0/1` から**です。`Ethernet0/0` を変えると X-Ray がそのルータの状態を取得できなくなります。戻すには、そのルータの `Ethernet0/0` を元の設定 (取り込んだ時の物) に戻すか、ラボを Wipe して取り込み直してください。
+`lab.yaml` にある X-Ray 用の構成要素です (nx-jump・管理用スイッチ・ローカルネットワークへの外部接続 = External Connector)。各ルータの `Ethernet0/0` は管理用インターフェースで、**問題用のインターフェースは `Ethernet0/1` から**です。`Ethernet0/0` を変えると X-Ray がそのルータの状態を取得できなくなります。戻すには、そのルータの `Ethernet0/0` を元の設定 (取り込んだ時の設定) に戻すか、ラボを Wipe して取り込み直してください。
 
 ### <a id="q20"></a>20. Start してからどれくらいで使える? `still booting (no SSH yet) - waiting` と出る
 
@@ -188,7 +188,7 @@ CML の IP アドレスだけです (例 `192.0.2.10`)。`https://` や最後の
 
 ### <a id="q23"></a><a id="c3"></a>23. [C3] `CML_USER` / `CML_PASSWORD` は何?
 
-CML の画面にログインする時のユーザとパスワードです (例 `admin` と、CML を入れた時に決めたパスワード)。パスワードは保存されません。`CML_PASSWORD` を入れていなければ、起動時にターミナルで聞かれます。違うと [C3] `CML did not accept the user or the password`。
+CML の画面にログインする時のユーザとパスワードです (例 `admin` と、CML をインストールした時に設定したパスワード)。パスワードは保存されません。`CML_PASSWORD` を入れていなければ、起動時にターミナルで聞かれます。違うと [C3] `CML did not accept the user or the password`。
 
 ### <a id="q24"></a>24. ターミナル (PowerShell) を開き直したら、何をもう一度する?
 
@@ -196,7 +196,7 @@ CML の画面にログインする時のユーザとパスワードです (例 `
 
 ### <a id="q25"></a>25. 最初の証明書の保存はどこで? 何が保存される?
 
-`--setup` が聞きながら保存します (`~/.network-xray/cml-<IP アドレス>.pem`)。手で行う時は X-Ray のフォルダで `node cml-xray.js --save-cert cml.pem` → `CML_CA_FILE=cml.pem`。保存するのは CML が見せる証明書だけで、何も送りません。
+`--setup` が聞きながら保存します (`~/.network-xray/cml-<IP アドレス>.pem`)。手で行う時は X-Ray のフォルダで `node cml-xray.js --save-cert cml.pem` → `CML_CA_FILE=cml.pem`。保存するのは CML が見せる証明書だけで、何も送信しません。
 
 ### <a id="q26"></a><a id="c2"></a>26. [C2] 証明書のエラーが出る / 発行者 (by) にセキュリティソフト (Norton 等) の名が出る
 
@@ -212,7 +212,7 @@ CML の画面にログインする時のユーザとパスワードです (例 `
 
 ### <a id="q29"></a>29. `the jump host has no address yet` と出る
 
-`nx-jump` がまだ起動中か、ローカルネットワークから IP アドレス (DHCP) をもらえていません。30 秒待ってください。続く時は、CML で nx-jump のコンソールの最後に `NX-JUMP ip=…` の行があるか見てください (→ [3](#q3))。
+`nx-jump` がまだ起動中か、ローカルネットワークから IP アドレス (DHCP) を取得できていません。30 秒待ってください。続く時は、CML で nx-jump のコンソールの最後に `NX-JUMP ip=…` の行があるか見てください (→ [3](#q3))。
 
 ### <a id="q30"></a><a id="c9-jump"></a>30. [C9] `the jump host did not take your key` と出る
 
@@ -220,7 +220,7 @@ CML の画面にログインする時のユーザとパスワードです (例 `
 
 ### <a id="q31"></a>31. `SSH did not log in …` / `the router does not answer over SSH` と出る
 
-起動の途中ならルータが SSH の鍵を作っている所なので待ちます (→ [20](#q20))。数分待っても続く時は、ルータのログインと `NX_IOS_USER` / `NX_IOS_PASSWORD` が合っているかを見てください。cml-pack が足したログインなら admin / admin のままか。ラボが自前のログインを残している時 (cml-pack の既定) は、`NX_IOS_USER` / `NX_IOS_PASSWORD` をそのログインに (配るフォルダの README の cml-xray の行の前に書いてあります)。
+起動の途中ならルータが SSH の鍵を作っている所なので待ちます (→ [20](#q20))。数分待っても続く時は、ルータのログインと `NX_IOS_USER` / `NX_IOS_PASSWORD` が合っているかを見てください。cml-pack が追加したログインなら admin / admin のままか。ラボが自前のログインを残している時 (cml-pack の既定) は、`NX_IOS_USER` / `NX_IOS_PASSWORD` をそのログインに (配るフォルダの README の cml-xray の行の前に書いてあります)。
 
 ### <a id="q32"></a>32. `another cml-xray (or another program) uses port 8710` と出る
 
@@ -232,7 +232,7 @@ X-Ray を動かしている PC のブラウザで開いてください (`127.0.0
 
 ### <a id="q34"></a>34. ルータが灰色のまま / 灰色になった
 
-そのルータの状態を取得できていない印です。起動の途中なら待ちます (→ [20](#q20))。CML でそのルータを Stop すると、最後に取得できた状態のまま灰色になり、Start で戻ります。ずっと灰色ならターミナルのメッセージ (→ [29](#q29)〜[31](#q31)) を見てください。
+そのルータの状態を取得できていない表示です。起動の途中なら待ちます (→ [20](#q20))。CML でそのルータを Stop すると、最後に取得できた状態のまま灰色になり、Start で戻ります。ずっと灰色ならターミナルのメッセージ (→ [29](#q29)〜[31](#q31)) を見てください。
 
 ### <a id="q35"></a>35. ラボを長く置いたら、X-Ray が応答しなくなった / ルータが全部灰色になった
 

@@ -2,11 +2,11 @@
 
 *[English](../problem-format.md) | 日本語*
 
-**HandsOn Pack** は、network-xray で解く問題として配る containerlab のラボです。中身は、ラボのトポロジーと設定、その隣に置く `problem.json` です。HandsOn Pack は形で、プログラムではありません (network-xray のほかに入れる物はありません)。このページでは、その形を説明します。ラボの壊れた状態と直した状態から `check` を書くには、[SolvedKit](solvedkit.md) を見てください。
+**HandsOn Pack** は、network-xray で解く問題として配布する containerlab のラボです。中身は、ラボのトポロジーと設定、その隣に置く `problem.json` です。HandsOn Pack は形で、プログラムではありません (network-xray のほかに入れる物はありません)。このページでは、その形を説明します。ラボの壊れた状態と直した状態から `check` を書くには、[SolvedKit](solvedkit.md) を見てください。
 
 `*.clab.yml` の隣に `problem.json` を置くと、network-xray は図の上に問題を出します。ラボが直ると **✓ Solved** の印も出します。`problem.json` の無いラボは、前とまったく同じに見えます。
 
-`xray.sh` を使わない時は、`containerlab graph --static-dir` に渡すフォルダにも `problem.json` を置いてください。ページは問題のバナーをそこから読みます (`xray.sh` ならリンクを張ってくれます)。`check` は、`*.clab.yml` の隣にある方から読みます。
+`xray.sh` を使わない時は、`containerlab graph --static-dir` に渡すフォルダにも `problem.json` を置いてください。ページは問題のバナーをそこから取得します (`xray.sh` ならリンクを張ってくれます)。`check` は、`*.clab.yml` の隣にある方から取得します。
 
 [`examples/`](../../examples) にある公式の例は、どれもこの形です。自分の containerlab のラボにも使えます。
 
@@ -17,16 +17,16 @@
 | `format` | 要る | 必ず `"network-xray-lab/0"` にします。`format` があっても値が違う時は、`check` を判定しません。 |
 | `id` | 省ける | 問題の変わらない id です。例 `"yourname/yourrepo/bgp-filter-1"`。 |
 | `version`, `author`, `license` | 省ける | 自由な文です。 |
-| `q_number` | 省ける | 題の前に出す短いバッジです。例 `"Q21"`。 |
-| `title_en`, `title_ja` | 省ける | 問題の題です。片方の言葉が無い時は、もう片方で出ます。 |
+| `q_number` | 省ける | タイトルの前に出す短いバッジです。例 `"Q21"`。 |
+| `title_en`, `title_ja` | 省ける | 問題のタイトルです。片方の言葉が無い時は、もう片方で出ます。 |
 | `problem_en`, `problem_ja` | 省ける | 問題の文です。使えるタグは `<br>`・`<code>`・`<strong>`・`<span>` です。`<code>` の中の文は目立つように出て、クリックするとクリップボードに写ります。IP アドレス・プレフィックス・コマンドに使ってください。 |
 | `focus` | 省ける | `{"node": "r1", "prefix": "8.8.8.0/24"}` — `node` は、最初に DeepDive を開くルータです。`prefix` は、開いた**どの**ルータの Routing table でも自動で選ばれます (その行が出た時に 1 回だけです。ほかの行を選んでいる間は選びません)。ただし、その行がルータ自身の宛先の時は選びません。つまり、connected / local の経路、`lo` から出る経路、出ていく interface の無い経路です。 |
 | `check` | 省ける | ラボを解けたとする時です (下で説明します)。`check` が無ければ、✓ Solved の印は出ません。 |
 | `check_note_en`, `check_note_ja` | 省ける | 人のための注です (例 "Also try: ping 8.8.8.8 from r1")。ページはこれを使いません。 |
-| `solved_text_en`, `solved_text_ja` | 省ける | **ラボが解けている間だけ**、問題の下に出る短い文です (`solved_cta` の前に出ます)。たとえば、その直し方がなぜ効くかを書きます。使えるタグは問題の文と同じです。片方の言葉が無い時は、もう片方で出ます。これがあれば、自分のサイトを持たずに配った問題でも、答えを説明できます。 |
+| `solved_text_en`, `solved_text_ja` | 省ける | **ラボが解けている間だけ**、問題の下に出る短い文です (`solved_cta` の前に出ます)。たとえば、その直し方がなぜ効くかを書きます。使えるタグは問題の文と同じです。片方の言葉が無い時は、もう片方で出ます。これがあれば、自分のサイトを持たずに配布した問題でも、答えを説明できます。 |
 | `solved_cta` | 省ける | `{"label_en": "…", "label_ja": "…", "url_en": "https://…", "url_ja": "https://…"}` — **ラボが解けている間だけ**、問題の下に出るリンクです (1 つだけ)。たとえば、同じ問題を一歩ずつ解く説明へのリンクです。label はただの文で、角かっこ (`[square brackets]`) の中の部分がリンクになります (かっこが無ければ、label 全体がリンクになります)。リンクは `http(s)` だけです。片方の言葉が無い時は、もう片方で出ます。 |
 
-ファイルに題か問題の文があれば、問題のバナーが出ます。
+ファイルにタイトルか問題の文があれば、問題のバナーが出ます。
 
 ## `check`
 
@@ -40,7 +40,7 @@
 
 - `check.all` は条件の並びです。条件が**全部**成り立つ時、ラボは解けたことになります。(format 0 で書けるのは `all` の形だけです。)
 - 条件は 1 つずつ `[node, path, op, value]` の形です:
-  - **node** — トポロジーにあるノードの名前です (`r1`)。条件は、そのノードの今の状態を読みます。この状態は `clab-xray-collect.js` が集めた物です。そのノードの状態がまだ無ければ、条件は成り立ちません。
+  - **node** — トポロジーにあるノードの名前です (`r1`)。条件は、そのノードの今の状態を取得します。この状態は `clab-xray-collect.js` が集めた物です。そのノードの状態がまだ無ければ、条件は成り立ちません。
   - **path** — ノードの状態の中を指す、点でつないだ path です。例 `interfaces.eth1.up`。`{key}` は、そのノード自身の値に置き換わります。例 `interfaces.{wan_iface}.up`。
   - **op** と **value** — 下にある 12 の op のどれかです。
 - ページは、更新のたびに (約 1 秒に 1 回) 状態を確かめます。collector が `--watch` で動いている間は (`xray.sh` はそうします)、**✓ Solved は、check が約 10 秒切れずに成り立ってから出ます**。なので、まだ落ち着く途中のラボで Solved がちらつくことはありません。check が成り立たなくなると、すぐにまた消えます。1 回だけの collect (`--watch` 無し) ではページがひとりでに更新しないので、1 回成り立てば足ります。
@@ -97,8 +97,8 @@ node scripts/xray-query.js check run    examples/q21-bgp-lp demo/bgp-lp/frameB.j
 node scripts/xray-query.js check verify examples/q21-bgp-lp demo/bgp-lp/frameA.json demo/bgp-lp/frameB.json --format table
 ```
 
-- **`check run <problem.json> <state>`** — この状態で、ラボは解けているか? `status` は `solved`・`not_solved`・`cannot_judge` のどれかです (`cannot_judge` は、`check` が無い時、または check の中のルータが状態に無いか読めない時です。どれかは `reason` が言います)。終わりのコードは 0 / 1 / 2 なので、CI の job や採点の台本で使えます。判定するのは 1 回の読みだけです。ページはさらに、check が成り立ち続けるのを約 10 秒待ちます。それが欲しければ、collect し直して、もう一度流してください。
-- **`check verify <problem.json> <broken> <solved>`** — 書いた check は、壊れたラボと解けたラボを見分けるか? 壊れた状態で成り立たず、解けた状態で成り立てば `ok` です。条件ごとに判定が付きます: `tells` (壊れた版で成り立たず、解けた版で成り立つ)、`both` (両方で成り立つ。「予備の経路がまだある」の様に、`tells` の条件と並んでいれば良い)、`wrong` (解けた版で成り立たない。解けたラボに印がいつまでも付かない)、`unknown` (ルータが読めない)。終わりのコードは 0 / 1 / 2 です。ラボを公開する前に、書いた check に流してください。
+- **`check run <problem.json> <state>`** — この状態で、ラボは解けているか? `status` は `solved`・`not_solved`・`cannot_judge` のどれかです (`cannot_judge` は、`check` が無い時、または check の中のルータが状態に無いか取得できない時です。どれかは `reason` が言います)。終わりのコードは 0 / 1 / 2 なので、CI の job や採点の台本で使えます。判定するのは 1 回の取得だけです。ページはさらに、check が成り立ち続けるのを約 10 秒待ちます。それが欲しければ、collect し直して、もう一度流してください。
+- **`check verify <problem.json> <broken> <solved>`** — 書いた check は、壊れたラボと解けたラボを見分けるか? 壊れた状態で成り立たず、解けた状態で成り立てば `ok` です。条件ごとに判定が付きます: `tells` (壊れた版で成り立たず、解けた版で成り立つ)、`both` (両方で成り立つ。「予備の経路がまだある」の様に、`tells` の条件と並んでいれば良い)、`wrong` (解けた版で成り立たない。解けたラボに印がいつまでも付かない)、`unknown` (ルータの状態を取得できない)。終わりのコードは 0 / 1 / 2 です。ラボを公開する前に、書いた check に流してください。
 
 上の出力 (`--format table`) は、録画した q21 のデモで、Local Preference を直す前と後の物です:
 
@@ -128,8 +128,8 @@ Suggested check: ok (fails on broken, holds on solved)
 
 - **`check suggest <broken> <solved>`** は、条件に使える変化を 1 つずつ、解けた状態から、このページの言うやり方で書きます。種類は次のとおりです: **path** (今 interface 経由で選ばれている経路、または BGP の best path)、**evidence** (OSPF の隣接が Full・BGP のセッションが Established・interface が up)、**backup** (古い best path がまだある。それを消したら解けたことにならないように)、**gone** (消えた経路。ほかに 2 つを見分ける物が無い時だけ使う)。候補はどれも、両方の状態で判定します。提案の `check` (`*`) は、最初の path・同じルータの evidence・BGP の best path の backup でできていて、壊れた版で成り立たず、解けた版で成り立つことを確かめてあります。終わりのコードは 0 です。使える条件のどれでも 2 つの状態を見分けられない時は 1 です (わけは `reason` と `skipped` が言います)。`--focus <node>` / `--prefix <p>` で、ルータと宛先から始めます。`--max <n>` で check の数の上限を決めます (既定は 3)。`--for change` は、ラボで試す工事のための check を作ります (変わった経路を行きも帰りも全部と、上がったままであるべき隣接 = [SolvedKit の案内の 10](solvedkit.md#10-工事のリハーサルに使う-問題作りでなく))。
 - **`check init <broken> <solved>`** は、problem.json の下書きを作ります。下書きには、その check と `focus`、そして空の `title_*`・`problem_*`・`id` (自分で書く所) が入ります。`--out <file>` で、ファイルに書きます (フォルダが無ければ作ります)。既にあるファイルは決して上書きしません。
-- ほかの解き方は推し量りません。直したことで経路の学び方が変わった時、それを名指す条件 (`protocol`) は、`binds_method` の印が付いた別の候補になり、提案の check には入りません。入れると、同じ経路に別のやり方で届く直し方が数えられなくなるからです。問題がそのやり方を求める時だけ足してください (公式の例 q11 はそうです)。そういう条件だけ、または消えた経路だけが 2 つの状態を見分ける時は、それを使い、`warnings` がそう言います。設定した値 (OSPF のタイマー・area) は条件になりません。条件になるのは、その値がもたらす隣接です。
-- 状態に出ない変化は提案できません (ping の結果・router ID・maximum-prefix の値・リンクが落ちて初めて分かる fail-over)。collector が読めないルータも同じです。
+- ほかの解き方は推定しません。直したことで経路の学び方が変わった時、それを名指す条件 (`protocol`) は、`binds_method` の印が付いた別の候補になり、提案の check には入りません。入れると、同じ経路に別のやり方で届く直し方が数えられなくなるからです。問題がそのやり方を求める時だけ足してください (公式の例 q11 はそうです)。そういう条件だけ、または消えた経路だけが 2 つの状態を見分ける時は、それを使い、`warnings` がそう言います。設定した値 (OSPF のタイマー・area) は条件になりません。条件になるのは、その値がもたらす隣接です。
+- 状態に出ない変化は提案できません (ping の結果・router ID・maximum-prefix の値・リンクが落ちて初めて分かる fail-over)。collector が状態を取得できないルータも同じです。
 
 MCP のツール `check_run`・`check_verify`・`check_suggest`・`check_init` も同じ答えを返します ([mcp.md](mcp.md))。解けた状態 1 つでは、正しい直し方を全部は見せられません。`verify` と `suggest` が言うのは「check がこの 2 つの状態を見分ける」という事で、「ほかのどの解き方も受け入れる」という事ではありません。check は、ネットワークがすることに置いてください (上を見てください)。
 

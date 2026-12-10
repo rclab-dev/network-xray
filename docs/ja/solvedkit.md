@@ -2,13 +2,13 @@
 
 *[English](../solvedkit.md) | 日本語*
 
-形と道具:
+形とツール:
 
-- **HandsOn Pack** は**形**で、プログラムではありません。containerlab のラボを問題として配る形で、トポロジーの隣に
+- **HandsOn Pack** は**形**で、プログラムではありません。containerlab のラボを問題として配布する形で、トポロジーの隣に
   `problem.json` を置きます ([その形](problem-format.md))。network-xray のほかに入れる物はありません。
-- **SolvedKit** は**道具**です。壊れた版と直した版の状態から、`check` (いつ解けたとするか) を作ります。
+- **SolvedKit** は**ツール**です。壊れた版と直した版の状態から、`check` (いつ解けたとするか) を作ります。
 
-**HandsOn Pack で演習を配り、SolvedKit で判定を作ります。** 片方だけでも使えます: check を手で書く、または HandsOn Pack
+**HandsOn Pack で演習を配布し、SolvedKit で判定を作ります。** 片方だけでも使えます: check を手で書く、または HandsOn Pack
 なしで SolvedKit の `check run` だけを使う (containerlab と Cisco CML のラボ)。
 
 ```mermaid
@@ -46,8 +46,8 @@ flowchart LR
 
 ## 1. これは何か、何でないか
 
-SolvedKit は、ネットワークの問題と解答はできたが「このラボは解けた」という判定の条件をどう書くかで悩む人のための道具です。
-直す前と直した後のラボの**状態** (network-xray が動いているルータから読んだ物。トポロジーのファイルではありません) を渡すと、
+SolvedKit は、ネットワークの問題と解答はできたが「このラボは解けた」という判定の条件をどう書くかで悩む人のためのツールです。
+直す前と直した後のラボの**状態** (network-xray が動いているルータから取得した物。トポロジーのファイルではありません) を渡すと、
 その条件 (`check`。例「r1 の 8.8.8.0/24 への best path は AS 65002 経由」) を提案し、条件が壊れたラボと直したラボを
 見分けられるかを言います。containerlab (と netlab) のラボと Cisco CML のラボで使えます。
 
@@ -56,17 +56,17 @@ SolvedKit は、ネットワークの問題と解答はできたが「このラ�
 
 - 壊れた版と直した版、2 つの保存した状態から check を**提案**します。何を入れるかを決めるのは作る人です。
 - 保存した状態の上で check を、ページと同じ決まりで**判定**し、check が壊れたラボと直したラボを見分けられるかを言います。
-- **読むだけ**です。ルータにログインせず、ラボを変えず、動いているラボも要りません。要るのは Node と状態のファイルだけです。
+- **読み取り専用**です。ルータにログインせず、ラボを変えず、動いているラボも要りません。要るのは Node と状態のファイルだけです。
 - 解いた人の**やり方は採点しません**。打ったコマンドではなく、最後にネットワークがどうなっているかを見ます。
 - 正しい答えを**全部は見つけません**。直した版の状態 1 つは、解き方の 1 つを示すだけです
   ([4 章](#4-なぜ-backup-の条件を入れるかなぜ解き方を縛らないか))。
 
 problem.json の形の全体は [problem-format.md](problem-format.md) にあります。
 
-**どのルータで。** 状態は network-xray が読む物から来ます: containerlab / netlab の FRR・Nokia SR Linux・Cisco IOL、
+**どのルータで。** 状態は network-xray が取得する物から来ます: containerlab / netlab の FRR・Nokia SR Linux・Cisco IOL、
 Cisco CML のラボの IOS のノード (`iol-xe`・`ioll2-xe`・`iosv`・`iosvl2`・`csr1000v`・`cat8000v`)。ほかのノードは図に出ますが
-読みません。そのノードについての条件は判定できない (`check run` は `cannot judge`、例 `cannot read r1: not in the state`、
-終わりのコード 2) ので、check は読めるルータに置いてください。
+状態は取得しません。そのノードについての条件は判定できない (`check run` は `cannot judge`、例 `cannot read r1: not in the state`、
+終わりのコード 2) ので、check は状態を取得できるルータに置いてください。
 
 ## 2. はじめての 5 分
 
@@ -178,8 +178,8 @@ both is fine next to a tells (a backup line); wrong = the fixed lab would never 
 わけを出します。`not used: N change(s)` は、見えたが使えなかった変化の数です。`--format json` の `skipped` に
 1 つずつのわけがあります。
 
-**`check run`**: `Solved:` は `solved`・`not solved`・`cannot judge`。HOLDS は `yes`・`no`・`?` (そのルータが状態の中で
-読めない)。
+**`check run`**: `Solved:` は `solved`・`not solved`・`cannot judge`。HOLDS は `yes`・`no`・`?` (そのルータの状態が
+取得できない)。
 
 **`check verify`**: BROKEN / SOLVED は、各条件がそれぞれの状態で成り立つか。VERDICT:
 
@@ -188,7 +188,7 @@ both is fine next to a tells (a backup line); wrong = the fixed lab would never 
 | `tells` | 壊れた版で成り立たず、直した版で成り立つ | check が働くのはこれのおかげ |
 | `both` | 両方で成り立つ | `tells` と並んでいれば良い (backup の条件は `both`) |
 | `wrong` | 直した版で成り立たない | 直したラボに印が付かない: この条件を消すか直す |
-| `unknown` | 条件の中のルータが読めない | 全部のルータが上がってから集め直す |
+| `unknown` | 条件の中のルータの状態を取得できない | 全部のルータが上がってから集め直す |
 
 `Check: ok` には、`tells` が 1 つ以上あり、`wrong` が無いことが要ります。
 
@@ -233,13 +233,13 @@ q21 なら r2 からの経路の Local Preference を上げる、r3 経由の道
 3. `node scripts/xray-query.js check suggest broken.js solved.js --format table`。問題と関係の無い所までラボが変わる時は、
    ルータと宛先から始めます: `--focus r1 --prefix 8.8.8.0/24`。
 4. `node scripts/xray-query.js check init broken.js solved.js --out <ラボのフォルダ>/problem.json` の後、その中に
-   題・問題の文・`id` を書きます。言葉は片方だけで良く、`title_en` / `title_ja` (と `problem_*`) の無い方はもう片方で出ます。
+   タイトル・問題の文・`id` を書きます。言葉は片方だけで良く、`title_en` / `title_ja` (と `problem_*`) の無い方はもう片方で出ます。
    `solved_text_en` / `solved_text_ja` (省ける) は解けた時に出る短い文で、たとえば直し方がなぜ効くかを書きます。
 5. `node scripts/xray-query.js check verify <ラボのフォルダ>/problem.json broken.js solved.js --format table` が
    `Check: ok` になること。CI でまた流したいなら `broken.js` と `solved.js` をラボの隣に置いておきます。
 6. network-xray でラボを開き、自分で 1 回解いて ✓ Solved が出るのを見ます。
 
-**Cisco CML。** `cml-xray.js` は CML のサーバの中ではなく、手元の機械で動かします。CML で動いているラボを、CML の
+**Cisco CML。** `cml-xray.js` は CML のサーバの中ではなく、手元のマシンで動かします。CML で動いているラボを、CML の
 REST API とラボの管理用ネットワーク経由で状態を取得します
 (準備は [README](../../README.md#cisco-cml2-cml-free-でも)。要る[管理用ネットワーク](../../README.md#cml-のラボに管理用ネットワークを足す)も):
 
@@ -255,16 +255,16 @@ node cml-xray.js --lab "<CML でのラボ名>"
 ページに出たら `cp cml-view/xray-states.js broken.js`。直して待ち、`cp cml-view/xray-states.js solved.js`。あとは上と同じです。
 
 **解く人に見える物。** problem.json をラボのトポロジーのファイル (`<lab>.clab.yml`) の隣に置きます。解く人は network-xray
-でラボを立て (`./xray.sh <lab>.clab.yml` か image)、図の上に題と問題を見ます。check が約 10 秒成り立ち続けると
+でラボを立て (`./xray.sh <lab>.clab.yml` か image)、図の上にタイトルと問題を見ます。check が約 10 秒成り立ち続けると
 ✓ Solved が出ます。
 
 ### ページなしで採点する (CLI か CI だけ)
 
 ラボを判定するのに network-xray のページは要りません。collector と `check run` で足ります。
 
-**CI で。** collector は `--watch` を付けなければ、動いているラボを 1 回読みます。出力のフォルダは network-xray の
+**CI で。** collector は `--watch` を付けなければ、動いているラボの状態を 1 回取得します。出力のフォルダは network-xray の
 フォルダ (そこに `xray-states.js` を書く) で、3 つ目の引数はプロトコル (`bgp`、既定は `ospf`) です。containerlab の
-ある機械と公式の例 q21 で、network-xray のフォルダで試した流れ:
+あるマシンと公式の例 q21 で、network-xray のフォルダで試した流れ:
 
 - `clab-xray-collect.js` は network-xray のフォルダの一番上にあります。
 - 2 つ目の引数 (`.`) は `xray-states.js` を書くフォルダで、network-xray のフォルダそのものです (そこにあるほかの
@@ -288,7 +288,7 @@ Solved: solved
 
 `check run` は 0 で終わるので、job は通ります。解いていない `examples/q21-bgp-lp` では `not solved` と出て 1 で終わります。
 
-**解く人に check を見せたくない時** (競技・採点する演習): `check` を抜いた problem.json を配り (問題は出て、✓ Solved は
+**解く人に check を見せたくない時** (競技・採点する演習): `check` を抜いた problem.json を配布し (問題は出て、✓ Solved は
 出ません)、全部入りの物は手元に置きます。解く人はそれぞれ自分のラボの状態を出します (network-xray のフォルダで
 `cp xray-states.js <名前>.js`)。それをまとめて判定します:
 
@@ -336,7 +336,7 @@ path・field・12 の op は [problem-format.md](problem-format.md#check) にあ
    ["r1", "bgp_routes", "some", [["prefix", "eq", "8.8.8.0"], ["prefixlen", "eq", 24], ["best", "eq", true], ["as_path", "in", ["65002", "65004"]]]]
    ```
 
-   この直しの後も、録画した q21 の状態で `check verify` は `Check: ok` です。
+   この変更の後も、録画した q21 の状態で `check verify` は `Check: ok` です。
 2. **やり方を求める。** 問題が「OSPF で」と言うなら、`suggest` が出した `protocol` の候補を足します: 経路の条件に
    `["protocol", "eq", "ospf"]`。
 3. **厳しすぎる条件を外す。** `check verify` で `wrong` になる条件や、ひとりでに変わる値 (タイマー・uptime) は、
@@ -354,7 +354,7 @@ path・field・12 の op は [problem-format.md](problem-format.md#check) にあ
 | `no condition the check can use tells the broken state from the solved one - see skipped` | 変化が check の使わない種類 (設定の値・ping) | `--format json` で `skipped` を読む・その変化がもたらす経路や隣接を条件にする |
 | `the proposed check did not verify: …` | 提案した条件をまとめると、壊れた版で成り立たず直した版で成り立つ、にならなかった | コロンの後のわけを読む・`--focus` / `--prefix` を試す |
 | `Solved: cannot judge` / `cannot read r2: not in the state` | check が名指すルータが状態の中に無い | ルータの名前が違う (`node scripts/xray-query.js state <file>` で見る)、または保存した時に上がっていなかった |
-| `cannot read r2: not readable (…)` | collector がそのルータを読めなかった | 上がるのを待って状態を保存し直す |
+| `cannot read r2: not readable (…)` | collector がそのルータの状態を取得できなかった | 上がるのを待って状態を保存し直す |
 | `no check (problem.json has no check.all)` | problem.json にまだ check が無い | `check init` を流すか `check.all` を足す |
 | `... is a state file (xray-states.js), not a problem.json` | `check run` の 2 つの引数が逆 | `check run <problem.json> <state>` |
 | `unsupported format "…" (network-xray-lab/0 only)` | problem.json の `format` が別の値 | `"format": "network-xray-lab/0"` にする |
@@ -369,26 +369,26 @@ path・field・12 の op は [problem-format.md](problem-format.md#check) にあ
 
 ## 8. 作る人がよく聞くこと
 
-- **どのラボで使える?** network-xray が読める物なら: containerlab / netlab の FRR・Nokia SR Linux・Cisco IOL、
+- **どのラボで使える?** network-xray が状態を取得できる物なら: containerlab / netlab の FRR・Nokia SR Linux・Cisco IOL、
   `cml-xray.js` 経由の Cisco CML (IOL と IOS-XE)。
 - **BGP の無い、OSPF だけのラボは?** 使えます。条件は `routing_table` の経路と `ospf_neighbors` の隣接になります。
 - **正しい答えが複数ある問題は?** check はネットワークがどうなっているべきかに絞り、答えごとに違う所は入れません
   ([6 章](#6-problemjson-の-check-を直す) の 1)。できれば答えごとに直した版を保存して確かめてください。
-- **ページは ✓ Solved を出す前に待つ?** はい。check が成り立ち続けるのを約 10 秒待ちます。`check run` は 1 回の読みで判定します。
+- **ページは ✓ Solved を出す前に待つ?** はい。check が成り立ち続けるのを約 10 秒待ちます。`check run` は 1 回の取得で判定します。
 - **CI で使える?** 使えます。`check run` と `check verify` は 0 / 1 / 2 で終わり、要るのは Node とファイルだけです。
 - **ラボを変えたり、ルータにログインしたりする?** しません。渡されたファイルを読むだけです。
-- **`suggest` が何も見つけないのは?** 直す前と後で、network-xray が読む状態に差が出ない時です。試した中では、IPv6・BFD・
+- **`suggest` が何も見つけないのは?** 直す前と後で、network-xray が取得する状態に差が出ない時です。試した中では、IPv6・BFD・
   eBGP multihop・route reflector・BGP wedgies・remove-private-as・route server の一部の問題がそうでした。`suggest` は `none` と
   言うので、check は手で書きます ([6 章](#6-problemjson-の-check-を直す))。
 - **ping の結果や設定の値は?** check が読むのは状態で、設定ではありません。値そのものではなく、その値がもたらす物
   (隣接・経路) を条件にします。ping の結果は状態に入っていません。
-- **解く人に check は見える?** 配る problem.json に入っていれば見えます (ファイルを開けば読めます)。困る時は `check` を抜いた
-  problem.json を配り、提出の後に自分で `check run` を流します ([5 章](#5-自分のラボで使う) の「解く人に check を見せたくない時」)。
+- **解く人に check は見える?** 配布する problem.json に入っていれば見えます (ファイルを開けば読めます)。困る時は `check` を抜いた
+  problem.json を配布し、提出の後に自分で `check run` を流します ([5 章](#5-自分のラボで使う) の「解く人に check を見せたくない時」)。
 - **形の全体はどこ?** [problem-format.md](problem-format.md)。
 
 ## 9. AI アシスタントから使う (MCP)
 
-MCP のサーバ ([mcp.md](mcp.md)) にも同じ 4 つが、読むだけの道具としてあります: `check_run` (`problem`・`path`)・
+MCP のサーバ ([mcp.md](mcp.md)) にも同じ 4 つが、読み取り専用のツールとしてあります: `check_run` (`problem`・`path`)・
 `check_verify` (`problem`・`broken`・`solved`)・`check_suggest` と `check_init` (`broken`・`solved`、省ける `focus`・
 `prefix`・`mgmt_subnet`)。`check_init` は下書きを JSON で返し、ファイルは書きません。ファイルはサーバが読むフォルダ
 (その `--path`) の下に置きます。たとえば「broken.js と solved.js から check を提案して、確かめて」と聞きます。
@@ -397,13 +397,13 @@ MCP のサーバ ([mcp.md](mcp.md)) にも同じ 4 つが、読むだけの道�
 
 1. 利用者:「broken.js と solved.js から、このラボの解けた判定を作って」。
 2. アシスタントは `check_suggest` (`broken`・`solved`) を呼び、候補を見せます: それぞれが何を言うか、どれが 2 つの状態を見分けるか。
-3. `check_init` を呼び、problem.json の下書きを見せます (題と問題の文は利用者が書く所として空)。
+3. `check_init` を呼び、problem.json の下書きを見せます (タイトルと問題の文は利用者が書く所として空)。
 4. その下書きに `check_verify` を呼び、`ok` (か、どの条件が `wrong` か) を見せます。
-5. 利用者が題と問題の文を書いて保存します。check を通すためにアシスタントがラボを変えることはしません。
+5. 利用者がタイトルと問題の文を書いて保存します。check を通すためにアシスタントがラボを変えることはしません。
 
 ## 10. 工事のリハーサルに使う (問題作りでなく)
 
-同じ道具は、ネットワークの工事 (変更作業) にも使えます。本番に似せたラボで手順を流し、手順がすべき事をして、ほかを
+同じツールは、ネットワークの工事 (変更作業) にも使えます。本番に似せたラボで手順を流し、手順がすべき事をして、ほかを
 壊していないかを状態で確かめます。check はその工事の合格の条件になり、手順を直すたびに流し直せます (CI でも)。
 
 公式の `examples/q6-ospf-solved` (r1 - r2 - r3 の三角・OSPF) で試しました: r1 - r3 の回線の保守の前に、r1 と r3 の間の
@@ -421,7 +421,7 @@ node clab-xray-collect.js examples/q6-ospf-solved/q6.clab.yml . ospf --settle 30
 戻しの確かめで、手順がしていない変化が出てしまいます。
 
 3 で終わった時は、表示される違い (か最後の 2 回の `diff`) を見ます。同じ経路や隣接が行ったり来たりしているなら
-収束の途中 = 時間を延ばす。何かが down のまま・読めないルータがある = リハーサルの前に調べる不具合です。
+収束の途中 = 時間を延ばす。何かが down のまま・状態を取得できないルータがある = リハーサルの前に調べる不具合です。
 
 **2. 手順を流して「後」を取り、`--for change` で何が動いたかを見る。** 手順の 1 回目は r1 だけ OSPF の cost を上げました
 (`interface eth2` / `ip ospf cost 100`):
@@ -448,7 +448,7 @@ node scripts/xray-query.js check init before.js after.js --for change --out chan
   ...                     (r2 と r3 も同じ・隣接はみな Full のまま)
 ```
 
-`--for change` を付けない `check suggest` は問題作り向けの check を作ります: 直しを見分ける最少の条件 (ここでは r1 の
+`--for change` を付けない `check suggest` は問題作り向けの check を作ります: 修正を見分ける最少の条件 (ここでは r1 の
 経路だけ) で、別の正しい直し方も通る様に。工事はその逆で、動かす物は**行きも帰りも**全部、触ってはいけない物
 (`keep` = 前と後の両方で Full の OSPF の隣接・Established の BGP のセッション・前と後で同じ BGP の経路 (best も予備も)・
 `--prefix` で名指しした宛先の選ばれた経路) も全部要ります。`--max <n>` で数を
@@ -464,7 +464,7 @@ node scripts/xray-query.js check run backup backup.js                   # solved
 
 落とした線の上の経路はその状態では消えるので `gone` に出て、check には入りません。
 
-**4. 本番の工事の後に同じ check を流す** (network-xray がそのルータを読める時)。読めなければ、リハーサルで確かめた事の
+**4. 本番の工事の後に同じ check を流す** (network-xray がそのルータの状態を取得できる時)。取得できなければ、リハーサルで確かめた事の
 記録として残します。工事をする人のために、`check to-procedure` は check を、各ルータで打つ show のコマンドと出力に
 出ることの表にします (Markdown・Cisco IOS / IOS XE は `--vendor ios`・日本語は `--lang ja`):
 

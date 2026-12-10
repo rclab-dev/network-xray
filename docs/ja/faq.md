@@ -5,25 +5,25 @@
 rclab-dev/network-xray を初めて見るネットワークエンジニア向けの短い答えです。どの答えにも、詳しく書いてある
 [README](../../README.md) の場所を付けています (README の該当部分は英語です)。
 
-## 何を読むのか
+## 何を取得するのか
 
 ### network-xray は実際に何をするのですか?
 
-動いている containerlab か netlab のラボのルータから今の状態 (ネイバー・経路・BGP テーブル) を読み、
+動いている containerlab か netlab のラボのルータから今の状態 (ネイバー・経路・BGP テーブル) を取得し、
 ブラウザに描きます。ラボ全体のトポロジの画面と、1 台のルータの中を見る「DeepDive」の画面があります。主に答えるのは
 「ルータがなぜその経路を選んだか」です。Best-Path Decision のパネルが BGP の候補を並べ、勝った経路が勝ったわけを
 示します。[When to use](../../README.md#when-to-use) と [See it](../../README.md#see-it) を参照してください。
 
-### どのルータを読めますか?
+### どのルータの状態を取得できますか?
 
 FRR・Nokia SR Linux (containerlab の kind `nokia_srlinux`)・Cisco IOS-XE IOL (containerlab の kind `cisco_iol`) です。
-collector はノードごとの containerlab の `kind` で読み方を選ぶので、1 つのラボに 3 つを混ぜられます。試した版は
+collector はノードごとの containerlab の `kind` で取得の方法を選ぶので、1 つのラボに 3 つを混ぜられます。試した版は
 [When to use](../../README.md#when-to-use) の **Tested with** にあります。
 
-### どうやって読むのですか?
+### どうやって取得するのですか?
 
 FRR は `docker exec <node> vtysh -c 'show … json'`、SR Linux は `sr_cli 'info from state … | as json'`、
-Cisco IOL は SSH で文字の `show` コマンドを使って読みます。コマンドの一覧は
+Cisco IOL は SSH で文字の `show` コマンドを使って取得します。コマンドの一覧は
 [When to use](../../README.md#when-to-use) と [Cisco IOS-XE (IOL)](../../README.md#cisco-ios-xe-iol) にあります。ルータに入れる
 エージェントは無く、SNMP・gNMI・ストリーミングテレメトリも使いません。
 
@@ -31,7 +31,7 @@ Cisco IOL は SSH で文字の `show` コマンドを使って読みます。コ
 
 ありません。collector が打つのは `show` コマンド (FRR・IOL) と `info from state` (SR Linux) だけで、設定モードには
 入りません。IOL では SSH のセッションで `terminal length 0` と `terminal width 0` も打ちますが、そのセッションの間だけの設定です。変えるのは FRR そのものだけで、設定ではありません: `./xray.sh` とリリースの
-`run.sh` は、deploy の直後に FRR が上がらなかったルータで FRR を立て直します。絵に出る変化は、すべて自分でラボに加えた変化から来ます。
+`run.sh` は、deploy の直後に FRR が上がらなかったルータで FRR を再起動します。絵に出る変化は、すべて自分でラボに加えた変化から来ます。
 
 ### Best-Path の勝者は network-xray が計算したものですか?
 
@@ -53,7 +53,7 @@ Older Path・Router ID) で決まったと書き、どの段階かは言い切�
 ### Batfish のような設定を解析するツールとどう違いますか?
 
 Batfish は設定を読んで、ネットワークがどう動くかをモデルで求めます (多くは deploy の前)。network-xray は、もう動いている
-ルータの今の状態 (`show` の出力) を読み、実際にどう動いたかを描きます。入力も、答える問いも違います。
+ルータの今の状態 (`show` の出力) を取得し、実際にどう動いたかを描きます。入力も、答える問いも違います。
 [When to use](../../README.md#when-to-use) を参照してください。
 
 ### SuzieQ のような状態を集めるツールとどう違いますか?
@@ -83,10 +83,10 @@ pyATS で既に出力を集めているなら、`genie-to-xray.js` が Genie の
 
 ## どのくらい追いつくか
 
-### ルータをどのくらいの間隔で読み直しますか?
+### ルータの状態をどのくらいの間隔で取得し直しますか?
 
-`xray.sh` と `clab-xray-collect.js --watch` は既定で 1 秒ごとに読みます。`docker run` / netlab のコンテナは
-2 秒ごとです (`--interval N` で変えられます)。Cisco IOL のノードは 10 秒ごとです。1 回読むごとに SSH のログインと
+`xray.sh` と `clab-xray-collect.js --watch` は既定で 1 秒ごとに取得します。`docker run` / netlab のコンテナは
+2 秒ごとです (`--interval N` で変えられます)。Cisco IOL のノードは 10 秒ごとです。1 回取得するごとに SSH のログインと
 いくつもの `show` コマンドがあるためです (`NX_IOS_INTERVAL` で変えられます)。
 [FAQ / Troubleshooting](../../README.md#faq--troubleshooting) と [Cisco IOS-XE (IOL)](../../README.md#cisco-ios-xe-iol) を参照してください。
 
@@ -105,9 +105,9 @@ pyATS で既に出力を集めているなら、`genie-to-xray.js` が Genie の
 
 ### 大きいラボだと重いですか?
 
-メモリ (FRR 8.4 で `docker stats` で測った値): FRR のルータ 1 台 20 MB ほど。network-xray のコンテナは読みの
-合間は 30 MB ほど・ルータを読む間 (ルータ 1 台に Node.js の取得プロセス 1 つ) は 3 台で最大 110 MB ほど・10 台で 260 MB ほど。
-コンテナにメモリの上限を掛ける時は、このピークより上にしてください。1 回の読み直しは、作り物の FRR のラボ (輪・OSPF のエリア 1 つ・コンテナなし・
+メモリ (FRR 8.4 で `docker stats` で測った値): FRR のルータ 1 台 20 MB ほど。network-xray のコンテナは取得の
+合間は 30 MB ほど・ルータの状態を取得する間 (ルータ 1 台に Node.js の取得プロセス 1 つ) は 3 台で最大 110 MB ほど・10 台で 260 MB ほど。
+コンテナにメモリの上限を掛ける時は、このピークより上にしてください。1 回の取得し直しは、作り物の FRR のラボ (輪・OSPF のエリア 1 つ・コンテナなし・
 `node scripts/scale-bench.js`) で Node の側が 50 台で 0.1 秒ほど・100 台で 0.4 秒ほど・200 台で 1〜1.6 秒ほど。
 200 台の state のファイルは 14 MB (OSPF) 〜 38 MB (OSPF と BGP) ほど。OSPF のエリアが多いラボは別には測っていません。
 
@@ -115,22 +115,22 @@ pyATS で既に出力を集めているなら、`genie-to-xray.js` が Genie の
 
 ### 状態を取得しない (未対応の) ベンダー (Arista cEOS・Juniper・Linux のホストなど) はどうなりますか?
 
-ノードはトポロジに灰色で描かれ、DeepDive には network-xray が読むルータではないと出ます。ほかのルータは
-いつもどおり読みます。ほかの Cisco IOS-XE の kind (`cisco_c8000v`・`cisco_csr1000v`・`cisco_cat9kv`) もまだ読みません。
+ノードはトポロジに灰色で描かれ、DeepDive には network-xray が状態を取得するルータではないと出ます。ほかのルータは
+いつもどおり状態を取得します。ほかの Cisco IOS-XE の kind (`cisco_c8000v`・`cisco_csr1000v`・`cisco_cat9kv`) もまだ取得しません。
 [When to use](../../README.md#when-to-use) と [Cisco IOS-XE (IOL)](../../README.md#cisco-ios-xe-iol) を参照してください。
 `graph-hide` の label が付いたリンクの無いノード (nrx の graphite = トポロジの Web 表示) はラボの機器ではないので、灰色で描かず、図から外します。
 
 ### VRF には対応していますか?
 
-FRR では対応しています。VRF ごとのルーティングテーブルと BGP テーブルを読み、VRF のボタンで 1 つずつ切り替えます
-(管理の VRF `mgmt` には、BGP か OSPF が動いていない限りボタンを付けません)。SR Linux では `default` の network-instance だけを読みます。Cisco IOL では
-VRF を読みません。VRF のあるラボでは、間違った絵の代わりに警告を出します。
+FRR では対応しています。VRF ごとのルーティングテーブルと BGP テーブルを取得し、VRF のボタンで 1 つずつ切り替えます
+(管理の VRF `mgmt` には、BGP か OSPF が動いていない限りボタンを付けません)。SR Linux では `default` の network-instance だけを取得します。Cisco IOL では
+VRF を取得しません。VRF のあるラボでは、間違った絵の代わりに警告を出します。
 [When to use](../../README.md#when-to-use) と [Cisco IOS-XE (IOL)](../../README.md#cisco-ios-xe-iol) を参照してください。
 
-### IPv6 は読みますか?
+### IPv6 の状態は取得しますか?
 
-FRR では、`router ospf6` のあるルータで OSPFv3 のネイバー・インターフェース・IPv6 のルーティングテーブルを読みます。
-IPv6 の BGP テーブルは読みません。[When to use](../../README.md#when-to-use) を参照してください。
+FRR では、`router ospf6` のあるルータで OSPFv3 のネイバー・インターフェース・IPv6 のルーティングテーブルを取得みます。
+IPv6 の BGP テーブルは取得しません。[When to use](../../README.md#when-to-use) を参照してください。
 
 ### BGP のどの値を描きますか?
 
@@ -140,8 +140,8 @@ IPv6 の BGP の表・ルータが表に入れる前に捨てた経路 (隣か�
 
 ### route-map で変えた事は画面に出ますか?
 
-route-map で変わった値 (Local Preference・MED・AS path の prepend・weight) は次の読み直しで読み、画面に出ます。
-Best-Path Decision の欄も新しい値で比べます。route-map そのもの (どの行に当たったか・deny) と community は読みません:
+route-map で変わった値 (Local Preference・MED・AS path の prepend・weight) は次の取得で取り込み、画面に出ます。
+Best-Path Decision の欄も新しい値で比べます。route-map そのもの (どの行に当たったか・deny) と community は取得しません:
 [同梱の collector が埋めない欄](../../DATA-CONTRACT.md#fields-the-bundled-collectors-do-not-fill)。
 
 ### 解析できない出力があったら?
@@ -161,7 +161,7 @@ Cisco IOL では、パーサーが分からない行を `parse_warnings` に記�
 
 ### コンテナに Docker のソケットが要るのはなぜですか?
 
-`docker run` / netlab のコンテナは FRR と SR Linux を `docker exec` で読むので、
+`docker run` / netlab のコンテナは FRR と SR Linux を `docker exec` で状態を取得するので、
 `/var/run/docker.sock` を渡します。このソケットを使える人はホストの上で何でも root で動かせるので、ラボ用の
 マシンでだけ動かしてください。[Security notes](../../README.md#security-notes) を参照してください。
 
@@ -170,8 +170,8 @@ Cisco IOL では、パーサーが分からない行を `parse_warnings` に記�
 はい、3 つの道があります。イメージの代わりにホストで `./xray.sh` を動かす: ソケットはマウントしませんが、自分の
 ユーザで `docker` の CLI を動かすので、そのユーザに同じ権限 (`docker` グループ) が要ります。ホストで collector と
 `containerlab graph` を手で動かす (同じ権限が要ります)。または compose のデモ (`demo/compose-ospf`・
-`demo/compose-bgp-lp`) を試す: FRR を共有した vty のソケットで読むので、Docker のソケットは要りません。Docker に
-読むだけのソケットは無いので、マウントした時の守りは決まったコマンドの一覧で、技術的な境目ではありません。詳しくは
+`demo/compose-bgp-lp`) を試す: FRR を共有した vty のソケットで状態を取得するので、Docker のソケットは要りません。Docker に
+読み取り専用のソケットは無いので、マウントした時の守りは決まったコマンドの一覧で、技術的な境目ではありません。詳しくは
 [docs/dev/likely-questions.md](../dev/likely-questions.md) (§8)。
 
 ### 画面を自分のマシンだけに絞るには?
@@ -193,7 +193,7 @@ netlab のツールでは、ラボが動いている間 `network-xray.json` に�
 
 試せます。[録画した Best-Path Decision のデモ](https://rclab-dev.github.io/network-xray/demo/index-bgp-lp.html) は、
 実際の FRR のラボをブラウザで再生します。貼り付け用のページ (`frr-paste.html`・`bgp-paste.html`・`srl-paste.html`) は
-自分の `show` の出力を描き、すべてブラウザの中で動きます。何もアップロードしません。ネットが無くても動きます: repo の zip (か Release の付属) を落とし、`frr-paste.html` / `bgp-paste.html` をディスクから開きます (読むのは隣の `.js` だけ)。
+自分の `show` の出力を描き、すべてブラウザの中で動きます。何もアップロードしません。ネットが無くても動きます: repo の zip (か Release の付属) をダウンロードし、`frr-paste.html` / `bgp-paste.html` をディスクから開きます (読むのは隣の `.js` だけ)。
 [See it](../../README.md#see-it) と [Bring your own network](../../README.md#bring-your-own-network) を参照してください。
 
 ### 手元に何も入れずに、本物のラボを変えてみられますか?

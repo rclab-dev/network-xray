@@ -7,8 +7,8 @@
 ことを聞けます。どのルータが動いているか、OSPF と BGP のネイバーは何か、ルータがどの BGP の経路をなぜ選んだか、
 あるアドレスにどの経路を使うか、などです。
 
-**読むだけ**です。collector が既に書いた state のファイル (containerlab・netlab・Cisco CML のラボ) から答えます。手元の PC のネットワークを調べる道具ではありません。既定ではルータにログインせず、コマンドを打たず、
-ファイルを書かず、ネットワークのソケットも開きません (例外は使う時だけ: `--allow-collect` を付けた時の `collect` は collector を 1 回走らせます。[ラボを読み直す](#ラボを読み直す-collect-使う時だけ))。`scripts/xray-query.js` と同じ関数を使うので、答えも同じです。
+**読み取り専用**です。collector が既に書いた state のファイル (containerlab・netlab・Cisco CML のラボ) から答えます。手元の PC のネットワークを調べるツールではありません。既定ではルータにログインせず、コマンドを打たず、
+ファイルを書かず、ネットワークのソケットも開きません (例外は使う時だけ: `--allow-collect` を付けた時の `collect` は collector を 1 回走らせます。[ラボの状態を取得し直す](#ラボの状態を取得し直す-collect-使う時だけ))。`scripts/xray-query.js` と同じ関数を使うので、答えも同じです。
 
 ## よくある使い方 <!-- nx_mcp_usual -->
 
@@ -62,13 +62,13 @@ claude mcp add network-xray -- node /path/to/network-xray/scripts/xray-mcp.js --
 
 **`xray.sh` で動いているラボ:** `xray.sh` は collector の出力先をリポジトリのフォルダにするので、生きた state は
 `/path/to/network-xray/xray-states.js` です。collector はルータの状態が変わった時にこのファイルを書き直します。ラボが動いている間、
-このファイル (またはリポジトリのフォルダ) を `path` に渡します。呼ぶたびに最新の状態を読みます。`xray.sh` を止めた後も、ファイルには最後の状態が残ります。
+このファイル (またはリポジトリのフォルダ) を `path` に渡します。呼ぶたびに最新の状態を取得します。`xray.sh` を止めた後も、ファイルには最後の状態が残ります。
 
 **自分で graph を動かす containerlab のラボ** (README の「Labs started another way」): `clab-xray-collect.js … --watch` は
-渡したフォルダに `xray-states.js` を書きます。そのフォルダを `path` に渡します。同じように最新の状態を読みます。
+渡したフォルダに `xray-states.js` を書きます。そのフォルダを `path` に渡します。同じように最新の状態を取得します。
 
 **`docker run` か netlab のツール:** state はコンテナの中の `/tmp/network-xray` にあり、collector が今の状態に保ちます。そのコンテナの中で
-MCP のサーバを `docker exec` で動かします。呼ぶたびに最新の状態を読み、外に写しません: <!-- nx_mcp_docker_exec -->
+MCP のサーバを `docker exec` で動かします。呼ぶたびに最新の状態を取得し、外に写しません: <!-- nx_mcp_docker_exec -->
 
 ```
 docker exec -i <container> network-xray mcp --path /tmp/network-xray
@@ -80,7 +80,7 @@ docker exec -i <container> network-xray mcp --path /tmp/network-xray
 画面から写しを保存して、そのファイルを `path` に渡します (ポートは画面のポート):
 `mkdir -p ~/nx-state && curl -s http://localhost:8600/static/xray-states.js -o ~/nx-state/xray-states.js`。
 
-## ラボを読み直す: collect (使う時だけ) <!-- nx_mcp_collect -->
+## ラボの状態を取得し直す: collect (使う時だけ) <!-- nx_mcp_collect -->
 
 `--allow-collect` を付けて起動すると、ツールが 1 つ増えます (`collect`)。AI アシスタントがルータの設定を変えた後、
 MCP のツールだけで新しい状態を見られます (変える → `collect` → `why_path`)。旗が無い時は一覧に出ず、呼んでも断ります。
@@ -89,9 +89,9 @@ MCP のツールだけで新しい状態を見られます (変える → `colle
 claude mcp add network-xray -- node /path/to/network-xray/scripts/xray-mcp.js --allow-collect --path /path/to/your-lab
 ```
 
-- `collect` が受けるのは `topology` (動いているラボの `*.clab.yml`・絶対パス・`--path` のフォルダの下)・任意の `keep_previous`・任意の `proto` (既定の `bgp` = OSPF も読む /
+- `collect` が受けるのは `topology` (動いているラボの `*.clab.yml`・絶対パス・`--path` のフォルダの下)・任意の `keep_previous`・任意の `proto` (既定の `bgp` = OSPF も取得する /
   OSPF だけのラボは `ospf`) だけ。そのラボに `clab-xray-collect.js` を 1 回走らせます。
-- このツールは手元の Docker を読みます: 画面の collector と同じ読むだけのコマンド (`docker exec … vtysh` / `sr_cli` の
+- このツールは手元の Docker のコンテナの状態を取得します: 画面の collector と同じ読み取り専用のコマンド (`docker exec … vtysh` / `sr_cli` の
   `show`・Cisco IOS は SSH の `show`)。ルータは何も変わりませんが、collector と同じ権限 (Docker・IOS は `NX_IOS_PASSWORD`) が要ります。
 - つまり `--allow-collect` には Docker を使う権限が要ります: MCP のクライアントを起動するユーザが `docker` を打てること
   (Linux では root か `docker` グループ。どちらもホストの root と同等)。試していない物: macOS の Docker Desktop・
@@ -133,14 +133,14 @@ printf '%s\n' \
 ### image から (手元に Node が無くても) <!-- nx_image_mcp -->
 
 Docker の image は、最初の引数が `mcp` の時に MCP のサーバを stdio で起動します。ラボの state のファイルのあるフォルダを
-読むだけで mount し、`--path` に渡します (Docker のソケットは要りません。ファイルを読むだけです):
+読み取り専用で mount し、`--path` に渡します (Docker のソケットは要りません。ファイルを読むだけです):
 
 ```
 docker run -i --rm -v /path/to/your-lab:/lab:ro ghcr.io/rclab-dev/network-xray:1 mcp --path /lab
 ```
 
 クライアントの JSON の設定では `"command": "docker"`、`"args": ["run", "-i", "--rm", "-v", "/path/to/your-lab:/lab:ro",
-"ghcr.io/rclab-dev/network-xray:1", "mcp", "--path", "/lab"]` です。この形では `collect` の道具は出ません (Docker のソケットが
+"ghcr.io/rclab-dev/network-xray:1", "mcp", "--path", "/lab"]` です。この形では `collect` のツールは出ません (Docker のソケットが
 無いため)。MCP Registry の登録 (この repo の `server.json`) も、同じ形で image を起動します。
 
 ## クライアントの設定
@@ -182,7 +182,7 @@ claude mcp add --scope project network-xray -- node /path/to/network-xray/script
 
 ### Cursor
 
-Cursor は MCP のサーバをプロジェクトの `.cursor/mcp.json` (全プロジェクト共通なら `~/.cursor/mcp.json`) から読みます。
+Cursor は MCP のサーバをプロジェクトの `.cursor/mcp.json` (全プロジェクト共通なら `~/.cursor/mcp.json`) から取得します。
 形は同じ `mcpServers` です:
 
 ```json
@@ -531,29 +531,29 @@ MaxAge (消える途中) の LSA は数えません。`lab_state` の `wrong` �
 
 各行に状態と照らしたラベルが付き、`because` にその元の状態の値が入ります: `fixes` (おかしい所として出ている物に触る = 同じ IF・
 OSPF の値・BGP のネイバー・経路)・`requirement` (check の条件が求めていて今は満たされていない経路や隣接を作る = 例 予備の経路)・
-`not_linked` (画面では「no link found」・警告ではない = 道具の知る物のどれにも結び付かないだけで、文の要件が要るかもしれない)・`?` (読めない・効き目が
+`not_linked` (画面では「no link found」・警告ではない = ツールの知る物のどれにも結び付かないだけで、文の要件が要るかもしれない)・`?` (読めない・効き目が
 状態から決まらない)。route-map の値は今の比べの横に並べる (`sets LocPrf 90 — ... LocPrf now 50; the comparison now: LocPrf 100 > 50`)
 だけで、どちらが勝つかは言いません。route-map の行は案の中の `neighbor … route-map … in` の行で、または collector を `--policy-config` で動かした時だけ running-config で、ネイバーに結びます (既定では状態に running-config の文は入りません)。文の要件はそのまま返し、読み解きません。
 `problem` を渡すと `checks` に check の条件が全部並び、`met_now` (今の状態で満たすか) と `lines` (その条件に結び付いた案の行) が付きます
-(行の無い条件 = 道具の見る限り案が届いていない条件)。コマンドでは `scripts/xray-plan.js <state> <router>
+(行の無い条件 = ツールの見る限り案が届いていない条件)。コマンドでは `scripts/xray-plan.js <state> <router>
 <lines.txt|-> [--problem p] [--requirements 文] [--format table]`、静的なページには `scripts/xray-render.js ... --plan <lines.txt>`。
 
 どれにも結び付かない行は、状態から言える時に `because` に理由が入ります: データに無い IF 名 (ある名前を添えて)・
 ルータのどのサブネットにも入らないネットワークやネクストホップ (サブネットを添えて)・読めない行の頭の語 (別の `router` の
 プロセス・対応していないキーワード)。ラベルの付け方は変わりません。
 
-レビューや承認の場では、`no link found` と `?` を「誤り」でなく「道具がこの行を裏付けられない」と読んでください:
+レビューや承認の場では、`no link found` と `?` を「誤り」でなく「ツールがこの行を裏付けられない」と読んでください:
 - `because` が食い違いを言う時 (データに無い IF・どのサブネットにも無いネットワークやネクストホップ) は止めて確かめる。
   打ち間違いや、別のルータ向けに書いた案であることが多い。
 - 変更に要るが状態では判定しない手順の行 (description・logging の行・文の要件 等) で、なぜ要るかを誰かが言えるなら、
   手順書の行として通す。
-- `problem` を渡した時、`checks` で行の無い条件は、道具の見る限り案が届いていない条件。どの行で満たすつもりかを聞く。
+- `problem` を渡した時、`checks` で行の無い条件は、ツールの見る限り案が届いていない条件。どの行で満たすつもりかを聞く。
 
 ### check_run と check_verify (SolvedKit)
 
 ページの ✓ Solved と同じ決まりで、保存した state を判定します ([docs/problem-format.md](../problem-format.md#check-a-lab-without-the-page-solvedkit))。
 `problem` はラボの problem.json か、それがあるフォルダ。state は `lab_state` と同じ入力です。
-`check_run` は `status` を `solved`・`not_solved`・`cannot_judge` (check が無い・check の中のルータが state に無いか読めない =
+`check_run` は `status` を `solved`・`not_solved`・`cannot_judge` (check が無い・check の中のルータが state に無いか状態を取得できない =
 `reason` にどれか) で返し、`results` に条件ごとの結果 (`ok`: true / false / 判定できない時は null) を返します。
 `check_verify` は同じラボの壊れた版と解いた版の state を判定します。check が壊れた版で不合格・解いた版で合格なら
 `status` は `ok`。`conditions` に条件ごとの判定、`problems` に直す所が入ります。JSON でない problem.json には決まった
@@ -605,7 +605,7 @@ OSPF の値・BGP のネイバー・経路)・`requirement` (check の条件が�
 
 ### walkthrough_check
 
-Walkthrough ([WALKTHROUGH-CONTRACT.md](../../WALKTHROUGH-CONTRACT.md)) は段の並びで、各段はある時点のラボの状態をまるごと持ち、題・
+Walkthrough ([WALKTHROUGH-CONTRACT.md](../../WALKTHROUGH-CONTRACT.md)) は段の並びで、各段はある時点のラボの状態をまるごと持ち、タイトル・
 説明・出所のラベルを付けます。`walkthrough_check` は Walkthrough のファイルを確かめ、各段が何を見せるかを返します: 開くルータと
 prefix、状態のあるルータ、前の段からの差 (`state_diff` と同じ重い順の変化を 3 行まで・残りの数は `more_changes`)。
 Walkthrough が名指すファイル (トポロジと各段の状態) は、ほかのツールの path と同じフォルダの下だけを読みます。あるべき
@@ -616,7 +616,7 @@ Walkthrough が名指すファイル (トポロジと各段の状態) は、ほ�
 {"jsonrpc":"2.0","id":14,"method":"tools/call","params":{"name":"walkthrough_check","arguments":{"walkthrough":"demo/walkthrough-q21/walkthrough.ja.json"}}}
 ```
 
-返る形は英語の [docs/mcp.md](../mcp.md#walkthrough_check) の例と同じです (題・説明・差の文は日本語、`lang` は `ja`)。出所のラベルは
+返る形は英語の [docs/mcp.md](../mcp.md#walkthrough_check) の例と同じです (タイトル・説明・差の文は日本語、`lang` は `ja`)。出所のラベルは
 作った人の申告で、確かめた物ではありません。
 
 ## チャットの中の絵 (MCP Apps) <!-- nx_mcp_apps -->
@@ -632,9 +632,9 @@ MCP Apps を描けるクライアントは、始めにそれを伝えます (`io
   読むのはほかのツールと同じ `path`・同じフォルダの中だけ。
 - 文字の答えは変わりません。MCP Apps を描かないクライアントのツールは今と同じ (`view_data` も資源も出ない)。
 
-2026 年 11 月に確かめた所 (道具が答える / 絵が出る):
+2026 年 11 月に確かめた所 (ツールが答える / 絵が出る):
 
-| クライアント | 道具 | 絵 |
+| クライアント | ツール | 絵 |
 |---|---|---|
 | Cursor (Agent のチャット・3.24) | 出る | 出る |
 | Claude Desktop (6.28) | 出る | 出る |
