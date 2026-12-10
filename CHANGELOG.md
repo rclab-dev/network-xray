@@ -2,7 +2,7 @@
 
 User-visible changes in each release of rclab-dev/network-xray, newest first. Dates are the release tag dates.
 
-## v1.9.3 — 2026-12-11
+## v1.9.3 — 2026-12-10
 
 - **A jump host whose address changed is followed:** a renewed lease can give nx-jump another address (seen with two DHCP servers on one LAN, after about five hours). nx-jump now writes `NX-JUMP ip=` to its console again whenever its address changes (README, cml-pack and the template), and cml-xray reads the newest one when the routers stop answering and says "jump host nx-jump moved: <old> -> <new>".
 - **cml-xray restarts a jump host that has gone away (not with `--jump` or `--console`):** when no router has been read for 3 minutes after they had been, and nothing answers on the jump host's port 22 (when following a new address is not enough), cml-xray stops and starts nx-jump alone through the CML API, at most once an hour. The routers keep running; the page and the terminal say so. README (the read-only note) says it.
