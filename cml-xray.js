@@ -358,6 +358,7 @@ var CML_WORDS = [
   ['The topology view = the stock <b>containerlab graph</b> (NeXt UI), any size.', 'The topology view = your <b>CML2 lab</b> (NeXt UI), any size.'],
   ['全体図は素の <b>containerlab graph</b>（NeXt UI・サイズ自由）。', '全体図は <b>CML2 のラボ</b>（NeXt UI・サイズ自由）。'],
   ['ContainerLab Topology', 'CML2 Lab'],
+  ["enc(pj.ref || 'oss-clab')", "enc(pj.ref || 'oss-cml')"],   /* the RouteCrushLab link counts a CML page as its own source when problem.json names none */
   ['Node labels come from the topology file (clab.yml <code>nodes:</code>), not the device hostname.', 'Node labels are the node labels in your CML lab, not the device hostname.'],
   ['ノード名はトポロジ定義（clab.yml の <code>nodes:</code>）由来で、機器のホスト名ではありません。', 'ノード名は CML のラボのノードのラベルで、機器のホスト名ではありません。']
 ];
@@ -1039,6 +1040,7 @@ function selfTest() {
   A(html.indexOf('{{ .Data }}') < 0 && html.indexOf('"source_endpoint":"Ethernet0/1"') > 0, 'the topology is in the page');
   A(html.indexOf('lab &lt;x&gt;') > 0 && html.indexOf('lab <x>') < 0, 'the lab title is escaped');
   A(html.indexOf('(Cisco CML2 × X-Ray DeepDive)') > 0 && html.indexOf('CML2 Lab') > 0 && html.indexOf('ContainerLab Topology') < 0, 'CML wording on the page');
+  A(html.indexOf("pj.ref || 'oss-cml'") > 0 && html.indexOf("pj.ref || 'oss-clab'") < 0, 'the RouteCrushLab link of a CML page: ref=oss-cml when problem.json has none');
   /* nx_cml_xy */
   var tri = toClabData({ nodes: [nd('a', 'r1', 'iol-xe', 0, []), nd('b', 'r2', 'iol-xe', -200, []), nd('c', 'r3', 'iol-xe', 200, [])].map(function (n, i) { n.y = [-150, 100, 100][i]; return n; }), links: [] }).pos;
   A(tri && tri.r1.y < tri.r2.y && tri.r2.y === tri.r3.y && tri.r2.x < tri.r1.x && tri.r1.x < tri.r3.x, 'xy: CML q21 (r1 top, r2 / r3 below left / right) keeps its shape, y down: ' + JSON.stringify(tri));

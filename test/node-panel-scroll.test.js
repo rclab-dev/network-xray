@@ -99,7 +99,7 @@ test("What's wrong comes first: OSPF interface with no adjacency (values both en
   assert.doesNotMatch(el.innerHTML, /eth1 → r100/, 'a healthy interface is not listed');
   const ok = container();
   panel.render(ok, Object.assign({}, st, { ospf_ifaces: { eth1: { peer: 'r100', neighbors_adjacent: 1 } } }), { figure: true });
-  assert.match(ok.innerHTML, /✓ No mismatch or down adjacency/);
+  assert.match(ok.innerHTML, /No adjacency or value mismatch \(check the routes and BGP attributes\)/);
   const none = container();
   panel.render(none, { target_node: 'r1', routing_table: many.slice(0, 3) }, { figure: true });
   assert.doesNotMatch(none.innerHTML, /What's wrong/, 'nothing to say without OSPF interface rows or a BGP list');

@@ -112,12 +112,12 @@ test('Full but a value differs: a warning line; nothing wrong: one green line; B
   var ctx = sandbox('en'); ctx.xrayCore = {};
   var w = texts(ctx._xrayWrongLines({ ospf_ifaces: { eth1: row({ mismatch: ['network_type'], remote: { network_type: 'broadcast' } }) } }));
   assert.strictEqual(w[1], '⚠ eth1 → r2: OSPF Full, but network type point-to-point ⇔ broadcast');
-  assert.deepStrictEqual(texts(ctx._xrayWrongLines({ ospf_ifaces: { eth1: row() } })), ["What's wrong", '✓ No mismatch or down adjacency']);
+  assert.deepStrictEqual(texts(ctx._xrayWrongLines({ ospf_ifaces: { eth1: row() } })), ["What's wrong", 'No adjacency or value mismatch (check the routes and BGP attributes)']);
   var b = texts(ctx._xrayWrongLines({ interfaces: { eth2: { up: false } }, bgp_neighbors: [{ ip: '10.0.12.2', remote_as: '65009', state: 'Idle' }, { ip: '10.0.13.3', state: 'Established' }] }));
   assert.deepStrictEqual(b.slice(1), ['✕ eth2: interface down', '✕ BGP 10.0.12.2 (AS 65009): Idle']);
   assert.strictEqual(ctx._xrayWrongLines({ interfaces: { eth1: { up: true } } }).length, 0, 'no OSPF interface rows and no BGP list: nothing (demo states)');
   var pas = texts(ctx._xrayWrongLines({ ospf_ifaces: { eth3: row({ passive: true, neighbors: 0, neighbors_adjacent: 0 }) } }));
-  assert.strictEqual(pas[1], '✓ No mismatch or down adjacency', 'a passive interface on purpose is not a problem');
+  assert.strictEqual(pas[1], 'No adjacency or value mismatch (check the routes and BGP attributes)', 'a passive interface on purpose is not a problem');
 });
 
 test('Japanese labels', function () {

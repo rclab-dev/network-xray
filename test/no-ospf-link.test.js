@@ -53,7 +53,7 @@ function lab(r3ospf) {
 
 test('DeepDive: the green line stays, and one grey line names the link where neither end runs OSPF', function () {
   var L = lab(false), ctx = core('en', L), w = ctx._xrayWrongLines(L.r1), t = texts(w);
-  assert.deepStrictEqual(t, ["What's wrong", '✓ No mismatch or down adjacency', '· e1 → r3: neither end runs OSPF on this link']);
+  assert.deepStrictEqual(t, ["What's wrong", 'No adjacency or value mismatch (check the routes and BGP attributes)', '· e1 → r3: neither end runs OSPF on this link']);
   assert.match(w[2].style, /#90a4ae/, 'grey, not red');
   assert.strictEqual(w[2].cls, 're-wrong-noospf');
 });

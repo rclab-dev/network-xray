@@ -472,7 +472,7 @@
       items.push(['down', 'BGP ' + esc(b.ip || b.peer_ip || '?') + (b.remote_as ? ' (AS ' + esc(b.remote_as) + ')' : '') + ': ' + esc(b.state || 'not established')]);
     });
     var body = items.length ? items.map(function (it) { return '<div class="xnp-wrong-' + it[0] + '">' + (it[0] === 'warn' ? '\u26a0 ' : '\u2715 ') + it[1] + '</div>'; }).join('')
-      : '<div class="xnp-wrong-none">\u2713 No mismatch or down adjacency</div>';
+      : '<div class="xnp-wrong-clear">No adjacency or value mismatch (check the routes and BGP attributes)</div>';   /* grey words, not a green tick (as the Full DeepDive) */
     /* nx_no_ospf_link: a link where neither end runs OSPF, in grey under the list (not a wrong) - as the Full DeepDive */
     noOspfLinks(state, labStates(opts)).forEach(function (l) { body += '<div class="xnp-wrong-noospf" style="color:#90a4ae">\u00b7 ' + esc(l.iface) + ' \u2192 ' + esc(l.peer) + ': neither end runs OSPF on this link</div>'; });
     // v1.4 nx_ospf_nbr_counts: how many OSPF interfaces facing a neighbor are Full / not (as the Full DeepDive's Neighbor line)
@@ -563,7 +563,7 @@
       '@supports (-moz-appearance:none){.xnp-scroll{scrollbar-width:thin;scrollbar-color:var(--xnp-scroll-thumb,#3a9aa8) var(--xnp-scroll-track,#12232e)}}' +
       '.xnp-tools{margin:0 0 6px 0}.xnp-find{width:100%;box-sizing:border-box;background:var(--xnp-bg);color:var(--xnp-fg);border:1px solid var(--xnp-border);border-radius:4px;padding:3px 6px;font:inherit}' +
       '.xnp-counts{margin-top:4px;font-size:10px;color:var(--xnp-muted);line-height:1.6}.xnp-cnt{cursor:pointer;white-space:nowrap}.xnp-cnt:hover{color:var(--xnp-accent)}' +
-      '.xnp-wrong-down{color:var(--xnp-down-text,#ff6b6b)}.xnp-wrong-warn{color:var(--xnp-decider-strong)}.xnp-wrong-none{color:var(--xnp-ok)}' +
+      '.xnp-wrong-down{color:var(--xnp-down-text,#ff6b6b)}.xnp-wrong-warn{color:var(--xnp-decider-strong)}.xnp-wrong-none{color:var(--xnp-ok)}.xnp-wrong-clear{color:#90a4ae}' +
       '.xnp-diff-bad{color:#ff6b6b}.xnp-diff-good{color:var(--xnp-ok)}.xnp-diff-note{color:var(--xnp-decider-strong)}.xnp-diff-none{color:var(--xnp-ok)}' +
       '.xnp-diff-btn{cursor:pointer;text-decoration:underline dotted;color:var(--xnp-accent)}.xnp-diff-acts{margin-top:4px}' +
       '.xnp-rt.xnp-click tr[data-prefix]{cursor:pointer}' +

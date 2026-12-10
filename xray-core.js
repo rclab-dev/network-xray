@@ -2773,10 +2773,12 @@ function _xrayHintWinRender(panel, hint, ja) {
   w.classList.toggle("nx-hw-fold", !!S.fold);
   w.classList.toggle("nx-hw-phone", window.innerWidth < 600);
   w.style.display = S.on ? "" : "none";
-  if (S.x == null) {   /* first place: right of the Routing Engine panel; below it when there is no room */
-    var x = panel.offsetLeft + panel.offsetWidth + 14, y = panel.offsetTop;
-    if (x + w.offsetWidth > host.clientWidth - 8) { x = panel.offsetLeft; y = panel.offsetTop + panel.offsetHeight + 12; }
-    w.style.left = x + "px"; w.style.top = y + "px";
+  if (S.x == null) {   /* nx_hintwin_place_below (v1.9.3): first place = just under the Routing Engine panel (the empty lower left), so the
+       cylinder and the panels on the right (BGP table, LSDB) stay seen. Where it would cover the Routing table or leave the DeepDive,
+       it is folded (title only) unless the reader chose to fold / open (_xrayHintWinPlace) */
+    _xrayHintWinPlace();
+    /* the panel's height settles after this render (its rows, the caps): place again then, and decide the first fold there */
+    if (!w._nxPlaceT) { w._nxPlaceT = setTimeout(function () { w._nxPlaceT = 0; _xrayHintWinPlace(); }, 400); }
   } else { w.style.left = S.x + "px"; w.style.top = S.y + "px"; }
   /* the on / off button sits just left of Close */
   var cl = host.querySelector(".xray-focus-close") || document.querySelector(".xray-focus-close");
@@ -2801,6 +2803,29 @@ function _xrayHintWinApply() {
   var ja = _xrayOspfIfJa(), fb = w && w.querySelector('[data-act="fold"]');
   if (fb) fb.textContent = S.fold ? (ja ? "▸ ひらく" : "▸ open") : (ja ? "— たたむ" : "— fold");
 }
+/* nx_hintwin_place_below: until the reader moves it, the window sits 10px under the Routing Engine panel (called on every render,
+   after the panel's height settles, and after the panel caps run) */
+function _xrayHintWinPlace() {
+  var w = document.getElementById("nx-hint-win"), panel = document.getElementById("de-re-panel"), S = _xrayHintWinState();
+  if (!w || !panel || S.x != null || w.classList.contains("nx-hw-phone") || !w.offsetParent || w.offsetParent !== panel.offsetParent) return;   /* hidden (off) or elsewhere: nothing to place */
+  var host = w.offsetParent, hr = host.getBoundingClientRect(), pr = panel.getBoundingClientRect();
+  var top = pr.bottom - hr.top + 10, left = pr.left - hr.left, ww = w.offsetWidth, wh = w.offsetHeight;
+  /* step past a link that comes in on the left (its line and label sit right under a capped panel) */
+  Array.prototype.forEach.call(host.querySelectorAll(".de-beam,.de-tunnel,.de-sl-label"), function (e) {
+    var r = e.getBoundingClientRect(); if (!r.width || !r.height || getComputedStyle(e).display === "none") return;
+    var t = r.top - hr.top, b = r.bottom - hr.top, l = r.left - hr.left, rr = r.right - hr.left;
+    if (rr > left && l < left + ww && t < top + 40 && b > top - 4) top = Math.max(top, b + 8);
+  });
+  if (w.style.left !== left + "px") w.style.left = left + "px";
+  if (w.style.top !== top + "px") w.style.top = top + "px";
+  /* where it would cover the Routing table or leave the DeepDive, it is folded (title only) - unless the reader chose */
+  if (!S.userFold && !S.fold) {
+    var rt = document.getElementById("de-routing-panel"), wb = top + wh;
+    var t2 = rt && rt.offsetHeight > 0 && getComputedStyle(rt).display !== "none" ? rt.getBoundingClientRect() : null;
+    var overRt = !!(t2 && t2.left - hr.left < left + ww && left < t2.right - hr.left && top < t2.bottom - hr.top && t2.top - hr.top < wb);
+    if (overRt || wb > host.clientHeight - 8) { S.fold = true; _xrayHintWinApply(); }
+  }
+}
 /* the window's own words after the page language changed (the rows come again with the next state) */
 function _xrayHintWinRelabel() {
   var ja = _xrayOspfIfJa(), w = document.getElementById("nx-hint-win"), tg = document.getElementById("nx-hint-tg");
@@ -2817,7 +2842,7 @@ function _xrayHintWinWire(w) {
     if (!b) return;
     ev.stopPropagation();
     var S = _xrayHintWinState();
-    if (b.getAttribute("data-act") === "fold") S.fold = !S.fold; else S.on = false;
+    if (b.getAttribute("data-act") === "fold") { S.fold = !S.fold; S.userFold = true; } else S.on = false;
     _xrayHintWinApply();
   });
   /* drag by the title bar (not on its buttons); kept inside the DeepDive */
@@ -3447,7 +3472,8 @@ function _xrayWrongLines(s) {
     items.push({ kind: "down", n: -1, text: "BGP " + _escapeHtml(b.ip || b.peer_ip || "?") + (b.remote_as ? " (AS " + _escapeHtml(b.remote_as) + ")" : "") + ": " + _escapeHtml(b.state || (ja ? "未確立" : "not established")) });
   });
   var out = [{ cls: "re-wrong-title", style: "color:#e0a84d;font-weight:700", text: ja ? "問題のある所" : "What's wrong" }];
-  if (!items.length) out.push({ cls: "re-wrong-none", style: "padding-left:1.2em;color:#39ff14", text: ja ? "✓ 食い違い・落ちた neighbor は無し" : "✓ No mismatch or down adjacency" });
+  /* nx_wrong_none_neutral (v1.9.3): grey words, not a green tick - the routes or BGP attributes can still be the problem */
+  if (!items.length) out.push({ cls: "re-wrong-none", style: "padding-left:1.2em;color:#90a4ae", text: ja ? "隣接と値の食い違いは無し (経路と BGP の属性は欄で確かめて)" : "No adjacency or value mismatch (check the routes and BGP attributes)" });
   items.forEach(function (it) {
     var col = it.kind === "warn" ? "#ffcc00" : "#ff4444", mark = it.kind === "warn" ? "⚠ " : "✕ ";
     var go = it.n >= 0 ? ' style="cursor:pointer;text-decoration:underline dotted" onclick="window._xrayReGoIf && window._xrayReGoIf(' + it.n + ')"' : "";
@@ -13735,6 +13761,8 @@ function _xrayRenderLinkStatus(d, qid) {
     if (had) { rt.style.removeProperty("max-height"); rt.style.removeProperty("overflow-y"); }   /* measure the CSS place */
     if (hadTop) rt.style.removeProperty("top");   /* nx_rt_top_fixed: back to the CSS place to measure */
     if (hadRe) { re.style.removeProperty("max-height"); re.style.removeProperty("overflow-y"); }   /* nx_re_cap: measure its full height */
+    var hadLk = !!(re && re.classList.contains("nx-re-link"));
+    if (hadLk && !hadRe) { re.style.removeProperty("max-height"); re.style.removeProperty("overflow-y"); }   /* nx_re_left_link: measure too */
     var ok = de && re && de.contains(rt) && de.contains(re) && rt.offsetHeight > 0 && re.offsetHeight > 0 &&
       getComputedStyle(rt).display !== "none" && getComputedStyle(re).display !== "none" && rt.offsetParent && rt.offsetParent === re.offsetParent;
     var rtOn = false, reOn = false, topOn = false;
@@ -13764,6 +13792,29 @@ function _xrayRenderLinkStatus(d, qid) {
         reOn = true;
       }
     }
+    /* nx_re_left_link (v1.9.3): a link that comes in from the left (its line and its "<iface> - <peer>" label) passes under
+       the Routing Engine panel (r2 of a two-router lab). In Standard, the panel stops 8px above that line and scrolls inside,
+       so the line and its label are seen; a link too close under the panel's top (less than 80px of panel) is left alone. */
+    var lkOn = false;
+    if (ok && !document.body.classList.contains("xray-unified-active")) {
+      var rr = re.getBoundingClientRect(), lt = null;
+      Array.prototype.forEach.call(de.querySelectorAll(".de-beam,.de-tunnel,.de-sl-label"), function (e) {
+        if (re.contains(e)) return;
+        var r = e.getBoundingClientRect(), cs = getComputedStyle(e);
+        if (!r.width || !r.height || cs.display === "none" || cs.visibility === "hidden") return;
+        if (r.right <= rr.left || r.left >= rr.right || r.top <= rr.top + 20 || r.top >= rr.bottom) return;
+        lt = lt == null ? r.top : Math.min(lt, r.top);
+      });
+      if (lt != null) {
+        var capLk = Math.floor(lt - rr.top - 8);
+        if (capLk >= 80 && re.offsetHeight > capLk) {
+          if (!reOn || capLk < parseFloat(re.style.maxHeight || "1e9")) { re.style.setProperty("max-height", capLk + "px", "important"); re.style.setProperty("overflow-y", "auto", "important"); }
+          lkOn = true;
+        }
+      }
+    }
+    if (re && lkOn !== hadLk) re.classList.toggle("nx-re-link", lkOn);
+    try { if (typeof _xrayHintWinPlace === "function") _xrayHintWinPlace(); } catch (_eHw) {}   /* the hint window follows the panel's new height */
     if (rtOn !== had) rt.classList.toggle("nx-rt-cap", rtOn);
     if (topOn !== hadTop) rt.classList.toggle("nx-rt-top", topOn);
     if (re && reOn !== hadRe) re.classList.toggle("nx-re-cap", reOn);
