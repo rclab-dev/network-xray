@@ -200,3 +200,22 @@ test('tcpAnswers: a listening port answers, a closed one does not', async functi
   await new Promise(function (r) { srv.close(r); });
   assert.strictEqual(await cml.tcpAnswers('127.0.0.1', port, 2000), false);
 });
+
+test('the restart note on the page: Japanese when the page language is Japanese, English otherwise', function () {
+  var vm = require('vm'), cml2 = require('../cml-xray.js');
+  var code = /<script>([\s\S]*)<\/script>/.exec(cml2.JUMP_JS)[1];
+  var run = function (lang) {
+    var box = null;
+    var doc = { querySelector: function () { return { style: { position: 'relative' }, appendChild: function (b) { box = b; } }; },
+      createElement: function () { var o = { style: {}, children: [{ textContent: '' }, { textContent: '' }] }; Object.defineProperty(o, 'innerHTML', { set: function () {} }); return o; } };
+    var ctx = { window: { XRAY_CML: { jump: { state: 'revived', msg: '' } } }, document: doc, getComputedStyle: function () { return { position: 'relative' }; },
+      localStorage: { getItem: function () { return lang; } }, setInterval: function () {} };
+    vm.runInNewContext(code, ctx);
+    return box;
+  };
+  var ja = run('ja'), en = run(null);
+  assert.ok(/踏み台 \(nx-jump\) に届かないので、cml-xray が起こし直しました/.test(ja.children[0].textContent), ja.children[0].textContent);
+  assert.ok(/1 時間に 1 回まで/.test(ja.children[1].textContent));
+  assert.ok(/could not be reached, so cml-xray restarted it/.test(en.children[0].textContent));
+  assert.strictEqual(ja.style.display, 'flex');
+});

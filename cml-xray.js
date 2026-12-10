@@ -831,8 +831,13 @@ SshLine.prototype.login = function () {
       /* nx_cml_stopped: the router does not answer at all (stopped in CML, paused, still booting) - not a login problem (seen 11-06 on IOL) */
       if (/timed out|stdio forwarding failed|Connection refused|No route to host|Connection closed by .* port|Connection reset/i.test(self.err))
         throw new Error('the router does not answer over SSH (' + where + why + ') - stopped, or still booting? It is read again when it answers');
-      if (quiet) throw new Error('SSH did not log in to ' + where + why + ' - check NX_IOS_USER / NX_IOS_PASSWORD (the jump host: NX_JUMP_USER and its key - NX_JUMP_KEY or your ssh agent; ' +
-        'on Windows the key file must be readable by you only), that the router has finished booting, and its "ip ssh" / "line vty" settings');   // a wrong password: ssh prints nothing at LogLevel ERROR
+      /* nx_cml_jump_gone: ssh may say nothing (or say why only after this) when the jump host itself is gone - ask the jump host
+         before blaming the password */
+      if (quiet) return tcpAnswers(self.jump.host, 22, 3000).then(function (up) {
+        if (!up) throw new Error('the router does not answer over SSH (' + where + why + ') - the jump host ' + self.jump.host + ' does not answer either (nx-jump stopped, or it lost its address)');
+        throw new Error('SSH did not log in to ' + where + why + ' - check NX_IOS_USER / NX_IOS_PASSWORD (the jump host: NX_JUMP_USER and its key - NX_JUMP_KEY or your ssh agent; ' +
+          'on Windows the key file must be readable by you only), that the router has finished booting, and its "ip ssh" / "line vty" settings');   // a wrong password: ssh prints nothing at LogLevel ERROR
+      });
       throw new Error('no IOS prompt over SSH from ' + where + why);
     }
     self.host = m[1];
@@ -1673,5 +1678,5 @@ else if (require.main === module) {
   }   // nx_cml_pin: not --save-cert
 }
 
-module.exports = { jumpReviveWatch: jumpReviveWatch, restartNode: restartNode, tcpAnswers: tcpAnswers, loadSetup: loadSetup, setupEnv: setupEnv, cleanHost: cleanHost, runCheck: runCheck, checkText: checkText, labStopWatch: labStopWatch, findLab: findLab, snapKey: snapKey, snapWatch: snapWatch, applyOutside: applyOutside, KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
+module.exports = { JUMP_JS: JUMP_JS, jumpReviveWatch: jumpReviveWatch, restartNode: restartNode, tcpAnswers: tcpAnswers, loadSetup: loadSetup, setupEnv: setupEnv, cleanHost: cleanHost, runCheck: runCheck, checkText: checkText, labStopWatch: labStopWatch, findLab: findLab, snapKey: snapKey, snapWatch: snapWatch, applyOutside: applyOutside, KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
   SshLine: SshLine, sshAskpass: sshAskpass, sshPlanner: sshPlanner, mgmtAddress: mgmtAddress, loadProblem: loadProblem, fillJumpKey: fillJumpKey, hostAllowed: hostAllowed, staticAllowed: staticAllowed, Collector: Collector, Console: Console, outsideFeatures: outsideFeatures };   /* nx_cml_ssh */   /* nx_cml_problem */
