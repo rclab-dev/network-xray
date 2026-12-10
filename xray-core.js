@@ -2719,7 +2719,7 @@ function _xrayHintWinCss() {
     "#nx-hint-win{position:absolute;z-index:62;width:max-content;max-width:min(560px,calc(100% - 24px));background:rgba(8,18,26,.96);border:1px solid #e0a84d;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.6);font-size:12px;line-height:1.7;pointer-events:auto}" +
     ".nx-hw-hd{display:flex;align-items:center;gap:8px;padding:4px 8px;background:rgba(224,168,77,.16);border-bottom:1px solid rgba(224,168,77,.5);cursor:move;font:700 12px sans-serif;color:#e0a84d;border-radius:8px 8px 0 0;user-select:none;touch-action:none}" +
     ".nx-hw-sp{flex:1}.nx-hw-b{background:none;border:1px solid rgba(224,168,77,.6);border-radius:4px;padding:0 6px;font:400 11px sans-serif;color:#e0c48d;cursor:pointer}" +
-    ".nx-hw-bd{padding:6px 10px}.nx-hw-bd>div{white-space:nowrap}#nx-hint-win.nx-hw-fold .nx-hw-bd{display:none}" +
+    ".nx-hw-bd{padding:6px 10px}.nx-hw-bd>div{white-space:normal;overflow-wrap:anywhere}#nx-hint-win.nx-hw-fold .nx-hw-bd{display:none}" +
     "#nx-hint-win.nx-hw-phone{position:fixed;left:8px!important;right:8px;top:auto!important;bottom:8px;max-width:none;width:auto;z-index:1000}" +
     "#nx-hint-win.nx-hw-phone .nx-hw-bd{max-height:30vh;overflow:auto}#nx-hint-win.nx-hw-phone .nx-hw-bd>div{white-space:normal}" +
     "#nx-hint-tg{position:absolute;z-index:63;border:1px solid #e0a84d;color:#e0a84d;background:rgba(224,168,77,.12);border-radius:6px;padding:2px 10px;font:700 12px sans-serif;cursor:pointer;pointer-events:auto}" +
@@ -12277,6 +12277,8 @@ function _xrayUnifiedMount(config) {
       var t = document.getElementById("xray-deep-mode-toggle");
       if (t) t.textContent = _modeLabel(xrayDeepMode());
       try { _xrayHintWinRelabel(); } catch (_e) {}
+      /* the rows (hint window, Routing Engine panel) are words too: draw again with the state in hand */
+      try { if (window.applyXrayState && window._lastXrayState) window.applyXrayState(window._lastXrayState); } catch (_e2) {}
     });
     window._xrayModeLangObs.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
   }
