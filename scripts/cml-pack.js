@@ -318,6 +318,11 @@ function snapshotArgs(folder, opt, port) {
 function snapshot(folder, opt) {
   return freePort().then(port => {
     const a = snapshotArgs(folder, opt, port);
+    // the checks first (CML, login, the lab started, nx-jump, the key): a failure says which and how to fix it
+    if (!opt.noCheck) {
+      const c = require('child_process').spawnSync(process.execPath, [a.args[0], '--check', '--lab', opt.lab], { stdio: 'inherit' });
+      if (c.status !== 0) return 2;
+    }
     fs.mkdirSync(a.dir, { recursive: true });
     try { fs.unlinkSync(a.file); } catch (e) {}
     console.log('reading "' + opt.lab + '" (the page meanwhile: http://127.0.0.1:' + port + '/)');
@@ -348,6 +353,7 @@ function parseOpts(argv) {
     else if (a === '--ios-password') opt.iosPassword = val();
     else if (a === '--keep-login') opt.keepLogin = true;
     else if (a === '--with-solved') opt.withSolved = true;
+    else if (a === '--no-check') opt.noCheck = true;
     else if (a === '--as') opt.as = val();
     else if (a === '--lab') opt.lab = val();
     else if (a === '--settle') { opt.settle = parseInt(val(), 10); if (!(opt.settle >= 0)) die('--settle <seconds>'); }

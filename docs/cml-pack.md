@@ -16,6 +16,9 @@ export CML_USER=<your CML user>                # e.g. admin
 export CML_PASSWORD='<its password>'           # in quotes; never on the command line of a tool
 ```
 
+Or run `node cml-xray.js --setup` once: it asks the address and the user, keeps CML's certificate and makes your key, so
+only the password is asked later (it is never kept). `snapshot` runs `node cml-xray.js --check` first and says what to fix.
+
 You need Node.js 18 or later and network-xray (`git clone https://github.com/rclab-dev/network-xray.git`). Run the
 commands in its folder.
 
