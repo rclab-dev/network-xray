@@ -250,7 +250,7 @@ FRR を再起動します。FRR が動くまでは、そのルータは読めま
 
 **出ること。** ルータは状態を取得できている (灰色ではない) のに、DeepDive の経路表や BGP の表が空、またはリンクに OSPF / BGP の色が付かない。
 
-OSPF / BGP の色は、ルータの DeepDive のトンネルに付きます。OSPF: ネイバーが立ち上がる途中は橙 (Init = 点線・2-Way = 実線)、
+OSPF / BGP の色は、ルータの DeepDive のリンクの線に付きます。OSPF: ネイバーが立ち上がる途中は橙 (Init = 点線・2-Way = 実線)、
 ExStart から先は緑 (ExStart / Exchange / Loading = 点線・Full = 実線)。BGP: Established なら紫・そうでない時は薄い紫。
 全体図の線には OSPF / BGP の色は付きません (緑 / 赤になるのは netlab の
 `validate:` の試験の時だけ)。

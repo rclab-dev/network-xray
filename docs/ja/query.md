@@ -108,7 +108,7 @@ node genie-to-xray.js test/fixtures/genie-iosxe/q21 --out /tmp/q21-genie     # �
 
 ルータ同士のリンクは `--topo <lab.clab.yml>` から、無ければ同じサブネットの interface から決めます (`--mgmt-subnet` のアドレス・既定は containerlab の 172.20.20.0/24 は除く)。Genie が出さない値は分からないまま (`?`) です: BGP の理由は IOS-XE と同じく表示の列から導き、導いた事を印で示します。IOS-XE (Cisco IOL 17.18.02) の取り込みで確かめた範囲 = OSPF と BGP・既定の VRF・IPv4。pyATS のコードは含まず、要りません。鍵の対応表は [docs/dev/genie-mapping.md](../dev/genie-mapping.md)。
 
-**ほかの機器やデータは?** 自分の repo で読み取りモジュールを書いて、一覧に載せられます: [docs/ja/readers.md](readers.md)。
+**ほかの機器やデータは?** 自分のリポジトリで読み取りモジュールを書いて、一覧に載せられます: [docs/ja/readers.md](readers.md)。
 
 ## Walkthrough: ラボのステップを 1 枚のページで再生する
 

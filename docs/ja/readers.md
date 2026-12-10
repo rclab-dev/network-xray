@@ -6,10 +6,10 @@ network-xray は、渡された **ルータごとの状態** ([DATA-CONTRACT.md 
 ページ・DeepDive・`scripts/xray-query.js`・MCP サーバは、その状態がどこから来たかを見ません。**読み取りモジュール** は、何か
 (CLI の出力・gNMI・機器台帳・ほかのツールが解析したデータ) を読んで、その状態を書く小さなプログラムです。
 
-この repository の読み取りモジュール (FRR・Nokia SR Linux・Cisco IOS-XE・Cisco Genie の解析済み JSON を読む `genie-to-xray.js`)
-は、どれも同じファイルを書きます。自分の読み取りモジュールを **自分の repository に**、自分のライセンスで作り、network-xray を
+このリポジトリの読み取りモジュール (FRR・Nokia SR Linux・Cisco IOS-XE・Cisco Genie の解析済み JSON を読む `genie-to-xray.js`)
+は、どれも同じファイルを書きます。自分の読み取りモジュールを **自分のリポジトリに**、自分のライセンスで作り、network-xray を
 そのまま使えます。ここでは pull request を merge しません (コードの作者を 1 人に保つため) が、読み取りモジュールはこの
-repository の変更を必要としません。
+リポジトリの変更を必要としません。
 
 ## 読み取りモジュールの作り方
 
@@ -27,7 +27,7 @@ window.LIVE_STATES = { "r1": { "target_node": "r1", "interfaces": [ ... ], ... }
   static (§4.5)・リンク (§4.6) は、取得できる物だけ足します。**取得できない欄は推測で埋めずに省きます**: 無い欄は「読めていない」と表示されます。
 - **各欄の出どころ** (FRR と Cisco IOS) は [DATA-CONTRACT.md §6](../../DATA-CONTRACT.md#6-bring-your-own-data--自分のデータで使う) にあります。
 
-**確かめ方.** この repository の clone で 2 つのコマンド:
+**確かめ方.** このリポジトリの clone で 2 つのコマンド:
 
 ```
 node scripts/validate-states.js <書いたフォルダ>        # 形 (docs/dev/states-schema.json)・終了コード 0 = 正しい
@@ -50,14 +50,14 @@ node scripts/xray-query.js state <書いたフォルダ>        # その状態�
 
 ## ほかの人の読み取りモジュール
 
-各作者が自分の repository で作り、保守している物です。**この project では中身を見直していません — 動かす前にコードを
+各作者が自分のリポジトリで作り、保守している物です。**この project では中身を見直していません — 動かす前にコードを
 読んでください。**
 
 | 読み取りモジュール | Repository | 読む物 | 埋める欄 | 試した版 |
 |---|---|---|---|---|
 | *(まだありません)* | | | | |
 
-**載せてほしい時** は「List my reader」の型で issue を開き、repository の URL・読む物・`scripts/validate-states.js` が
-通る出力の例を書いてください。一覧は保守する者が更新します。コードはあなたの repository に置いたままです。
+**載せてほしい時** は「List my reader」の型で issue を開き、リポジトリの URL・読む物・`scripts/validate-states.js` が
+通る出力の例を書いてください。一覧は保守する者が更新します。コードはあなたのリポジトリに置いたままです。
 
 network-xray に入っている読み取りモジュールは [README](../../README.md) (対応するルータ) にあります。

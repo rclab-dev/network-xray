@@ -141,7 +141,7 @@ docker run -i --rm -v /path/to/your-lab:/lab:ro ghcr.io/rclab-dev/network-xray:1
 
 クライアントの JSON の設定では `"command": "docker"`、`"args": ["run", "-i", "--rm", "-v", "/path/to/your-lab:/lab:ro",
 "ghcr.io/rclab-dev/network-xray:1", "mcp", "--path", "/lab"]` です。この形では `collect` のツールは出ません (Docker のソケットが
-無いため)。MCP Registry の登録 (この repo の `server.json`) も、同じ形で image を起動します。
+無いため)。MCP Registry の登録 (このリポジトリの `server.json`) も、同じ形で image を起動します。
 
 ## クライアントの設定
 

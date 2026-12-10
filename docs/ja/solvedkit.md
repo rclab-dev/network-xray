@@ -78,8 +78,8 @@ git clone https://github.com/rclab-dev/network-xray.git
 cd network-xray
 ```
 
-repo には q21 のラボ (BGP: r1 が r2 経由の経路を選ぶべき) の録画した状態が 2 つあります。
-`demo/bgp-lp/frameA.json` が直す前、`demo/bgp-lp/frameB.json` が直した後です。repo のフォルダで打ってください。
+リポジトリには q21 のラボ (BGP: r1 が r2 経由の経路を選ぶべき) の録画した状態が 2 つあります。
+`demo/bgp-lp/frameA.json` が直す前、`demo/bgp-lp/frameB.json` が直した後です。リポジトリのフォルダで打ってください。
 
 
 **1 手目: check を提案させる。**

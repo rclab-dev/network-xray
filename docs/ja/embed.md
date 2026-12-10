@@ -117,7 +117,7 @@ Infinity の data source を足して、*Dashboards → New → Import* で [dem
 `containerlab graph --template` の drop-in です。稼働中トポロジをノード数・リンク数に固定上限のない全体図で描き
 (レイアウトは基本的なもので、NeXt UI と競うことは目指していません)、**ノードをクリックするとその
 ノードの X-Ray DeepDive** が開きます:報告された OSPF/BGP 隣接・LSDB 表示・インストール経路。LSDB 表示は報告された OSPF/OSPFv3 経路のプレフィックスを使い、無ければローカルのインターフェースのサブネットと解決した宛先を使います。LSDB 全体は取得していません (SR Linux だけは OSPF のリンク状態データベースから取得します)。隣が何台あっても、
-そのノードの**リンクを全部いっぺんに**描き、どのトンネルも全体図でその相手がいる向きから入ります(リンクの名前は置ける所だけに出します)。
+そのノードの**リンクを全部いっぺんに**描き、どのリンクの線も全体図でその相手がいる向きから入ります(リンクの名前は置ける所だけに出します)。
 
 ![containerlab deploy のあと graph --template xray-graph.html — ノードをクリックするとルータの中 (OSPF/BGP・LSDB・インストール経路) が見える。本物の containerlab/FRR のラボで記録](../clab-workflow.gif)
 
@@ -145,7 +145,7 @@ containerlab graph \
 containerlab graph --topo lab.clab.yml --template xray-graph-nextui.html --static-dir <この gallery ディレクトリ> -s 127.0.0.1:8080
 ```
 
-![記録済みの NeXt UI インタラクティブグラフ — ノードをドラッグすると開いた DeepDive のトンネルがライブで角度追随・ノードクリックでルータの中を見る。](../nextui-deepdive.gif)
+![記録済みの NeXt UI インタラクティブグラフ — ノードをドラッグすると開いた DeepDive のリンクの線がライブで角度追随・ノードクリックでルータの中を見る。](../nextui-deepdive.gif)
 
 DeepDive エンジン(skin・routing table・Best-Path Decision)は共通で、違いは全体図だけ。変種は
 NeXt UI Toolkit(**EPL-1.0**・`js/` `css/` `fonts/` に同梱し `THIRD_PARTY_NOTICES.md` に帰属明記)を bundle します。
@@ -221,7 +221,7 @@ node clab-xray-collect.js lab.clab.yml <この gallery ディレクトリ> --exc
 
 `xray-topo-overlay.js` は**全体図そのもの**をライブのコントロールプレーンの絵にします (1 台の欄は 1 台の*中*を、こちらは*全部をまたいで*見る):
 
-1. **リンクを隣接で色分け** — OSPF Full = 緑のトンネル・BGP Established = 紫のトンネル・セッション無し = 灰色の破線。ラボが収束する様子やリンクが切れる様子を一目で見られます。
+1. **リンクを隣接で色分け** — OSPF Full = 緑のリンクの線・BGP Established = 紫のリンクの線・セッション無し = 灰色の破線。ラボが収束する様子やリンクが切れる様子を一目で見られます。
 2. **宛先をグラフの上でたどる** — 宛先を選んで送信元のノードをクリックすると、各ルータが報告する経路表 (最長一致) から**推定した経路**が 1 ホップずつ矢印で光ります。経路の無いルータは **✕ DROP**。最後のホップが接続 (leaf) の IF から出す時は、**宛先のネットワークを小さなノードで描き**、最後の矢印がそこに届く — **DELIVERED** (報告された経路表からの推定で、パケットの試験ではありません)。リンクを切ると経路が変わります — 集めた状態が変わったからです。
 
 ```html
