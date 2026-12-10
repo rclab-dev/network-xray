@@ -497,7 +497,8 @@ function readme(prob, meta, withSolved) {
     'export CML_CA_FILE=cml.pem',
     'node cml-xray.js --lab "' + t + '" --problem <this folder>/problem.json',
     '```', '',
-    '3. Open http://127.0.0.1:8710/ and fix the lab on the CML consoles. The page says ✓ Solved when the check passes.', '',
+    '3. Open http://127.0.0.1:8710/ and fix the lab on the CML consoles. The page says ✓ Solved when the check passes.',
+    '4. To stop: Ctrl+C in the cml-xray window first, then Stop the lab in CML (stopping the lab in CML does not stop cml-xray).', '',
     'Nodes: ' + (meta.count || '') + '. nx-jump, nx-mgmt and nx-lan are only for network-xray: nx-jump takes your key only (no password).', ''];
   if (withSolved) L.push('`solved/lab.yaml` is the solved lab (the answer).', '');
   L.push('---', '', 'Made with network-xray\'s cml-pack. Not affiliated with or endorsed by Cisco. Cisco, CML and IOS are trademarks of Cisco Systems, Inc. No CML or IOS image is included.', '');

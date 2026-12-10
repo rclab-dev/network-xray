@@ -243,6 +243,7 @@ test('check: problem.json from the two states, verified; build: lab.yaml + lab-p
   assert.ok(/Import\*\* `lab-plain\.yaml`/.test(md) && /Import\*\* `lab\.yaml`/.test(md), 'both ways to solve it');
   assert.ok(/no https:\/\/ and no \//.test(md) && /keep the quotes/.test(md));
   assert.ok(/Not affiliated with or endorsed by Cisco/.test(md));
+  assert.ok(/Ctrl\+C in the cml-xray window first, then Stop the lab in CML/.test(md), 'how to stop');
   assert.ok(!fs.existsSync(path.join(dist, 'solved')), 'no answer unless asked');
   assert.ok(pack.build(w.out, path.join(w.dir, 'dist2'), { withSolved: true }).files.indexOf('solved/lab.yaml') >= 0);
   // a check that does not tell the labs apart, a real key in the lab: stop

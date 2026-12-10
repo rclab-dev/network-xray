@@ -41,7 +41,8 @@ node scripts/cml-pack.js build    mylab --out mylab-handout                # 4. 
 あなたの直しで変わった設定の行も、ルータごとに出します。
 
 **2. snapshot。** `mylab/broken.yaml` を CML に取り込んで Start し、1 つ目の `snapshot` を打ちます。全部のルータが読めて経路が 30 秒変わらなくなるまで
-cml-xray を動かし、その状態を `mylab/states/broken.js` に残して止まります。そのラボを止め、`mylab/solved.yaml` を取り込んで Start し、2 つ目を打ちます。
+cml-xray を動かし、その状態を `mylab/states/broken.js` に残して自分で止まります。
+(cml-xray を自分で動かした時は、止める時は先に Ctrl+C → それから CML で Stop。CML の Stop では cml-xray は止まりません。)そのラボを止め、`mylab/solved.yaml` を取り込んで Start し、2 つ目を打ちます。
 `NX_JUMP_KEY` に秘密鍵のファイル (横に `.pub`) を入れておけば、cml-xray が公開鍵を nx-jump に入れます。証明書 (`--save-cert` を 1 回 → `CML_CA_FILE`) は
 README の「Cisco CML2」を見てください。
 

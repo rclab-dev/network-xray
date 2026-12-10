@@ -46,7 +46,8 @@ counted: `--cml 2.10`; a paid CML: `--max-nodes`). It also prints what your fix 
 
 **2. snapshot.** Import `mylab/broken.yaml` into CML and start it, then run the first `snapshot`. It runs cml-xray until
 every router is read and its routes stay the same for 30 seconds, keeps that state as `mylab/states/broken.js` and
-stops. Stop that lab, import and start `mylab/solved.yaml`, and run the second one. Set `NX_JUMP_KEY` to your private
+stops by itself. Stop that lab, import and start `mylab/solved.yaml`, and run the second one. (When you run cml-xray
+yourself, stop it first with Ctrl+C, then Stop the lab in CML: stopping the lab in CML does not stop cml-xray.) Set `NX_JUMP_KEY` to your private
 key file (its `.pub` next to it) and cml-xray puts the public key into nx-jump for you; see the README, "Cisco CML2",
 for the certificate (`--save-cert` once, then `CML_CA_FILE`).
 
