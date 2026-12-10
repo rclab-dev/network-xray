@@ -85,5 +85,5 @@ test("Lite: the counts first in What's wrong", () => {
   const h = lite(LAB().r1);
   const box = h.slice(h.indexOf("What's wrong"));
   assert.match(box, /<div class="xnp-wrong-count"[^>]*>OSPF neighbor: <span class="xnp-wrong-none">Full 2<\/span> · <span class="xnp-wrong-down">no adjacency 1<\/span><\/div><div class="xnp-wrong-down">/);
-  assert.match(lite(LAB().r3), /OSPF neighbor: <span class="xnp-wrong-none">Full 3<\/span><\/div><div class="xnp-wrong-none">/);
+  assert.match(lite(LAB().r3), /OSPF neighbor: <span class="xnp-wrong-none">Full 3<\/span><\/div><div class="xnp-wrong-clear">/);   /* the no-problem line is grey words */
 });
