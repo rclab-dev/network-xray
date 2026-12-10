@@ -1520,10 +1520,10 @@ function checkText(r, title) {
   var all = ['C1', 'C2', 'C3', 'C5', 'C6', 'C7', 'C8', 'C9'], seen = {}, L = [];
   r.lines.forEach(function (x) {
     seen[x.n] = 1; if (x.n === 'C4') seen.C5 = 1; if (x.n === 'C5') seen.C4 = 1;
-    L.push((x.ok ? 'ok  ' : 'NG  ') + '[' + x.n + '] ' + x.text); if (!x.ok) { L.push('      fix: ' + x.fix); L.push('      more: https://github.com/rclab-dev/network-xray/blob/main/docs/cml-faq.md#' + x.n.toLowerCase()); }   /* nx_cml_faq */
+    L.push((x.ok ? 'ok   ' : 'FAIL ') + '[' + x.n + '] ' + x.text); if (!x.ok) { L.push('      fix: ' + x.fix); L.push('      more: https://github.com/rclab-dev/network-xray/blob/main/docs/cml-faq.md#' + x.n.toLowerCase()); }   /* nx_cml_faq */
   });
-  all.forEach(function (n) { if (!seen[n]) L.push('-   [' + n + '] (not checked)'); });
-  L.push(r.ok ? 'ready: node cml-xray.js --lab ' + JSON.stringify(title || (r.lab && r.lab.title) || '<title>') : 'not ready: fix the NG line first, then run --check again');
+  all.forEach(function (n) { if (!seen[n]) L.push('-    [' + n + '] (not checked)'); });
+  L.push(r.ok ? 'ready: node cml-xray.js --lab ' + JSON.stringify(title || (r.lab && r.lab.title) || '<title>') : 'not ready: fix the FAIL line first, then run --check again');
   return L.join('\n');
 }
 

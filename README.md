@@ -54,12 +54,13 @@ Using netlab? Add the `tools: network_xray:` declaration and load `docker/netlab
 
 <!-- nx_readme_not_shown -->
 **What the page does not show on a live lab:** a route-map result, a prefix-list deny, `next-hop-self`,
-`update-source` or a duplicate Router ID. The bundled collectors do not fill those fields
+`update-source` or a duplicate BGP Router ID (two OSPF neighbors with the same router ID and no adjacency are shown).
+The bundled collectors do not fill those fields
 ([see the full list](DATA-CONTRACT.md#fields-the-bundled-collectors-do-not-fill)); an adapter you write can.
 
 ## Other ways to try it
 
-**Live example lab** — clone this repository and run `./xray.sh examples/q21-bgp-lp/q21.clab.yml` ([Quick start](#quick-start-run-a-lab-in-containerlab); `xray.sh` listens on `127.0.0.1` by default and has no login; see the [security notes](#security-notes)).
+**Live example lab** — clone this repository and run `./xray.sh examples/q21-bgp-lp/q21.clab.yml` (q21 = example problem 21, a BGP Local Preference lab; [Quick start](#quick-start-run-a-lab-in-containerlab); `xray.sh` listens on `127.0.0.1` by default and has no login; see the [security notes](#security-notes)).
 
 ### ▶ Live lab — GitHub Codespaces
 
@@ -75,11 +76,11 @@ Needs a GitHub login · starts in about 2–3 minutes · runs a real 3-router FR
 
 **Next:** [your own containerlab lab](#quick-start-run-a-lab-in-containerlab) · [netlab](#netlab-tool) · [what it supports](#scope--maintenance)
 
-**Live hosted lab with hints and explanations:** The same X-Ray runs on RouteCrushLab — [try Q21 as a guest](https://routecrushlab.com/lab/tl/q21?try=guest&lang=en&ref=oss) (no sign-up; the lab is ready in under a minute).
+**Live hosted lab with hints and explanations:** The same X-Ray runs on RouteCrushLab — [try Q21 (the same BGP problem) as a guest](https://routecrushlab.com/lab/tl/q21?try=guest&lang=en&ref=oss) (no sign-up; the lab is ready in under a minute).
 
 ## When to use
 
-- **Use it when** you run **FRR**, **Nokia SR Linux** or **Cisco IOS-XE (IOL)** routers in **containerlab** or **netlab** (or IOS routers in a **Cisco CML2** lab, with `cml-xray.js` — tried on CML 2.10 with IOL) and want to see, from the routers' current state, *why* BGP chose a path or *why* an OSPF adjacency is not Full (OSPFv2 on all three; on FRR, OSPFv3 and VRFs too: the BGP table and the routing table of each VRF, one VRF at a time).
+- **Use it when** you run **FRR**, **Nokia SR Linux** or **Cisco IOS-XE (IOL)** routers in **containerlab** or **netlab** (or IOS routers in a **Cisco CML2** lab, with `cml-xray.js` — tried on CML 2.11 with IOL) and want to see, from the routers' current state, *why* BGP chose a path or *why* an OSPF adjacency is not Full (OSPFv2 on all three; on FRR, OSPFv3 and VRFs too: the BGP table and the routing table of each VRF, one VRF at a time).
 - **Not for:** production monitoring; checking configurations before deployment (that is [Batfish](https://www.batfish.org/) — it reads configs, network-xray reads live state); collecting and querying state across many devices over time (that is [SuzieQ](https://github.com/netenglabs/suzieq) — tables of state; network-xray draws one router's decision); modelling a production network from its LSDB / BGP feeds and simulating failures (that is [Topolograph](https://github.com/Vadims06/topolograph) — a model of the network; network-xray reads a lab's routers as they are now); devices other than FRR / SR Linux / Cisco IOL, or in CML the IOS node types listed in the CML section (they appear in the topology, but are not read). Not read yet, even on those three: the IPv6 BGP table, IS-IS, EVPN, and VRFs on IOL. A `bridge`, `ovs-bridge` or `host` node with links is drawn as a node of its own (there is no router in it to read), so routers on a shared LAN behind it appear linked to the bridge, not to one another.
 - **What it reads** (read-only commands; the collector changes nothing. Only the example labs (their `exec:` lines), `xray.sh` and the `run.sh` in a release folder, right after deploying, restart FRR in a router whose FRR did not come up — see Troubleshooting):
   - FRR, through `docker exec <node> vtysh -c '…'`: `show ip bgp vrf all json` (for each path: `bestpath` and `selectionReason` — the winner and FRR's own reason — plus `locPrf`, `weight`, `path` (AS path), `origin`, `metric` and the next hop; the Best-Path Decision panel lines the candidates up on these), `show ip bgp vrf all summary json`, `show ip ospf vrf all neighbor json`, `show ip ospf vrf all interface json`, `show ip route vrf all json`, `show interface json`, `show running-config` (an FRR that does not answer `vrf all` in JSON is read with the plain command; the configuration is read only to see which protocols are configured, the BGP AS number and the configured static routes, and its text is not saved in the state or sent to the page; only with `--policy-config` / `XRAY_POLICY_CONFIG=1` are the BGP / OSPF policy names and prefixes (route-maps, prefix-lists) kept as `policy_config`, for `explain_plan` - never a password, key, description or community); OSPFv3 on routers with `router ospf6`: `show ipv6 ospf6 vrf all neighbor json`, `show ipv6 ospf6 vrf all interface json`, `show ipv6 route vrf all json`. On a router with VRFs, the Routing table and the BGP Table show one VRF at a time: use the VRF buttons above them to switch (the management VRF `mgmt` gets no button). The IPv6 BGP table is not read.
@@ -127,7 +128,7 @@ It is **descriptive**, not a simulator: it draws the state your feed reports. An
 Other NOSes (Arista, Junos, …) would need their own collector that maps their `show` output to the same
 state shape (see [DATA-CONTRACT.md](./DATA-CONTRACT.md)); the IOL collector is a worked example.
 
-**Status:** network-xray supports containerlab and netlab with FRR, SR Linux and Cisco IOL (IOS-XE), and Cisco CML2 labs with `cml-xray.js` (tried on CML 2.10 with IOL).
+**Status:** network-xray supports containerlab and netlab with FRR, SR Linux and Cisco IOL (IOS-XE), and Cisco CML2 labs with `cml-xray.js` (tried on CML 2.11 with IOL).
 
 **Not a config verifier.** network-xray reads **live state** (`show` / JSON = the state the device reports) to show *why* a
 router decided as it did — it is **not** a config checker. For pre-deployment simulation from config
@@ -196,7 +197,9 @@ the limit is the code. The exceptions, all on purpose:
   `NX_IOS_PASSWORD`); it does not type `enable`. For the same reason `cml-xray.js` needs a user with privilege 15 in a
   Cisco CML lab.
 - **The CML jump host:** if nx-jump's configuration still says `<your public key>`, `cml-xray.js` writes the public key of
-  `NX_JUMP_KEY` into it and stops, wipes and starts nx-jump. That is its only change to the lab (the routers keep running);
+  `NX_JUMP_KEY` into it and stops, wipes and starts nx-jump. When nx-jump has gone away after the routers had been read (no
+  router read for 3 minutes and nothing on its port 22), it stops and starts nx-jump, at most once an hour and not with
+  `--jump` or `--console`. These are its only changes to the lab (the routers keep running);
   its other CML API calls are reads (GET, and the login).
 - **`--console` (CML, off by default):** types `enable`, `terminal length 0` and the `show` commands on the CML consoles,
   so they appear on the console you use. A console whose log has not changed for `--quiet-wait` (default 60 s) and does
@@ -412,7 +415,7 @@ node cml-xray.js --lab "<the lab's title in CML>"          # asks CML's password
 Start the lab in CML first, then open **http://127.0.0.1:8710/**. The view fills in as the routers finish booting: expect 1–3 minutes after the start (each IOS router makes its SSH key while it boots); cml-xray keeps trying until they answer. Stopping the lab in CML also stops cml-xray (or press Ctrl+C).
 
 - **`--setup`** asks CML's address (like `192.0.2.10`, no `https://`) and user, shows the certificate CML gives with its fingerprint (compare it with CML, then keep it), and makes a key for the lab's jump host (`~/.ssh/nx_jump`, made readable by you only; it warns you if it cannot). It writes these places to `~/.network-xray/cml.json` and keeps **no password**: each run asks for it unless `CML_PASSWORD` is set.
-- **`--check`** reads only. Each line is `ok` or `NG` with a number (`[C1]`..`[C9]`: CML answers, its certificate, the login, the lab, one lab with that title, started, its nodes up, nx-jump, your key) and, for `NG`, how to fix it.
+- **`--check`** reads only. Each line is `ok` or `FAIL` with a number (`[C1]`..`[C9]`: CML answers, its certificate, the login, the lab, one lab with that title, started, its nodes up, nx-jump, your key) and, for `FAIL`, how to fix it.
 - **Something does not work?** The [CML FAQ](docs/cml-faq.md) has the messages cml-xray prints as its headings, and each `--check` code ([C1]–[C9]) links to its answer. <!-- nx_cml_faq -->
 - **The lab needs a small management network** for network-xray to reach the routers (below). `node scripts/cml-pack.js mgmt` adds it to your lab files ([docs/cml-pack.md](docs/cml-pack.md)).
 
@@ -530,7 +533,7 @@ leave a host out or use a router's loopback in its place.
   read, marked with the time. The other routers keep being read. Start it again and it is read again once it has booted.
 - **Problem band and "✓ Solved":** `--problem <file>` (or `<lab title>.problem.json` in the folder you start cml-xray in) shows the problem above the
   graph, as for the containerlab examples, and "✓ Solved" when its `check` passes ([problem format](docs/problem-format.md)).
-- Tried on CML 2.10 with IOL 17.18 (`iol-xe`). The other IOS node types use the same `show` commands but have not been tried yet.
+- Tried on CML 2.11 with IOL 17.18 (`iol-xe`). The other IOS node types use the same `show` commands but have not been tried yet.
 
 ## FAQ / Troubleshooting
 
@@ -1225,12 +1228,12 @@ netlab では `tools: network_xray:` の宣言と、`defaults.sources.extra` で
 
 <!-- nx_readme_not_shown -->
 **生きたラボで画面が出さない物:** route-map の結果・prefix-list の拒否・`next-hop-self`・`update-source`・
-Router ID の重複。同梱の collector はこれらの欄を埋めません ([一覧](DATA-CONTRACT.md#fields-the-bundled-collectors-do-not-fill))。
+BGP の Router ID の重複 (OSPF で隣接が無く両端の router ID が同じ時は出します)。同梱の collector はこれらの欄を埋めません ([一覧](DATA-CONTRACT.md#fields-the-bundled-collectors-do-not-fill))。
 自分で書く adapter なら渡せます。
 
 ## ほかの試し方
 
-**ライブ (live) の例題ラボ** — clone して `./xray.sh examples/q21-bgp-lp/q21.clab.yml` を実行します ([クイックスタート](#クイックスタート-containerlab-で例題を動かす)。`xray.sh` は既定で `127.0.0.1` で待ち受け、ログインはありません。[セキュリティ](#security-notes-ja) を参照してください)。
+**ライブ (live) の例題ラボ** — clone して `./xray.sh examples/q21-bgp-lp/q21.clab.yml` を実行します (q21 = 例題 21 番・BGP の Local Preference のラボ。[クイックスタート](#クイックスタート-containerlab-で例題を動かす)。`xray.sh` は既定で `127.0.0.1` で待ち受け、ログインはありません。[セキュリティ](#security-notes-ja) を参照してください)。
 
 ### ▶ ライブ (live) ラボ — GitHub Codespaces
 
@@ -1246,11 +1249,11 @@ GitHub のログインが要ります・起動は 2〜3 分・FRR のルータ 3
 
 **次に:** [自分の containerlab のラボで](#クイックスタート-containerlab-で例題を動かす) · [netlab で](#netlab-tool-ja) · [対応範囲](#スコープと保守)
 
-**ヒントと解説付きのライブ (live) ラボ:** 同じ X-Ray が RouteCrushLab で動きます — [Q21 をゲストで試す](https://routecrushlab.com/lab/tl/q21?try=guest&lang=ja&ref=oss) (登録不要・1 分以内にラボが立ちます)
+**ヒントと解説付きのライブ (live) ラボ:** 同じ X-Ray が RouteCrushLab で動きます — [Q21 (同じ BGP の問題) をゲストで試す](https://routecrushlab.com/lab/tl/q21?try=guest&lang=ja&ref=oss) (登録不要・1 分以内にラボが立ちます)
 
 ## いつ使うか
 
-- **使う時:** containerlab や netlab (Cisco CML2 のラボの IOS のルータなら `cml-xray.js`・試したのは CML 2.10 と IOL) で **FRR**・**Nokia SR Linux**・**Cisco IOS-XE (IOL)** のルータを動かしていて、ルータの今の状態から、BGP が*なぜ*その経路を選んだか・OSPF の隣接が*なぜ* Full にならないかを見たい時 (OSPFv2 は 3 つとも。FRR は OSPFv3 と VRF も: VRF ごとの BGP の表と経路表を、1 つの VRF ずつ)。
+- **使う時:** containerlab や netlab (Cisco CML2 のラボの IOS のルータなら `cml-xray.js`・試したのは CML 2.11 と IOL) で **FRR**・**Nokia SR Linux**・**Cisco IOS-XE (IOL)** のルータを動かしていて、ルータの今の状態から、BGP が*なぜ*その経路を選んだか・OSPF の隣接が*なぜ* Full にならないかを見たい時 (OSPFv2 は 3 つとも。FRR は OSPFv3 と VRF も: VRF ごとの BGP の表と経路表を、1 つの VRF ずつ)。
 - **使わない時:** 本番の監視。デプロイ前のコンフィグの確かめ (それは [Batfish](https://www.batfish.org/) — コンフィグを読むツール。network-xray は今の状態を取得する)。多くの機器の状態を集めて時間を追って問い合わせること (それは [SuzieQ](https://github.com/netenglabs/suzieq) — 状態の表。network-xray は 1 台のルータの判断を描く)。本番のネットワークの LSDB / BGP の情報からネットワークのモデルを作って障害を試すこと (それは [Topolograph](https://github.com/Vadims06/topolograph) — ネットワークのモデル。network-xray はラボのルータの今の状態をそのまま取得する)。FRR / SR Linux / Cisco IOL (CML では CML の節に書いた IOS のノード) 以外の機器 (全体図には出るが、中の状態は取得しない = 未対応)。この 3 つでもまだ取得しない物: IPv6 の BGP の表・IS-IS・EVPN・IOL の VRF。線のある `bridge`・`ovs-bridge`・`host` のノードは 1 つのノードとして描きます (中に状態を取得するルータはありません)。bridge を挟んだ共有の LAN のルータは、互いにではなく bridge と線でつながって見えます。
 - **取得する情報** (読み取り専用コマンドのみ。collector は何も変更しません。例題のラボ (その `exec:` の行)・`xray.sh`・リリースのフォルダの `run.sh` だけは、deploy の直後に FRR が立ち上がらなかったルータの FRR を再起動します = トラブルシューティングを参照):
   - FRR は `docker exec <ノード> vtysh -c '…'` で: `show ip bgp vrf all json` (経路ごとの `bestpath` と `selectionReason` = 勝った経路と FRR 自身の理由。ほかに `locPrf`・`weight`・`path` (AS パス)・`origin`・`metric`・ネクストホップ。Best-Path Decision の欄はこれで候補を並べる)、`show ip bgp vrf all summary json`、`show ip ospf vrf all neighbor json`、`show ip ospf vrf all interface json`、`show ip route vrf all json`、`show interface json`、`show running-config` (`vrf all` に JSON で応答しない FRR では、通常のコマンドで状態を取得します。設定は、どのプロトコルが設定されているか・BGP の AS 番号・設定した静的経路を見るためだけに取得し、設定の文そのものは state に残さず、画面にも送らない。`--policy-config` / `XRAY_POLICY_CONFIG=1` を付けた時だけ、BGP / OSPF のポリシーの名前と prefix (route-map・prefix-list) を `explain_plan` のために `policy_config` として残す。password・鍵・description・community は残さない)。`router ospf6` のあるルータは OSPFv3 も: `show ipv6 ospf6 vrf all neighbor json`、`show ipv6 ospf6 vrf all interface json`、`show ipv6 route vrf all json`。VRF のあるルータでは、経路表と BGP の表を 1 つの VRF ずつ出す (上の VRF のボタンで切り替え。管理用の VRF `mgmt` にはボタンを出さない)。IPv6 の BGP の表は取得しない。
@@ -1296,7 +1299,7 @@ issue や案を歓迎します。生の出力を添えて issue を開いてく�
 FRRouting・**Nokia SR Linux**・**Cisco IOS-XE (IOL)** は実装済みです (混ざったラボも同じように描けます)。
 ほかの OS (Arista・Junos など) は、その `show` の出力を同じ状態の形に直す collector がそれぞれ要ります ([DATA-CONTRACT.md](./DATA-CONTRACT.md))。IOL の collector がその例です。
 
-**現状:** containerlab と netlab の FRR・SR Linux・Cisco IOL (IOS-XE) に対応しています。Cisco CML2 のラボは `cml-xray.js` で状態を取得します (試したのは CML 2.10 と IOL)。
+**現状:** containerlab と netlab の FRR・SR Linux・Cisco IOL (IOS-XE) に対応しています。Cisco CML2 のラボは `cml-xray.js` で状態を取得します (試したのは CML 2.11 と IOL)。
 
 **コンフィグ検証ツールではありません。** network-xray は**生きた状態**(`show` / JSON = 機器が報告する状態)を取得し、
 ルータが *なぜ* そう判断したかを示します — コンフィグ(意図)からの事前シミュレーションには **Batfish** を。
@@ -1356,7 +1359,7 @@ Cisco IOL は `show` (IOL には自分の SSH の session だけの設定 `termi
   `NX_IOS_PASSWORD`) で状態を取得します。`enable` は打ちません。同じ理由で、Cisco CML のラボの `cml-xray.js` には privilege 15 (ログイン直後から特権 EXEC モードを使える権限) の
   ユーザが要ります。
 - **CML の中継ノード (nx-jump):** nx-jump の設定がまだ `<your public key>` のままなら、`cml-xray.js` は `NX_JUMP_KEY` の公開鍵をそこに書き、
-  nx-jump を止めて・消して・起動します。ラボへの変更はこれだけです (ルータは動いたまま)。ほかの CML の API は読み取り専用 (GET とログイン) です。
+  nx-jump を止めて・消して・起動します。一度状態を取得できた後に nx-jump が消えた時 (3 分どのルータも取得できず、ポート 22 も答えない) は、nx-jump を止めて起動します (1 時間に 1 回まで・`--jump` / `--console` の時はしない)。ラボへの変更はこれだけです (ルータは動いたまま)。ほかの CML の API は読み取り専用 (GET とログイン) です。
 - **`--console` (CML・既定では使わない):** CML のコンソールで `enable`・`terminal length 0` と `show` のコマンドを打ちます。
   使っているコンソールにそれが出ます。記録が `--quiet-wait` (既定 60 秒) の間変わらず、プロンプトで終わっていない
   コンソール (起動の後に誰も Enter を押していないルータ) には、プロンプトを出すために先に改行を 1 つだけ送ります。
@@ -1556,7 +1559,7 @@ node cml-xray.js --lab "<CML でのラボのタイトル>"          # CML のパ
 先に CML でラボを Start してから **http://127.0.0.1:8710/** を開きます。ルータが起動し終わると図が埋まっていきます。Start から状態を取得できるまで 1〜3 分ほどかかります (IOS のルータは起動の時に SSH の鍵を作るため)。cml-xray は答えるまで取得し直し続けます。CML でラボを Stop すると cml-xray も止まります (Ctrl+C でも止まります)。
 
 - **`--setup`** は CML の IP アドレス (`192.0.2.10` の形・`https://` は付けない) とユーザを聞き、CML が見せる証明書をフィンガープリントつきで見せ (CML の画面と比べてから残す)、ラボの中継ノード (nx-jump) に入る鍵 (`~/.ssh/nx_jump`・自分だけが読める様にする・できない時は警告) を作ります。場所を `~/.network-xray/cml.json` に書き、**パスワードは残しません** (`CML_PASSWORD` を入れていなければ打つたびに聞きます)。
-- **`--check`** は読み取り専用です。1 行ずつ `ok` か `NG` と番号 (`[C1]`〜`[C9]`: CML が答える・証明書・ログイン・ラボ・同じラボ名が 1 つ・Start 済み・ノードが上がっている・nx-jump・鍵)、`NG` には直し方が付きます。
+- **`--check`** は読み取り専用です。1 行ずつ `ok` か `FAIL` と番号 (`[C1]`〜`[C9]`: CML が答える・証明書・ログイン・ラボ・同じラボ名が 1 つ・Start 済み・ノードが上がっている・nx-jump・鍵)、`FAIL` には直し方が付きます。
 - **うまく動かない時:** [CML 版の FAQ](docs/ja/cml-faq.md) は cml-xray が出す文をそのまま見出しにしています。`--check` の番号 ([C1]〜[C9]) からも答えに飛べます。 <!-- nx_cml_faq -->
 - **ラボには小さな管理用ネットワークが要ります** (network-xray がルータに届くため・下)。`node scripts/cml-pack.js mgmt` がラボのファイルに足します ([docs/ja/cml-pack.md](docs/ja/cml-pack.md))。
 
@@ -1673,7 +1676,7 @@ External Connector はどちらでも数えません。ルータがそれより�
   出します。ほかのルータは取得し続けます。Start し直すと、起動し終わった後にまた取得します。
 - **問題文のバナーと「✓ Solved」:** `--problem <ファイル>` (または cml-xray を起動したフォルダの `<ラボの名前>.problem.json`) で、containerlab の
   例題と同じく図の上に問題文が出て、`check` が通ると「✓ Solved」が出ます ([問題の形式](docs/problem-format.md))。
-- 試したのは CML 2.10 + IOL 17.18 (`iol-xe`) です。ほかの IOS のノードの種類も同じ `show` を使いますが、まだ試していません。
+- 試したのは CML 2.11 + IOL 17.18 (`iol-xe`) です。ほかの IOS のノードの種類も同じ `show` を使いますが、まだ試していません。
 
 ## よくある質問 / 困ったとき
 

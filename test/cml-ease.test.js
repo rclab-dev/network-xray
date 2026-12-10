@@ -74,7 +74,7 @@ function checkApi(o) {
     } };
 }
 var fakeFs = function (files) { return { statSync: function (f) { if (!(f in files)) throw new Error('ENOENT'); return { mode: files[f] }; }, existsSync: function (f) { return f in files; } }; };
-var lines = function (r) { return r.lines.map(function (x) { return (x.ok ? 'ok ' : 'NG ') + x.n; }).join(','); };
+var lines = function (r) { return r.lines.map(function (x) { return (x.ok ? 'ok ' : 'FAIL ') + x.n; }).join(','); };
 
 test('--check: all pass -> ready; the numbers in order, read only', async function () {
   var r = await cml.runCheck(checkApi(), { lab: 'q5', env: { NX_JUMP_KEY: '/k/nx' }, fs: fakeFs({ '/k/nx': 0o600, '/k/nx.pub': 0o644 }) });
@@ -85,25 +85,25 @@ test('--check: all pass -> ready; the numbers in order, read only', async functi
 
 test('--check: each failure stops there with its number and a fix line; the rest are "not checked"', async function () {
   var r1 = await cml.runCheck(checkApi({ ping: Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' }) }), { lab: 'q5', host: '192.0.2.10' });
-  assert.strictEqual(lines(r1), 'NG C1');
+  assert.strictEqual(lines(r1), 'FAIL C1');
   var t1 = cml.checkText(r1, 'q5');
-  assert.ok(/NG  \[C1\] cannot reach CML at 192\.0\.2\.10/.test(t1) && /fix: CML_HOST is the address only/.test(t1) && /-   \[C9\] \(not checked\)/.test(t1) && /not ready/.test(t1));
-  assert.ok(/more: https:\/\/github\.com\/rclab-dev\/network-xray\/blob\/main\/docs\/cml-faq\.md#c1/.test(t1), 'an NG line points at its FAQ answer');
+  assert.ok(/FAIL \[C1\] cannot reach CML at 192\.0\.2\.10/.test(t1) && /fix: CML_HOST is the address only/.test(t1) && /-    \[C9\] \(not checked\)/.test(t1) && /not ready/.test(t1));
+  assert.ok(/more: https:\/\/github\.com\/rclab-dev\/network-xray\/blob\/main\/docs\/cml-faq\.md#c1/.test(t1), 'a FAIL line points at its FAQ answer');
   var faq = require('fs').readFileSync(require('path').join(__dirname, '..', 'docs', 'cml-faq.md'), 'utf8');
   ['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9'].forEach(function (c) { assert.ok(faq.indexOf('<a id="' + c + '"></a>') >= 0, 'docs/cml-faq.md has #' + c); });
   var r2 = await cml.runCheck(checkApi({ ping: Object.assign(new Error('self-signed certificate in certificate chain'), { code: 'SELF_SIGNED_CERT_IN_CHAIN' }) }), { lab: 'q5' });
-  assert.strictEqual(lines(r2), 'ok C1,NG C2');
-  assert.strictEqual(lines(await cml.runCheck(checkApi({ login: true }), { lab: 'q5' })), 'ok C1,ok C2,NG C3');
-  assert.strictEqual(lines(await cml.runCheck(checkApi(), { lab: 'q9' })), 'ok C1,ok C2,ok C3,NG C4');
+  assert.strictEqual(lines(r2), 'ok C1,FAIL C2');
+  assert.strictEqual(lines(await cml.runCheck(checkApi({ login: true }), { lab: 'q5' })), 'ok C1,ok C2,FAIL C3');
+  assert.strictEqual(lines(await cml.runCheck(checkApi(), { lab: 'q9' })), 'ok C1,ok C2,ok C3,FAIL C4');
   var two = await cml.runCheck(checkApi({ more: [{ id: 'L2', lab_title: 'q5', state: 'STOPPED' }] }), { lab: 'q5' });
-  assert.strictEqual(lines(two), 'ok C1,ok C2,ok C3,NG C5');
-  assert.strictEqual(lines(await cml.runCheck(checkApi({ labState: 'DEFINED_ON_CORE' }), { lab: 'q5' })), 'ok C1,ok C2,ok C3,ok C5,NG C6');
+  assert.strictEqual(lines(two), 'ok C1,ok C2,ok C3,FAIL C5');
+  assert.strictEqual(lines(await cml.runCheck(checkApi({ labState: 'DEFINED_ON_CORE' }), { lab: 'q5' })), 'ok C1,ok C2,ok C3,ok C5,FAIL C6');
   var busy = await cml.runCheck(checkApi({ r1: 'DEFINED_ON_CORE', more: [{ id: 'L3', lab_title: 'other', state: 'STARTED' }] }), { lab: 'q5' });
-  assert.strictEqual(lines(busy), 'ok C1,ok C2,ok C3,ok C5,ok C6,NG C7');
+  assert.strictEqual(lines(busy), 'ok C1,ok C2,ok C3,ok C5,ok C6,FAIL C7');
   assert.ok(/other labs are running: "other"/.test(cml.checkText(busy)));
-  assert.strictEqual(lines(await cml.runCheck(checkApi({ noJump: true }), { lab: 'q5' })), 'ok C1,ok C2,ok C3,ok C5,ok C6,ok C7,NG C8');
-  assert.strictEqual(lines(await cml.runCheck(checkApi(), { lab: 'q5', env: {} })), 'ok C1,ok C2,ok C3,ok C5,ok C6,ok C7,ok C8,NG C9');
-  assert.strictEqual(lines(await cml.runCheck(checkApi(), { lab: 'q5', env: { NX_JUMP_KEY: '/k/nx' }, fs: fakeFs({ '/k/nx': 0o600 }) })), 'ok C1,ok C2,ok C3,ok C5,ok C6,ok C7,ok C8,NG C9');
+  assert.strictEqual(lines(await cml.runCheck(checkApi({ noJump: true }), { lab: 'q5' })), 'ok C1,ok C2,ok C3,ok C5,ok C6,ok C7,FAIL C8');
+  assert.strictEqual(lines(await cml.runCheck(checkApi(), { lab: 'q5', env: {} })), 'ok C1,ok C2,ok C3,ok C5,ok C6,ok C7,ok C8,FAIL C9');
+  assert.strictEqual(lines(await cml.runCheck(checkApi(), { lab: 'q5', env: { NX_JUMP_KEY: '/k/nx' }, fs: fakeFs({ '/k/nx': 0o600 }) })), 'ok C1,ok C2,ok C3,ok C5,ok C6,ok C7,ok C8,FAIL C9');
   assert.ok((await cml.runCheck(checkApi({ keyIn: true }), { lab: 'q5', env: {} })).ok, 'a key already in nx-jump needs no NX_JUMP_KEY');
 });
 

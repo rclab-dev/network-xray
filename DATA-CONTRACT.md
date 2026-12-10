@@ -207,11 +207,11 @@ scenario needs; everything is optional and defaults sensibly.
 **Fields the bundled collectors do not fill / 同梱の collector が埋めない欄.** The collectors in this repository
 (`clab-collect.js`, `clab-srl-collect.js`, `clab-iosxe-collect.js`, `frr-collect.js`, `genie-to-xray.js`) do not write
 `sv_link_up`, `r1_ping_ok`, `target_rid` / `r1_rid` / `r2_rid`, `rid_duplicate`, `dr_rid` / `bdr_rid`, `has_redistribute`, `route_map_status`, `config_next_hop`, `bgp_next_hop`, `has_next_hop_self`, `has_update_source`, `r2_lp` / `r3_lp`, `best_path_via`, `max_prefix_limit`, `prefix_list_deny`, `neighbor_ip` and the §4.5 static fields. The engine reads them when an adapter provides them, so on a live lab read by these collectors the page does
-not report a duplicate Router ID, `update-source`, `next-hop-self`, a route-map result or a prefix-list deny.
+not report a duplicate BGP Router ID (OSPF: see `lab_state` / `ospf-if`), `update-source`, `next-hop-self`, a route-map result or a prefix-list deny.
 
 このリポジトリの collector (`clab-collect.js`・`clab-srl-collect.js`・`clab-iosxe-collect.js`・`frr-collect.js`・
 `genie-to-xray.js`) は、`sv_link_up`・`r1_ping_ok`・`target_rid` / `r1_rid` / `r2_rid`・`rid_duplicate`・`dr_rid` / `bdr_rid`・`has_redistribute`・`route_map_status`・`config_next_hop`・`bgp_next_hop`・`has_next_hop_self`・`has_update_source`・`r2_lp` / `r3_lp`・`best_path_via`・`max_prefix_limit`・`prefix_list_deny`・`neighbor_ip`・§4.5 の静的経路の欄 を書きません。
-adapter が渡せばエンジンは読みますが、これらの collector で読んだ生きたラボでは、Router ID の重複・`update-source`・
+adapter が渡せばエンジンは読みますが、これらの collector で読んだ生きたラボでは、BGP の Router ID の重複 (OSPF は `lab_state` / `ospf-if` が出す)・`update-source`・
 `next-hop-self`・route-map の結果・prefix-list の拒否を画面は出しません。
 
 ### 4.1 L0 — Interfaces / インターフェース
