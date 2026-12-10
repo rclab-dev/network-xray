@@ -123,3 +123,50 @@ test('not read is not "no OSPF": nothing is said when the far end runs OSPF but 
   var C = lab(false);
   assert.ok(texts(core('en', C)._xrayWrongLines(C.r1)).some(function (x) { return /e1 → r3: neither end/.test(x); }));
 });
+
+// a BGP link without OSPF is meant (eBGP to another AS): an established session over the link (by its local port, or the far
+// end's address on it) says nothing; a session that is not established, or a BGP neighbor elsewhere, still leaves the line
+function bgpLab(nbr) {
+  var L = lab(false);
+  L.r1.peer_links[1].peer_ip = '198.51.100.2';
+  L.r3.peer_links[0].ip = '198.51.100.2/30';
+  L.r1.bgp_neighbors = [nbr];
+  return L;
+}
+function liteHtml(L) {
+  var w = {}; vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'xray-node-panel.js'), 'utf8'), { window: w, document: { getElementById: function () { return {}; }, head: { appendChild: function () {} } } }, { filename: 'xray-node-panel.js' });
+  var el = { innerHTML: '', classList: { add: function () {} }, querySelector: function () { return null; }, querySelectorAll: function () { return []; } };
+  w.XrayNodePanel.render(el, L.r1, { states: L });
+  return el.innerHTML;
+}
+
+test('a link carrying an established BGP session is not said (Full and Lite)', function () {
+  [{ ip: '198.51.100.2', remote_as: 65002, state: 'Established' },   /* the far end's address on the link */
+   { ip: '3.3.3.3', remote_as: 65002, state: 'Established', iface: 'e1' }].forEach(function (nbr) {   /* by the local port */
+    var L = bgpLab(nbr);
+    assert.ok(!texts(core('en', L)._xrayWrongLines(L.r1)).some(function (x) { return /neither end/.test(x); }), JSON.stringify(nbr));
+    assert.doesNotMatch(liteHtml(L), /neither end runs OSPF/, JSON.stringify(nbr));
+  });
+});
+
+test('a BGP session not established, or on another link, still leaves the line', function () {
+  [{ ip: '198.51.100.2', remote_as: 65002, state: 'Active' },
+   { ip: '192.0.2.99', remote_as: 65002, state: 'Established', iface: 'e0' }].forEach(function (nbr) {
+    var L = bgpLab(nbr);
+    assert.ok(texts(core('en', L)._xrayWrongLines(L.r1)).indexOf('· e1 → r3: neither end runs OSPF on this link') >= 0, JSON.stringify(nbr));
+    assert.match(liteHtml(L), /· e1 → r3: neither end runs OSPF on this link/, JSON.stringify(nbr));
+  });
+});
+
+// the problem card says Solved (window.__nxSolved) and nothing is down: the heading says so instead of "What's wrong" + the
+// all-clear line; a wrong line left keeps "What's wrong"; pages without a problem card (no __nxSolved) keep the old lines
+test('solved: one heading line, in English and Japanese; a wrong line left keeps "What\'s wrong"', function () {
+  var L = lab(true), en = core('en', L); en.__nxSolved = true;
+  assert.deepStrictEqual(texts(en._xrayWrongLines(L.r1)), ['✓ Solved — no adjacency or value mismatch now']);
+  var ja = core('ja', L); ja.__nxSolved = true;
+  assert.deepStrictEqual(texts(ja._xrayWrongLines(L.r1)), ['✓ 解けた — 隣接と値の食い違いは無し']);
+  var D = lab(true); D.r1.interfaces.e1.up = false; var c = core('en', D); c.__nxSolved = true;
+  var t = texts(c._xrayWrongLines(D.r1));
+  assert.strictEqual(t[0], "What's wrong"); assert.ok(t.some(function (x) { return /e1: interface down/.test(x); }), t.join(' | '));
+  assert.deepStrictEqual(texts(core('en', L)._xrayWrongLines(L.r1)), ["What's wrong", 'No adjacency or value mismatch (check the routes and BGP attributes)']);
+});

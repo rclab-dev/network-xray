@@ -3435,6 +3435,15 @@ function _xrayIp0(v) { return String(v || "").split("/")[0]; }
 function _xrayLinkPair(r, x) {
   return !!((r.peer_ip && _xrayIp0(x.ip) === _xrayIp0(r.peer_ip)) || (r.ip && x.peer_ip && _xrayIp0(x.peer_ip) === _xrayIp0(r.ip)));
 }
+/* nx_no_ospf_bgp (v1.9.3): an established BGP session runs over this link (its local port, or the far end's address on it) -
+   a BGP link without OSPF is meant, so nothing is said for it */
+function _xrayBgpOnLink(s, r, back) {
+  return (Array.isArray(s.bgp_neighbors) ? s.bgp_neighbors : []).some(function (b) {
+    if (!b || !/^established/i.test(String(b.state || ""))) return false;
+    var ip = _xrayIp0(b.ip || b.peer_ip);
+    return (b.iface && b.iface === r.iface) || (ip && (ip === _xrayIp0(r.peer_ip) || back.some(function (x) { return _xrayIp0(x.ip) === ip; })));
+  });
+}
 function _xrayNoOspfLinks(s, all) {
   if (!s || !all || typeof all !== "object") return [];
   var o = s.ospf_ifaces; if (!o || typeof o !== "object" || Array.isArray(o)) return [];
@@ -3446,7 +3455,7 @@ function _xrayNoOspfLinks(s, all) {
     var back = (Array.isArray(ps.peer_links) ? ps.peer_links : []).filter(function (x) { return x && x.peer === me; });
     var mine = back.filter(function (x) { return _xrayLinkPair(r, x); });   /* parallel links: the far end of THIS link, when the addresses tell it */
     if (mine.length) back = mine;
-    if (!back.length || back.some(function (x) { return po[x.iface]; })) return;
+    if (!back.length || back.some(function (x) { return po[x.iface]; }) || _xrayBgpOnLink(s, r, back)) return;
     out.push({ iface: r.iface, peer: r.peer });
   });
   return out;
@@ -3473,7 +3482,10 @@ function _xrayWrongLines(s) {
   });
   var out = [{ cls: "re-wrong-title", style: "color:#e0a84d;font-weight:700", text: ja ? "問題のある所" : "What's wrong" }];
   /* nx_wrong_none_neutral (v1.9.3): grey words, not a green tick - the routes or BGP attributes can still be the problem */
-  if (!items.length) out.push({ cls: "re-wrong-none", style: "padding-left:1.2em;color:#90a4ae", text: ja ? "隣接と値の食い違いは無し (経路と BGP の属性は欄で確かめて)" : "No adjacency or value mismatch (check the routes and BGP attributes)" });
+  /* nx_wrong_solved (v1.9.3): the problem card says Solved and nothing is down or mismatched - the heading says so (one line, not
+     "What's wrong" over an all-clear line); with a wrong line left the heading stays. Pages without a problem card never set it. */
+  if (!items.length && typeof window !== "undefined" && window.__nxSolved === true) out = [{ cls: "re-wrong-title", style: "color:#e0a84d;font-weight:700", text: ja ? "✓ 解けた — 隣接と値の食い違いは無し" : "✓ Solved — no adjacency or value mismatch now" }];
+  else if (!items.length) out.push({ cls: "re-wrong-none", style: "padding-left:1.2em;color:#90a4ae", text: ja ? "隣接と値の食い違いは無し (経路と BGP の属性は欄で確かめて)" : "No adjacency or value mismatch (check the routes and BGP attributes)" });
   items.forEach(function (it) {
     var col = it.kind === "warn" ? "#ffcc00" : "#ff4444", mark = it.kind === "warn" ? "⚠ " : "✕ ";
     var go = it.n >= 0 ? ' style="cursor:pointer;text-decoration:underline dotted" onclick="window._xrayReGoIf && window._xrayReGoIf(' + it.n + ')"' : "";

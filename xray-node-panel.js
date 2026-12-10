@@ -444,6 +444,12 @@
       var mine = back.filter(function (x) { return (r.peer_ip && ip0(x.ip) === ip0(r.peer_ip)) || (r.ip && x.peer_ip && ip0(x.peer_ip) === ip0(r.ip)); });
       if (mine.length) back = mine;
       if (!back.length || back.some(function (x) { return po[x.iface]; })) return;
+      var bgpHere = (Array.isArray(s.bgp_neighbors) ? s.bgp_neighbors : []).some(function (b) {   /* a BGP link without OSPF is meant (as xray-core.js _xrayBgpOnLink) */
+        if (!b || !/^established/i.test(String(b.state || ''))) return false;
+        var ip = ip0(b.ip || b.peer_ip);
+        return (b.iface && b.iface === r.iface) || (ip && (ip === ip0(r.peer_ip) || back.some(function (x) { return ip0(x.ip) === ip; })));
+      });
+      if (bgpHere) return;
       out.push({ iface: r.iface, peer: r.peer });
     });
     return out;
