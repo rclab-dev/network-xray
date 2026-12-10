@@ -17,6 +17,7 @@ User-visible changes in each release of rclab-dev/network-xray, newest first. Da
 - **`cml-xray.js --check`:** checks CML, its certificate, the login, the lab (one with that title), that it is started and its nodes are up, nx-jump and the key - one line each, numbered `[C1]`..`[C9]`, with how to fix it. Reads only.
 - **cml-xray stops when the lab is stopped (or deleted) in CML;** before, it kept waiting until Ctrl+C. Two labs with one title: at a terminal, pick one by its number (newest first) instead of stopping.
 - **SolvedKit `check suggest` / `check init`:** where the traffic goes (the routing table) comes before the BGP best path, so a check does not leave out the forwarding a problem is about; a BGP path is named by its next hop when that tells it from the other paths, so another correct fix (a prepend instead of a local preference) still counts; and a fix that changes only the AS path of the best path (same neighbor) is found (a warning says the whole AS path is named).
+- **Docs: a shorter README.** Embedding (the engine, the panels, the graph template, Grafana), querying (the JSON query, the MCP server, pyATS / Genie, walkthroughs) and the CML management network moved to docs/embed.md, docs/query.md and docs/cml.md (en / ja), text unchanged. The README opens with what it explains and names CML; one GIF, one place for image pinning and one for the security notes; the CML section starts with what the lab needs; the CML IOS node types are split into tried (`iol-xe`) and not yet tried.
 
 ## v1.9.2 — 2026-12-04
 
