@@ -182,16 +182,52 @@ function apiClient(host, user, pass, ca, insecure) {
 }
 
 // ---- the lab: find it by title, read its topology -----------------------------------------------------------------
-function findLab(api, title, id) {
+function findLab(api, title, id, pick) {
   if (id) return api.get('/labs/' + encodeURIComponent(id)).then(function (l) { return { id: id, title: l.lab_title || l.title || id }; });
   return api.get('/labs').then(function (ids) {
-    return Promise.all((ids || []).map(function (x) { return api.get('/labs/' + encodeURIComponent(x)).then(function (l) { return { id: x, title: l.lab_title || l.title || '' }; }); }));
+    return Promise.all((ids || []).map(function (x) { return api.get('/labs/' + encodeURIComponent(x)).then(function (l) { return { id: x, title: l.lab_title || l.title || '', created: l.created || '', state: l.state || '' }; }); }));
   }).then(function (labs) {
     var hit = labs.filter(function (l) { return l.title === title; });
     if (hit.length === 1) return hit[0];
-    if (!hit.length) throw new Error('no CML lab titled ' + JSON.stringify(title) + ' - labs: ' + labs.map(function (l) { return JSON.stringify(l.title); }).join(', '));
-    throw new Error(hit.length + ' CML labs are titled ' + JSON.stringify(title) + ' - pick one with --lab-id: ' + hit.map(function (l) { return l.id; }).join(', '));
+    if (!hit.length) throw new Error('[C4] no CML lab titled ' + JSON.stringify(title) + ' - labs: ' + labs.map(function (l) { return JSON.stringify(l.title); }).join(', '));
+    /* nx_cml_pick: two labs with one title - newest first, with when each was made; a person at the terminal picks one by its
+       number, a script still stops (the ids are in the message for --lab-id) */
+    hit.sort(function (a, b) { return String(b.created).localeCompare(String(a.created)); });
+    var msg = '[C5] ' + hit.length + ' CML labs are titled ' + JSON.stringify(title) + ' - delete the older one in CML (Stop, Wipe, Delete), or pick one with --lab-id: ' + hit.map(function (l) { return l.id; }).join(', ');
+    if (!pick) throw new Error(msg);
+    return pick(hit).then(function (l) { if (!l) throw new Error(msg); return l; });
   });
+}
+/* nx_cml_pick: ask at the terminal (only when there is one) */
+function askPick(labs) {
+  if (!process.stdin.isTTY || !process.stdout.isTTY) return Promise.resolve(null);
+  console.log(labs.length + ' CML labs have this title:');
+  labs.forEach(function (l, i) { console.log('  ' + (i + 1) + ') made ' + (l.created || '?') + '  ' + (l.state || '') + '  id ' + l.id + (i === 0 ? '  (newest)' : '')); });
+  return new Promise(function (res) {
+    var rl = require('readline').createInterface({ input: process.stdin, output: process.stdout });
+    rl.question('Which one? (1-' + labs.length + ', Enter = 1) ', function (a) {
+      rl.close();
+      var n = a.trim() === '' ? 1 : parseInt(a, 10);
+      res(n >= 1 && n <= labs.length ? labs[n - 1] : null);
+    });
+  });
+}
+/* nx_cml_stop_with_lab: the lab stopped in CML -> cml-xray stops too (no order to remember). Two reads in a row that say the lab
+   is stopped (or gone), after it was seen running once; nx-jump restarting for its key leaves the lab running. */
+function labStopWatch(getState, onStop, o) {
+  o = o || {};
+  var seenRun = false, downs = 0, done = false, first = true;
+  var tick = function () {
+    if (done) return Promise.resolve();
+    return getState().then(function (st) {
+      var wasFirst = first; first = false;
+      if (/^(STARTED|BOOTED|QUEUED)$/.test(st)) { seenRun = true; downs = 0; return; }
+      if (wasFirst && o.onIdle) o.onIdle(st);
+      if (seenRun && /^(STOPPED|DEFINED_ON_CORE|GONE)$/.test(st)) { if (++downs >= 2) { done = true; onStop(st); } }
+    }, function () {});
+  };
+  var t = setInterval(tick, o.every || 5000);
+  return { tick: tick, stop: function () { done = true; clearInterval(t); } };
 }
 /* CML topology (GET /labs/<id>/topology: nodes[] with label / node_definition / x / y / interfaces[] {id, label},
    links[] {interface_a, interface_b} - CML 2.10; the lab YAML says i1 / i2) -> the data `containerlab graph` gives its template:
@@ -1308,7 +1344,7 @@ else if (require.main === module) {
       return view;
     });
   };
-  findLab(api, opt.lab, opt.labId).then(function (l) { lab = l; return refresh(); }).then(function (v) {
+  findLab(api, opt.lab, opt.labId, askPick).then(function (l) { lab = l; return refresh(); }).then(function (v) {
     var ios = Object.keys(v.defs).filter(function (n) { return IOS_DEFS.indexOf(v.defs[n]) >= 0; });
     console.log('lab ' + JSON.stringify(lab.title) + ' (' + lab.id + '): ' + v.data.nodes.length + ' nodes, ' + v.data.links.length + ' links; IOS nodes: ' + (ios.join(', ') || 'none'));
     if (opt.once) { console.log(JSON.stringify({ data: v.data, adjacency: v.adj }, null, 1)); return; }
@@ -1349,6 +1385,13 @@ else if (require.main === module) {
     ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP'].forEach(function (sig) { try { process.on(sig, bye); } catch (e) {} });
     if (process.stdin.isTTY) { process.stdin.on('data', function (d) { if (String(d).indexOf('\u0003') >= 0) bye(); }); process.stdin.resume(); }   // raw-mode Ctrl+C
     process.on('exit', function () { ap.cleanup(); });   // also when the process is ended another way (the helper holds no secret, but it is not left behind)
+    /* nx_cml_stop_with_lab */
+    labStopWatch(function () {
+      return api.get('/labs/' + encodeURIComponent(lab.id) + '/state').then(function (st) { return String(st); }, function (e) { if (/HTTP 404/.test(e.message)) return 'GONE'; throw e; });
+    }, function (st) {
+      console.log('the lab was ' + (st === 'GONE' ? 'deleted' : 'stopped') + ' in CML - stopping too');
+      bye();
+    }, { onIdle: function () { console.log('[C6] the lab is not started - Start it in CML (cml-xray waits and reads it once it runs)'); } }).tick();
     if (opt.snapshot) {   /* nx_cml_snapshot: keep one settled state and end the same way as Ctrl+C */
       var settle = opt.settle != null ? opt.settle : 30, tmo = opt.snapTimeout || 900;
       console.log('snapshot: waiting until ' + ios.join(', ') + ' are read and stay the same for ' + settle + ' s (at most ' + tmo + ' s)');
@@ -1367,5 +1410,5 @@ else if (require.main === module) {
   }   // nx_cml_pin: not --save-cert
 }
 
-module.exports = { snapKey: snapKey, snapWatch: snapWatch, applyOutside: applyOutside, KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
+module.exports = { labStopWatch: labStopWatch, findLab: findLab, snapKey: snapKey, snapWatch: snapWatch, applyOutside: applyOutside, KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
   SshLine: SshLine, sshAskpass: sshAskpass, sshPlanner: sshPlanner, mgmtAddress: mgmtAddress, loadProblem: loadProblem, fillJumpKey: fillJumpKey, hostAllowed: hostAllowed, staticAllowed: staticAllowed, Collector: Collector, Console: Console, outsideFeatures: outsideFeatures };   /* nx_cml_ssh */   /* nx_cml_problem */
