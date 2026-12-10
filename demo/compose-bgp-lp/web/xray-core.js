@@ -2724,7 +2724,7 @@ function _xrayHintWinCss() {
     "#nx-hint-win.nx-hw-phone .nx-hw-bd{max-height:30vh;overflow:auto}#nx-hint-win.nx-hw-phone .nx-hw-bd>div{white-space:normal}" +
     "#nx-hint-tg{position:absolute;z-index:63;border:1px solid #e0a84d;color:#e0a84d;background:rgba(224,168,77,.12);border-radius:6px;padding:2px 10px;font:700 12px sans-serif;cursor:pointer;pointer-events:auto}" +
     "#nx-hint-tg.nx-off{color:#8aa;border-color:#556;background:transparent}" +
-    "#de-re-panel .re-k{display:inline-block;min-width:8.5em;color:#8fb3c4}#de-re-panel .re-state-h{font:10px sans-serif;letter-spacing:.06em;color:#8aa;margin:2px 0}" +
+    "#de-re-panel .re-k{display:inline-block;min-width:8.5em;padding-right:.8em;color:#8fb3c4}#de-re-panel .re-state-h{font:10px sans-serif;letter-spacing:.06em;color:#8aa;margin:2px 0}" +
     ".de-skin-open{z-index:70!important}";
   document.head.appendChild(st);
 }
@@ -4415,8 +4415,8 @@ function _xrayEnsureFbBadge() {
     a.className = "rcl-fb-badge";
     /* nx_badge_lang (2026-10-24): the RCL link opens in the page's language (English unless the page is Japanese); re-read on click
        so it follows the EN / JA toggle */
-    a.href = _RCL_FB_BADGE_HREF + "&lang=" + (window._xrayLang === "ja" ? "ja" : "en");
-    a.addEventListener("click", function () { this.href = _RCL_FB_BADGE_HREF + "&lang=" + (window._xrayLang === "ja" ? "ja" : "en"); });
+    a.href = _RCL_FB_BADGE_HREF + "&lang=" + (_xrayOspfIfJa() ? "ja" : "en");   /* the page language as the page shows it (html lang or the switch) */
+    a.addEventListener("click", function () { this.href = _RCL_FB_BADGE_HREF + "&lang=" + (_xrayOspfIfJa() ? "ja" : "en"); });
     a.target = "_blank";
     a.rel = "noopener";
     a.textContent = 'Powered by RouteCrushLab';   /* nx_powered_by_text (2026-11-05): a small text link, no logo */
@@ -12285,6 +12285,9 @@ function _xrayUnifiedMount(config) {
       var t = document.getElementById("xray-deep-mode-toggle");
       if (t) t.textContent = _modeLabel(xrayDeepMode());
       try { _xrayHintWinRelabel(); } catch (_e) {}
+      try {   /* the "Powered by" link carries the page language too */
+        [].forEach.call(document.querySelectorAll('a[href^="' + _RCL_FB_BADGE_HREF + '"]'), function (a) { a.href = _RCL_FB_BADGE_HREF + "&lang=" + (_xrayOspfIfJa() ? "ja" : "en"); });
+      } catch (_e3) {}
       /* the rows (hint window, Routing Engine panel) are words too: draw again with the state in hand */
       try { if (window.applyXrayState && window._lastXrayState) window.applyXrayState(window._lastXrayState); } catch (_e2) {}
     });
