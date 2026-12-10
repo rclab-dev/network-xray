@@ -343,6 +343,42 @@ test('mgmt: every port used on iosv / iosvl2 -> one port is added with the name 
   var own = labYaml({ r1cfg: ['hostname r1', 'username me secret x', 'end'] }), p4 = tmpPair(own, own);
   stop(function () { pack.mgmt(p4.b, p4.s, { iosPassword: 'a', login: 'stop' }); }, /--keep-login: your login stays as it is and only the management port and SSH are added \(then set NX_IOS_USER \/ NX_IOS_PASSWORD/);
   var md = pack.readme({ title_en: 'T', problem_en: 'P' }, { titles: { broken: 'lab1' }, count: '2', login: { kept: ['r1'] } }, false);
-  assert.ok(/export NX_IOS_USER=<the lab's user> NX_IOS_PASSWORD='<its password>'   # this lab keeps its own login \(r1\)\nnode cml-xray\.js --lab "lab1"/.test(md), 'the handout README says which login cml-xray uses');
+  assert.ok(/This lab keeps its own login \(r1\)\. Before cml-xray, set that login:/.test(md), 'the handout README says which login cml-xray uses');
+  assert.ok(/export NX_IOS_USER=<the lab user> NX_IOS_PASSWORD='<its password>'/.test(md) && /\$env:NX_IOS_USER='<the lab user>'; \$env:NX_IOS_PASSWORD='<its password>'/.test(md), 'bash and PowerShell');
   assert.ok(!/NX_IOS_USER/.test(pack.readme({ title_en: 'T', problem_en: 'P' }, { titles: { broken: 'lab1' }, count: '2' }, false)));
+});
+
+test('the handout README: --setup first, PowerShell too, the nx_jump key; a Japanese README when problem.json has Japanese', function () {
+  var meta = { titles: { broken: 'lab1' }, count: '2' };
+  var en = pack.readme({ title_en: 'T', problem_en: 'P', title_ja: '題', problem_ja: '問題文' }, meta, false, 'en');
+  assert.ok(/^\[日本語\]\(README\.ja\.md\)/.test(en));
+  assert.ok(/node cml-xray\.js --setup\n# each time: it asks for the CML password\nnode cml-xray\.js --lab "lab1" --problem/.test(en), '--setup, then the run');
+  assert.ok(/```powershell\n# PowerShell\n\$env:CML_HOST=/.test(en) && /\$env:NX_JUMP_KEY="\$HOME\\\.ssh\\nx_jump"/.test(en), 'PowerShell with the nx_jump key');
+  assert.ok(/export NX_JUMP_KEY=~\/\.ssh\/nx_jump/.test(en) && !/id_ed25519/.test(en));
+  var ja = pack.readme({ title_en: 'T', problem_en: 'P', title_ja: '題', problem_ja: '問題文' }, meta, false, 'ja');
+  assert.ok(/^\[English\]\(README\.md\)\n\n# 題\n\n問題文\n/.test(ja));
+  assert.ok(/## CML だけで解く/.test(ja) && /CML のパスワードを聞かれます/.test(ja));
+  var w = packWithStates(), probFile = path.join(w.out, 'problem.json');
+  w.cp.spawnSync(process.execPath, [w.script, 'check', w.out]);
+  var prob = JSON.parse(fs.readFileSync(probFile, 'utf8'));
+  prob.title_ja = '隣接'; prob.problem_ja = 'r1 と r2 が Full になりません。';
+  fs.writeFileSync(probFile, JSON.stringify(prob));
+  var only = pack.build(w.out, path.join(w.dir, 'ja1'), {});
+  assert.deepStrictEqual(only.files.filter(function (f) { return /README/.test(f); }), ['README.md'], 'Japanese only: one README, in Japanese');
+  assert.ok(/^# 隣接/.test(fs.readFileSync(path.join(w.dir, 'ja1', 'README.md'), 'utf8')));
+  prob.title_en = 'Neighbors'; prob.problem_en = 'r1 and r2 are not Full.'; fs.writeFileSync(probFile, JSON.stringify(prob));
+  var both = pack.build(w.out, path.join(w.dir, 'ja2'), {});
+  assert.ok(both.files.indexOf('README.md') >= 0 && both.files.indexOf('README.ja.md') >= 0);
+});
+
+test('snapshot asks for the CML password once and gives it to both runs; a note when the problem names a router the check is not on', async function () {
+  var asked = 0, cml = { loadSetup: function () { return { host: '192.0.2.10', user: 'admin' }; }, setupEnv: require('../cml-xray.js').setupEnv };
+  var env = await pack.snapshotEnv({}, cml, function (q) { asked++; assert.ok(/CML password for admin@192\.0\.2\.10 \(asked once/.test(q)); return Promise.resolve('pw'); });
+  assert.strictEqual(asked, 1); assert.strictEqual(env.CML_PASSWORD, 'pw'); assert.strictEqual(env.CML_HOST, '192.0.2.10');
+  var env2 = await pack.snapshotEnv({ CML_PASSWORD: 'set' }, cml, function () { asked++; return Promise.resolve('x'); });
+  assert.strictEqual(asked, 1, 'not asked when CML_PASSWORD is set'); assert.strictEqual(env2.CML_PASSWORD, 'set');
+  var n = pack.routerNote({ problem_en: 'From r1, reach 3.3.3.3.', check: { all: [['r3', 'routing_table', 'some', []]] } }, ['r1', 'r2', 'r3'], 'mylab');
+  assert.ok(/the problem text names r1 but the check looks at r3/.test(n) && /check suggest mylab\/states\/broken\.js mylab\/states\/solved\.js --focus r1/.test(n));
+  assert.strictEqual(pack.routerNote({ problem_en: 'r3 is wrong', check: { all: [['r3', 'x', 'eq', 1]] } }, ['r1', 'r3']), '');
+  assert.strictEqual(pack.routerNote({ problem_en: 'r10 is wrong', check: { all: [['r3', 'x', 'eq', 1]] } }, ['r1', 'r3']), '', 'r1 is not r10');
 });

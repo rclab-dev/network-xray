@@ -344,19 +344,28 @@ function snapshotArgs(folder, opt, port) {
   if (opt.timeout) args.push('--snapshot-timeout', String(opt.timeout));
   return { args: args, dir: dir, file: path.join(dir, as + '.js'), view: path.join(dir, '.cml-view-' + as) };
 }
+/* the environment the two cml-xray runs (the check, then the reading) share: the places --setup kept, and the CML password asked
+   here once at the terminal when CML_PASSWORD is not set (each run would ask again otherwise, and the second question is easy to
+   miss while the first run's output is still on the screen) */
+function snapshotEnv(base, cml, askFn) {
+  const env = Object.assign({}, base, cml.setupEnv(base, cml.loadSetup()));
+  if (env.CML_PASSWORD || !env.CML_HOST || !env.CML_USER || !askFn) return Promise.resolve(env);
+  return askFn('CML password for ' + env.CML_USER + '@' + env.CML_HOST + ' (asked once, for the check and the reading): ').then(p => Object.assign(env, { CML_PASSWORD: p }));
+}
 function snapshot(folder, opt) {
-  return freePort().then(port => {
+  const cml = require('../cml-xray.js');
+  return freePort().then(port => snapshotEnv(process.env, cml, process.stdin.isTTY ? q => cml.ask(q, true) : null).then(env => {
     const a = snapshotArgs(folder, opt, port);
     // the checks first (CML, login, the lab started, nx-jump, the key): a failure says which and how to fix it
     if (!opt.noCheck) {
-      const c = require('child_process').spawnSync(process.execPath, [a.args[0], '--check', '--lab', opt.lab], { stdio: 'inherit' });
+      const c = require('child_process').spawnSync(process.execPath, [a.args[0], '--check', '--lab', opt.lab], { stdio: 'inherit', env: env });
       if (c.status !== 0) return 2;
     }
     fs.mkdirSync(a.dir, { recursive: true });
     try { fs.unlinkSync(a.file); } catch (e) {}
     console.log('reading "' + opt.lab + '" (the page meanwhile: http://127.0.0.1:' + port + '/)');
     return new Promise(res => {
-      const ch = require('child_process').spawn(process.execPath, a.args, { stdio: 'inherit' });
+      const ch = require('child_process').spawn(process.execPath, a.args, { stdio: 'inherit', env: env });
       ch.on('exit', code => {
         try { fs.rmSync(a.view, { recursive: true, force: true }); } catch (e) {}
         if (code === 0 && fs.existsSync(a.file)) {
@@ -369,7 +378,7 @@ function snapshot(folder, opt) {
         } else { console.error('!! no state kept (cml-xray ended with ' + code + ')'); res(code || 1); }
       });
     });
-  });
+  }));
 }
 
 function parseOpts(argv) {
@@ -455,6 +464,19 @@ function fixFocus(meta) {
   const nodes = (meta.fix || []).map(f => f.node);
   return nodes.length === 1 ? nodes[0] : null;
 }
+/* the routers of the lab (from cml-pack.json), and a note when the problem text names routers none of the check's conditions are on
+   (the check starts from the router the fix changed; a problem about "r1 reaching 3.3.3.3" may want r1's condition instead) */
+function routerNames(p) { return ((p.meta.mgmt && p.meta.mgmt.routers) || []).map(r => r.node); }
+function routerNote(pj, routers, folder) {
+  const text = [pj.problem_en, pj.problem_ja, pj.title_en, pj.title_ja].filter(Boolean).join(' ');
+  if (!text || !pj.check || !Array.isArray(pj.check.all) || !routers.length) return '';
+  const esc = n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const named = routers.filter(n => new RegExp('(^|[^A-Za-z0-9_-])' + esc(n) + '($|[^A-Za-z0-9_-])').test(text));
+  const inCheck = new Set(pj.check.all.map(c => Array.isArray(c) && c[0]).filter(Boolean));
+  if (!named.length || named.some(n => inCheck.has(n))) return '';
+  return 'the problem text names ' + named.join(', ') + ' but the check looks at ' + [...inCheck].join(', ') +
+    ' - if the problem is about ' + named[0] + ', see its candidates with "node scripts/xray-query.js check suggest ' + (folder || '<folder>') + '/states/broken.js ' + (folder || '<folder>') + '/states/solved.js --focus ' + named[0] + '" and copy one into problem.json';
+}
 function check(folder, opt) {
   const p = packFiles(folder);
   ['broken', 'solved'].forEach(k => { if (!fs.existsSync(p[k])) die('no state for the ' + k + ' lab - run: node scripts/cml-pack.js snapshot ' + folder + ' --as ' + k + ' --lab "<its title>"'); });
@@ -472,6 +494,8 @@ function check(folder, opt) {
   if (v === 0) {
     let pj = {}; try { pj = JSON.parse(fs.readFileSync(p.problem, 'utf8')); } catch (e) {}
     const written = (pj.title_en || pj.title_ja) && (pj.problem_en || pj.problem_ja);
+    const note = routerNote(pj, routerNames(p), folder);
+    if (note) console.log('note: ' + note);
     console.log('next: ' + (written ? '' : 'write the title and the problem text in ' + p.problem + ', then: ') + 'node scripts/cml-pack.js build ' + folder + ' --out <folder to hand out>');
   }
   return v;
@@ -511,43 +535,71 @@ function build(folder, out, opt) {
   }
   const pj = Object.assign({}, prob);
   files['problem.json'] = JSON.stringify(pj, null, 2) + '\n';
-  files['README.md'] = readme(prob, p.meta, !!opt.withSolved);
+  const both = !!(prob.title_ja || prob.problem_ja) && !!(prob.title_en || prob.problem_en);
+  files['README.md'] = readme(prob, p.meta, !!opt.withSolved, both ? 'en' : '');
+  if (prob.title_ja || prob.problem_ja) files[both ? 'README.ja.md' : 'README.md'] = readme(prob, p.meta, !!opt.withSolved, both ? 'ja' : 'ja-only');
   fs.mkdirSync(out, { recursive: true });
   Object.keys(files).forEach(f => { fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true }); fs.writeFileSync(path.join(out, f), files[f]); });
   if (!opt.withSolved) notes.push('the solved lab is not in it (it is the answer); --with-solved puts it in solved/lab.yaml');
   return { files: Object.keys(files), notes: notes };
 }
 function plainText(h) { return String(h || '').replace(/<br\s*\/?>/g, '\n').replace(/<\/?code>/g, '`').replace(/<[^>]+>/g, ''); }
-function readme(prob, meta, withSolved) {
-  const title = prob.title_en || prob.title_ja, text = plainText(prob.problem_en || prob.problem_ja);
-  const t = meta.titles && meta.titles.broken || '<the lab title in CML>';
-  const L = ['# ' + title, '', text, '',
-    '## Solve it in CML (no network-xray)', '',
-    '1. In CML, **Import** `lab-plain.yaml` and **Start** it.',
-    '2. Open the routers\' consoles and find what is wrong. The problem text above says how to confirm the fix.', '',
-    '## Solve it with network-xray (the X-Ray view and a ✓ Solved mark)', '',
-    '`<...>` marks a value of your own: replace it, angle brackets included, and keep the quotes around it.', '',
-    '1. In CML, **Import** `lab.yaml` (the same lab with a small management network network-xray reads the routers through) and **Start** it.',
-    '2. Get [network-xray](https://github.com/rclab-dev/network-xray) and run, in its folder:', '',
-    '```bash',
-    'export CML_HOST=<your CML address, like 192.0.2.10 - no https:// and no />',
-    'export CML_USER=<your CML user, like admin> CML_PASSWORD=\'<its password>\'',
-    'export NX_JUMP_KEY=~/.ssh/id_ed25519            # your key; its .pub goes into nx-jump',
-    'node cml-xray.js --save-cert cml.pem             # once',
-    'export CML_CA_FILE=cml.pem',
-    'node cml-xray.js --lab "' + t + '" --problem <this folder>/problem.json',
-    '```', '',
-    '3. Open http://127.0.0.1:8710/ and fix the lab on the CML consoles. The page says ✓ Solved when the check passes.',
-    '4. To stop: Stop the lab in CML (cml-xray stops too), or Ctrl+C in the cml-xray window.', '',
-    'Nodes: ' + (meta.count || '') + '. nx-jump, nx-mgmt and nx-lan are only for network-xray: nx-jump takes your key only (no password).', ''];
-  if (meta.login && meta.login.kept && meta.login.kept.length)
-    L.splice(L.indexOf('node cml-xray.js --lab "' + t + '" --problem <this folder>/problem.json'), 0, 'export NX_IOS_USER=<the lab\'s user> NX_IOS_PASSWORD=\'<its password>\'   # this lab keeps its own login (' + meta.login.kept.join(', ') + ')');
-  if (withSolved) L.push('`solved/lab.yaml` is the solved lab (the answer).', '');
-  L.push('---', '', 'Made with network-xray\'s cml-pack. Not affiliated with or endorsed by Cisco. Cisco, CML and IOS are trademarks of Cisco Systems, Inc. No CML or IOS image is included.', '');
+/* the README of the folder handed out: English, and Japanese too when problem.json has title_ja / problem_ja. The way to run
+   cml-xray first with --setup (once), then the same with environment variables, for bash and for PowerShell */
+function readme(prob, meta, withSolved, lang) {
+  const ja = /^ja/.test(lang || '');
+  const title = ja ? (prob.title_ja || prob.title_en) : (prob.title_en || prob.title_ja);
+  const text = plainText(ja ? (prob.problem_ja || prob.problem_en) : (prob.problem_en || prob.problem_ja));
+  const t = meta.titles && meta.titles.broken || (ja ? '<CML でのラボ名>' : '<the lab title in CML>');
+  const kept = meta.login && meta.login.kept && meta.login.kept.length ? meta.login.kept.join(', ') : '';
+  const W = ja ? {
+    other: '[English](README.md)', plain: '## CML だけで解く (network-xray なし)',
+    p1: '1. CML で `lab-plain.yaml` を **Import** して **Start** します。', p2: '2. ルータのコンソールを開き、どこが壊れているかを探します。直したかの確かめ方は上の問題文にあります。',
+    xr: '## network-xray で解く (X-Ray の画面と ✓ Solved の印)', ph: '`<...>` は自分の値に置き換える目印です。`< >` ごと消して書き、前後の `"` と `\'` は残します。',
+    x1: '1. CML で `lab.yaml` (同じラボに network-xray 用の小さな管理用ネットワークを足した物) を **Import** して **Start** します。',
+    x2: '2. [network-xray](https://github.com/rclab-dev/network-xray) を取ってきて、そのフォルダで (PowerShell・ターミナル とも同じ行):',
+    once: '# 1 回だけ: CML の IP アドレスとユーザ・証明書・鍵 (~/.ssh/nx_jump) を作る (パスワードは残しません)', each: '# 毎回: CML のパスワードを聞かれます',
+    login: 'このラボは自分のログインを残しています (' + kept + ')。cml-xray を動かす前に、そのログインを入れます:',
+    env: '`--setup` を使わない時 (スクリプトなど): 同じ値を環境変数で', x3: '3. http://127.0.0.1:8710/ を開き、CML のコンソールでラボを直します。条件が成り立つと「✓ Solved」が出ます。',
+    x4: '4. 止める時: CML でラボを Stop します (cml-xray も止まります)。cml-xray の窓で Ctrl+C でも止まります。',
+    nodes: 'ノード: ' + (meta.count || '') + '。nx-jump・nx-mgmt・nx-lan は network-xray のための物です。nx-jump は鍵でしか入れません (パスワードなし)。',
+    solved: '`solved/lab.yaml` は直した版 (答え) です。', foot: 'network-xray の cml-pack で作りました。Cisco とは関係がなく、Cisco の承認も受けていません。Cisco・CML・IOS は Cisco Systems, Inc. の商標です。CML や IOS のイメージは入っていません。',
+    user: '<ラボのユーザ>', pass: '<そのパスワード>', host: '<CML の IP アドレス>', cuser: '<CML のユーザ>', cpass: '<CML のパスワード>'
+  } : {
+    other: '[日本語](README.ja.md)', plain: '## Solve it in CML (no network-xray)',
+    p1: '1. In CML, **Import** `lab-plain.yaml` and **Start** it.', p2: '2. Open the routers\' consoles and find what is wrong. The problem text above says how to confirm the fix.',
+    xr: '## Solve it with network-xray (the X-Ray view and a ✓ Solved mark)', ph: '`<...>` marks a value of your own: replace it, angle brackets included, and keep the quotes around it.',
+    x1: '1. In CML, **Import** `lab.yaml` (the same lab with a small management network network-xray reads the routers through) and **Start** it.',
+    x2: '2. Get [network-xray](https://github.com/rclab-dev/network-xray) and run, in its folder (the same lines in PowerShell, Terminal and Linux):',
+    once: '# once: CML\'s address and user, its certificate, and your key (~/.ssh/nx_jump); no password is kept', each: '# each time: it asks for the CML password',
+    login: 'This lab keeps its own login (' + kept + '). Before cml-xray, set that login:',
+    env: 'Without `--setup` (scripts): the same values in the environment', x3: '3. Open http://127.0.0.1:8710/ and fix the lab on the CML consoles. The page says ✓ Solved when the check passes.',
+    x4: '4. To stop: Stop the lab in CML (cml-xray stops too), or Ctrl+C in the cml-xray window.',
+    nodes: 'Nodes: ' + (meta.count || '') + '. nx-jump, nx-mgmt and nx-lan are only for network-xray: nx-jump takes your key only (no password).',
+    solved: '`solved/lab.yaml` is the solved lab (the answer).', foot: 'Made with network-xray\'s cml-pack. Not affiliated with or endorsed by Cisco. Cisco, CML and IOS are trademarks of Cisco Systems, Inc. No CML or IOS image is included.',
+    user: '<the lab user>', pass: '<its password>', host: '<your CML address, like 192.0.2.10 - no https:// and no />', cuser: '<your CML user, like admin>', cpass: '<its password>'
+  };
+  const run = 'node cml-xray.js --lab "' + t + '" --problem <this folder>/problem.json';
+  const L = [];
+  if (lang === 'en' || lang === 'ja') L.push(W.other, '');
+  L.push('# ' + title, '', text, '', W.plain, '', W.p1, W.p2, '', W.xr, '', W.ph, '', W.x1, W.x2, '',
+    '```bash', W.once, 'node cml-xray.js --setup', W.each, run, '```', '');
+  if (kept) L.push(W.login, '', '```bash', '# bash / zsh', 'export NX_IOS_USER=' + W.user + ' NX_IOS_PASSWORD=\'' + W.pass + '\'   # this lab keeps its own login (' + kept + ')',
+    '# PowerShell', '$env:NX_IOS_USER=\'' + W.user + '\'; $env:NX_IOS_PASSWORD=\'' + W.pass + '\'', '```', '');
+  L.push('<details><summary>' + W.env + '</summary>', '', '```bash', '# bash / zsh',
+    'export CML_HOST=' + W.host + ' CML_USER=' + W.cuser + ' CML_PASSWORD=\'' + W.cpass + '\'',
+    'export NX_JUMP_KEY=~/.ssh/nx_jump                # the key --setup makes; its .pub goes into nx-jump',
+    'node cml-xray.js --save-cert cml.pem              # once', 'export CML_CA_FILE=cml.pem', run, '```', '',
+    '```powershell', '# PowerShell', '$env:CML_HOST=\'' + W.host + '\'; $env:CML_USER=\'' + W.cuser + '\'; $env:CML_PASSWORD=\'' + W.cpass + '\'',
+    '$env:NX_JUMP_KEY="$HOME\\.ssh\\nx_jump"', 'node cml-xray.js --save-cert cml.pem', '$env:CML_CA_FILE=\'cml.pem\'', run, '```', '', '</details>', '',
+    W.x3, W.x4, '', W.nodes, '');
+  if (withSolved) L.push(W.solved, '');
+  L.push('---', '', W.foot, '');
   return L.join('\n');
 }
 
-module.exports = { build: build, readme: readme, snapshotArgs: snapshotArgs, mgmt: mgmt, configDiff: configDiff, canonIf: canonIf };
+
+module.exports = { routerNote: routerNote, snapshotEnv: snapshotEnv, build: build, readme: readme, snapshotArgs: snapshotArgs, mgmt: mgmt, configDiff: configDiff, canonIf: canonIf };
 
 if (require.main === module) {
   const fail = e => { if (e && e.stop) { console.error('!! ' + e.message); process.exitCode = 2; } else throw e; };
