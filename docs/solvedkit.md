@@ -96,15 +96,17 @@ node scripts/xray-query.js check suggest demo/bgp-lp/frameA.json demo/bgp-lp/fra
 ```
 Suggested check: ok (fails on broken, holds on solved)
   USE  KIND    TELLS APART  CONDITION
-  *    path    yes          r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["~
-  -    path    yes          r1 routing_table some [["prefix","eq","8.8.8.0/24"],["selected","eq",t~
+  *    path    yes          r1 routing_table some [["prefix","eq","8.8.8.0/24"],["selected","eq",t~
+  -    path    yes          r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["~
   *    backup  no           r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["~
 
 * = in the proposed check; TELLS APART yes = fails on broken, holds on solved (no = holds on both)
 ```
 
-It found three conditions and put two of them (`*`) in the proposed check: r1's best path to 8.8.8.0/24 is now the
-one through AS 65002, and the old path through AS 65003 is still there. [Section 3](#3-reading-the-tables) explains
+It found three conditions and put two of them (`*`) in the proposed check: r1 now sends traffic to 8.8.8.0/24 out of
+eth1 (towards r2, AS 65002), and the old path through r3 (next hop 10.11.0.20, AS 65003) is still there. Where the
+traffic goes comes first; the BGP best path is offered too (`-`) but left out, so another way to the same forwarding
+also counts. [Section 3](#3-reading-the-tables) explains
 each column. A line cut with `~` is shown in full without `--format table` (JSON).
 
 **Step 2: write a problem.json draft.**
@@ -132,8 +134,8 @@ node scripts/xray-query.js check run mylab/problem.json demo/bgp-lp/frameB.json 
 ```
 Solved: solved
   HOLDS  CONDITION
-  yes    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["best","eq",true],["~
-  yes    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["as_path","eq","6500~
+  yes    r1 routing_table some [["prefix","eq","8.8.8.0/24"],["selected","eq",true],["out_iface","~
+  yes    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["next_hop","eq","10.~
 ```
 
 With `frameA.json` (the broken lab) the first line says `Solved: not solved` and the first condition `no`. The exit
@@ -148,8 +150,8 @@ node scripts/xray-query.js check verify mylab/problem.json demo/bgp-lp/frameA.js
 ```
 Check: ok (broken: not solved, solved: solved)
   BROKEN  SOLVED  VERDICT  CONDITION
-  no      yes     tells    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["b~
-  yes     yes     both     r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["a~
+  no      yes     tells    r1 routing_table some [["prefix","eq","8.8.8.0/24"],["selected","eq",tr~
+  yes     yes     both     r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["n~
 
 tells = fails on broken, holds on solved; both = holds on both; wrong = fails on solved
 both is fine next to a tells (a backup line); wrong = the fixed lab would never be marked solved
@@ -204,8 +206,9 @@ through AS 65002 becomes best without the change the problem asks for. With the 
 be there: the lab counts as solved only when r1 prefers the new path while the old one is still available.
 
 At the same time, the check does not tie the solver to one way of solving. It says what the network does, not which
-command made it so: in q21, raising Local Preference on r2's routes and other ways that make r1 prefer r2 while r3 stays
-a backup all count.
+command made it so: in q21, raising Local Preference on r2's routes, making the path through r3 longer (AS path prepend)
+and other ways that make r1 prefer r2 while r3 stays a backup all count. That is also why a BGP path is named by its next
+hop when that tells it from the other paths: a prepend changes the AS path of the path through r3, not its next hop.
 
 How a route is learned (`protocol`, for example `ospf` or `bgp`) is kept out of the proposed check by default. When the
 fix changed it, `suggest` lists it as a separate candidate (`binds_method` in the JSON, with a note) so that a fix
@@ -290,8 +293,8 @@ containerlab destroy -t examples/q21-bgp-lp-solved/q21.clab.yml --cleanup
 ```
 Solved: solved
   HOLDS  CONDITION
-  yes    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["best","eq",true],["as_path","eq","65002"]]
-  yes    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["as_path","eq","65003"]]
+  yes    r1 routing_table some [["prefix","eq","8.8.8.0/24"],["selected","eq",true],["out_iface","eq","eth1"]]
+  yes    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["next_hop","eq","10.11.0.20"]]
 ```
 
 `check run` exits 0, so the job passes; on the unsolved `examples/q21-bgp-lp` it says `not solved` and exits 1.
@@ -324,15 +327,16 @@ condition in `all` holds. The draft from step 2:
 ```json
 "check": {
   "all": [
-    ["r1", "bgp_routes", "some", [["prefix", "eq", "8.8.8.0"], ["prefixlen", "eq", 24], ["best", "eq", true], ["as_path", "eq", "65002"]]],
-    ["r1", "bgp_routes", "some", [["prefix", "eq", "8.8.8.0"], ["prefixlen", "eq", 24], ["as_path", "eq", "65003"]]]
+    ["r1", "routing_table", "some", [["prefix", "eq", "8.8.8.0/24"], ["selected", "eq", true], ["out_iface", "eq", "eth1"]]],
+    ["r1", "bgp_routes", "some", [["prefix", "eq", "8.8.8.0"], ["prefixlen", "eq", 24], ["next_hop", "eq", "10.11.0.20"]]]
   ]
 }
 ```
 
 The paths, fields and the 12 ops are listed in [problem-format.md](problem-format.md#check). Three common edits:
 
-1. **Accept more than one right answer.** Say r1 may prefer the path through AS 65002 or through AS 65004. Before:
+1. **Accept more than one right answer.** Say the problem is about the BGP best path, and r1 may prefer the path through
+   AS 65002 or through AS 65004. A condition on the best path, by its AS path:
 
    ```json
    ["r1", "bgp_routes", "some", [["prefix", "eq", "8.8.8.0"], ["prefixlen", "eq", 24], ["best", "eq", true], ["as_path", "eq", "65002"]]]

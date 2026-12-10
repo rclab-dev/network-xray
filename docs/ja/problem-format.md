@@ -105,8 +105,8 @@ node scripts/xray-query.js check verify examples/q21-bgp-lp demo/bgp-lp/frameA.j
 ```
 Check: ok (broken: not solved, solved: solved)
   BROKEN  SOLVED  VERDICT  CONDITION
-  no      yes     tells    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["best","eq",true],["as_p~
-  yes     yes     both     r1 bgp_routes some [["prefix","eq","8.8.8.0"],["as_path","eq","65003"]]
+  no      yes     tells    r1 routing_table some [["prefix","eq","8.8.8.0/24"],["selected","eq",tr~
+  yes     yes     both     r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["n~
 ```
 
 ### check を提案させる
@@ -143,12 +143,12 @@ MCP のツール `check_run`・`check_verify`・`check_suggest`・`check_init` �
   "focus": {"node": "r1", "prefix": "8.8.8.0/24"},
   "check": {
     "all": [
-      ["r1", "bgp_routes", "some", [["prefix", "eq", "8.8.8.0"], ["best", "eq", true], ["as_path", "eq", "65002"]]],
-      ["r1", "bgp_routes", "some", [["prefix", "eq", "8.8.8.0"], ["as_path", "eq", "65003"]]]
+      ["r1", "routing_table", "some", [["prefix", "eq", "8.8.8.0/24"], ["selected", "eq", true], ["out_iface", "eq", "eth1"]]],
+      ["r1", "bgp_routes", "some", [["prefix", "eq", "8.8.8.0"], ["prefixlen", "eq", 24], ["next_hop", "eq", "10.11.0.20"]]]
     ]
   },
   "check_note_en": "Also try: shut down r1's eth1 and confirm the path via r3 takes over."
 }
 ```
 
-1 つ目の条件は、速い ISP (AS 65002) 経由の経路が今は best だ、と言います。2 つ目は、遅い ISP (AS 65003) 経由の経路が予備としてまだ残っている、と言います。r2 からの LOCAL_PREF を上げても、r3 からの LOCAL_PREF を下げても、weight を使っても、この check を満たします。
+1 つ目の条件は、r1 が 8.8.8.0/24 への通信を速い ISP (r2・AS 65002) の方の eth1 から出す、と言います。2 つ目は、遅い ISP (r3・next hop 10.11.0.20) 経由の経路が予備としてまだ残っている、と言います。r2 からの LOCAL_PREF を上げても、r3 からの LOCAL_PREF を下げても、weight を使っても、r3 経由の道を長くしても (AS path prepend)、この check を満たします。(v1.9.3 より前の check は AS path をちょうどで見ていたので、prepend の直し方は解けたことになりませんでした。)

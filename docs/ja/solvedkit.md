@@ -91,15 +91,16 @@ node scripts/xray-query.js check suggest demo/bgp-lp/frameA.json demo/bgp-lp/fra
 ```
 Suggested check: ok (fails on broken, holds on solved)
   USE  KIND    TELLS APART  CONDITION
-  *    path    yes          r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["~
-  -    path    yes          r1 routing_table some [["prefix","eq","8.8.8.0/24"],["selected","eq",t~
+  *    path    yes          r1 routing_table some [["prefix","eq","8.8.8.0/24"],["selected","eq",t~
+  -    path    yes          r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["~
   *    backup  no           r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["~
 
 * = in the proposed check; TELLS APART yes = fails on broken, holds on solved (no = holds on both)
 ```
 
-条件を 3 つ見つけ、そのうち 2 つ (`*`) を提案の check に入れました。r1 の 8.8.8.0/24 への best path が AS 65002 経由に
-なったこと、古い AS 65003 経由の経路がまだあること、です。列の意味は [3 章](#3-表の読み方)。`~` で切れた行は、
+条件を 3 つ見つけ、そのうち 2 つ (`*`) を提案の check に入れました。r1 が 8.8.8.0/24 への通信を eth1 (r2・AS 65002 の方)
+から出すようになったこと、古い r3 経由 (next hop 10.11.0.20・AS 65003) の経路がまだあること、です。どこへ流れるかを先に
+選び、BGP の best path の条件は候補 (`-`) に出すだけにします (同じ流れになる別の直し方も解けたことにするため)。列の意味は [3 章](#3-表の読み方)。`~` で切れた行は、
 `--format table` を外す (JSON) と全部出ます。
 
 **2 手目: problem.json の下書きを書く。**
@@ -127,8 +128,8 @@ node scripts/xray-query.js check run mylab/problem.json demo/bgp-lp/frameB.json 
 ```
 Solved: solved
   HOLDS  CONDITION
-  yes    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["best","eq",true],["~
-  yes    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["as_path","eq","6500~
+  yes    r1 routing_table some [["prefix","eq","8.8.8.0/24"],["selected","eq",true],["out_iface","~
+  yes    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["next_hop","eq","10.~
 ```
 
 `frameA.json` (壊れたラボ) だと 1 行目が `Solved: not solved`、最初の条件が `no` になります。終わりのコードは
@@ -143,8 +144,8 @@ node scripts/xray-query.js check verify mylab/problem.json demo/bgp-lp/frameA.js
 ```
 Check: ok (broken: not solved, solved: solved)
   BROKEN  SOLVED  VERDICT  CONDITION
-  no      yes     tells    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["b~
-  yes     yes     both     r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["a~
+  no      yes     tells    r1 routing_table some [["prefix","eq","8.8.8.0/24"],["selected","eq",tr~
+  yes     yes     both     r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["n~
 
 tells = fails on broken, holds on solved; both = holds on both; wrong = fails on solved
 both is fine next to a tells (a backup line); wrong = the fixed lab would never be marked solved
@@ -199,8 +200,9 @@ backup の行は壊れた版と直した版を見分けません (TELLS `no`)。
 「古い経路もまだ使えるのに、r1 が新しい経路を選んでいる」時だけ解けたことになります。
 
 一方で、check は解き方を 1 つに縛りません。どの命令でそうしたかではなく、ネットワークがどうなっているかを言うので、
-q21 なら r2 からの経路の Local Preference を上げる、ほかの方法で r1 に r2 を選ばせる (r3 は予備に残す)、のどれでも
-解けたことになります。
+q21 なら r2 からの経路の Local Preference を上げる、r3 経由の道を長くする (AS path prepend)、ほかの方法で r1 に r2 を
+選ばせる (r3 は予備に残す)、のどれでも解けたことになります。BGP の道を、ほかの道と見分けられる時は next hop で名指し
+するのもそのためです (prepend は r3 経由の道の AS path を変えますが、next hop は変えません)。
 
 経路をどう学んだか (`protocol`。例 `ospf` か `bgp`) は、既定では提案の check に入れません。直したことでそれが
 変わった時、`suggest` は別の候補として出します (JSON では `binds_method` と注)。同じ経路に別のやり方で届く直し方も
@@ -280,8 +282,8 @@ containerlab destroy -t examples/q21-bgp-lp-solved/q21.clab.yml --cleanup
 ```
 Solved: solved
   HOLDS  CONDITION
-  yes    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["best","eq",true],["as_path","eq","65002"]]
-  yes    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["as_path","eq","65003"]]
+  yes    r1 routing_table some [["prefix","eq","8.8.8.0/24"],["selected","eq",true],["out_iface","eq","eth1"]]
+  yes    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["next_hop","eq","10.11.0.20"]]
 ```
 
 `check run` は 0 で終わるので、job は通ります。解いていない `examples/q21-bgp-lp` では `not solved` と出て 1 で終わります。
@@ -314,15 +316,15 @@ submissions/carol.js 2
 ```json
 "check": {
   "all": [
-    ["r1", "bgp_routes", "some", [["prefix", "eq", "8.8.8.0"], ["prefixlen", "eq", 24], ["best", "eq", true], ["as_path", "eq", "65002"]]],
-    ["r1", "bgp_routes", "some", [["prefix", "eq", "8.8.8.0"], ["prefixlen", "eq", 24], ["as_path", "eq", "65003"]]]
+    ["r1", "routing_table", "some", [["prefix", "eq", "8.8.8.0/24"], ["selected", "eq", true], ["out_iface", "eq", "eth1"]]],
+    ["r1", "bgp_routes", "some", [["prefix", "eq", "8.8.8.0"], ["prefixlen", "eq", 24], ["next_hop", "eq", "10.11.0.20"]]]
   ]
 }
 ```
 
 path・field・12 の op は [problem-format.md](problem-format.md#check) にあります。よくある直し 3 つ:
 
-1. **正しい答えが複数ある。** r1 が AS 65002 経由でも AS 65004 経由でも良いとします。直す前:
+1. **正しい答えが複数ある。** 問が BGP の best path についてで、r1 が AS 65002 経由でも AS 65004 経由でも良いとします。best path を AS path で見る条件:
 
    ```json
    ["r1", "bgp_routes", "some", [["prefix", "eq", "8.8.8.0"], ["prefixlen", "eq", 24], ["best", "eq", true], ["as_path", "eq", "65002"]]]

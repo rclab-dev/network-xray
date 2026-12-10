@@ -117,8 +117,8 @@ The output above (`--format table`) for the recorded q21 demo, before and after 
 ```
 Check: ok (broken: not solved, solved: solved)
   BROKEN  SOLVED  VERDICT  CONDITION
-  no      yes     tells    r1 bgp_routes some [["prefix","eq","8.8.8.0"],["best","eq",true],["as_p~
-  yes     yes     both     r1 bgp_routes some [["prefix","eq","8.8.8.0"],["as_path","eq","65003"]]
+  no      yes     tells    r1 routing_table some [["prefix","eq","8.8.8.0/24"],["selected","eq",tr~
+  yes     yes     both     r1 bgp_routes some [["prefix","eq","8.8.8.0"],["prefixlen","eq",24],["n~
 ```
 
 ### Let it suggest the check
@@ -172,12 +172,12 @@ does (above).
   "focus": {"node": "r1", "prefix": "8.8.8.0/24"},
   "check": {
     "all": [
-      ["r1", "bgp_routes", "some", [["prefix", "eq", "8.8.8.0"], ["best", "eq", true], ["as_path", "eq", "65002"]]],
-      ["r1", "bgp_routes", "some", [["prefix", "eq", "8.8.8.0"], ["as_path", "eq", "65003"]]]
+      ["r1", "routing_table", "some", [["prefix", "eq", "8.8.8.0/24"], ["selected", "eq", true], ["out_iface", "eq", "eth1"]]],
+      ["r1", "bgp_routes", "some", [["prefix", "eq", "8.8.8.0"], ["prefixlen", "eq", 24], ["next_hop", "eq", "10.11.0.20"]]]
     ]
   },
   "check_note_en": "Also try: shut down r1's eth1 and confirm the path via r3 takes over."
 }
 ```
 
-The first condition says the route via the fast ISP (AS 65002) is now best; the second says the route via the slow ISP (AS 65003) is still there as a backup. Raising LOCAL_PREF from r2, lowering it from r3, or using weight all satisfy it.
+The first condition says r1 now sends traffic to 8.8.8.0/24 out of eth1, towards the fast ISP (r2, AS 65002); the second says the route via the slow ISP (r3, next hop 10.11.0.20) is still there as a backup. Raising LOCAL_PREF from r2, lowering it from r3, using weight, or making the path through r3 longer (AS path prepend) all satisfy it. (Before v1.9.3 the check named the AS paths exactly, so a prepend fix did not count.)

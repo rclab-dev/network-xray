@@ -26,23 +26,23 @@
     "all": [
       [
         "r1",
-        "bgp_routes",
+        "routing_table",
         "some",
         [
           [
             "prefix",
             "eq",
-            "8.8.8.0"
+            "8.8.8.0/24"
           ],
           [
-            "best",
+            "selected",
             "eq",
             true
           ],
           [
-            "as_path",
+            "out_iface",
             "eq",
-            "65002"
+            "eth1"
           ]
         ]
       ],
@@ -57,9 +57,14 @@
             "8.8.8.0"
           ],
           [
-            "as_path",
+            "prefixlen",
             "eq",
-            "65003"
+            24
+          ],
+          [
+            "next_hop",
+            "eq",
+            "10.11.0.20"
           ]
         ]
       ]
