@@ -202,3 +202,55 @@ test('cml-xray --snapshot: kept only when every router is read and the routes an
   var err = await new Promise(function (res) { cml.snapWatch(function () { return { r2: { nx_unread: 'error' } }; }, ['r2'], { settle: 0.05, timeout: 0.1, every: 20 }, function (e) { res(e); }); });
   assert.ok(/not read in 0\.1 s: r2/.test(err.message));
 });
+
+// two small states of the test lab: r2's hello timer keeps r1 and r2 apart (broken), then they are Full (solved)
+function packWithStates(t) {
+  var p = tmpPair(labYaml(), labYaml({ hello: 10 }));
+  var out = path.join(p.dir, 'pack');
+  var cp = require('child_process'), script = path.join(__dirname, '..', 'scripts', 'cml-pack.js');
+  assert.strictEqual(cp.spawnSync(process.execPath, [script, 'mgmt', p.b, p.s, '--out', out]).status, 0);
+  var conn = { prefix: '192.0.2.0/24', out_iface: 'Ethernet0/1', next_hop: '', protocol: 'connected', selected: true };
+  var lo = { prefix: '2.2.2.2/32', out_iface: 'Ethernet0/1', next_hop: '192.0.2.2', protocol: 'ospf', selected: true };
+  var st = function (full) {
+    return { r1: { success: true, target_node: 'r1', routing_table: full ? [conn, lo] : [conn], ospf_neighbors: full ? [{ router_id: '2.2.2.2', address: '192.0.2.2', state: 'Full', iface: 'Ethernet0/1', full: true }] : [], interfaces: { 'Ethernet0/1': { up: true } } },
+      r2: { success: true, target_node: 'r2', routing_table: [conn], ospf_neighbors: full ? [{ router_id: '192.0.2.1', address: '192.0.2.1', state: 'Full', iface: 'Ethernet0/1', full: true }] : [], interfaces: { 'Ethernet0/1': { up: true } } } };
+  };
+  fs.mkdirSync(path.join(out, 'states'));
+  fs.writeFileSync(path.join(out, 'states', 'broken.js'), 'window.LIVE_STATES = ' + JSON.stringify(st(false)) + ';\n');
+  fs.writeFileSync(path.join(out, 'states', 'solved.js'), 'window.LIVE_STATES = ' + JSON.stringify(st(true)) + ';\n');
+  return { dir: p.dir, out: out, script: script, cp: cp };
+}
+
+test('check: problem.json from the two states, verified; build: lab.yaml + lab-plain.yaml + problem.json + README', function () {
+  var w = packWithStates();
+  var c = w.cp.spawnSync(process.execPath, [w.script, 'check', w.out], { encoding: 'utf8' });
+  assert.strictEqual(c.status, 0, c.stdout + c.stderr);
+  assert.ok(/starting at r2, where the fix is/.test(c.stdout));
+  assert.ok(/Check: ok/.test(c.stdout));
+  var probFile = path.join(w.out, 'problem.json'), prob = JSON.parse(fs.readFileSync(probFile, 'utf8'));
+  assert.ok(prob.check.all.length >= 1);
+  var dist = path.join(w.dir, 'dist');
+  stop(function () { pack.build(w.out, dist, {}); }, /write title_en/);
+  prob.title_en = 'Neighbors again'; prob.problem_en = 'r1 and r2 are not <code>Full</code>.<br>Fix it.';
+  fs.writeFileSync(probFile, JSON.stringify(prob));
+  var r = pack.build(w.out, dist, {});
+  assert.deepStrictEqual(r.files.sort(), ['README.md', 'lab-plain.yaml', 'lab.yaml', 'problem.json']);
+  var plain = Y.parse(fs.readFileSync(path.join(dist, 'lab-plain.yaml'), 'utf8'));
+  assert.strictEqual(plain.lab.title, 'my-ospf-plain', 'not the same title as lab.yaml in CML');
+  assert.ok(!plain.nodes.some(function (n) { return /^nx-/.test(n.label); }), 'no management network in the plain lab');
+  var md = fs.readFileSync(path.join(dist, 'README.md'), 'utf8');
+  assert.ok(/^# Neighbors again\n\nr1 and r2 are not `Full`\.\nFix it\./.test(md));
+  assert.ok(/Import\*\* `lab-plain\.yaml`/.test(md) && /Import\*\* `lab\.yaml`/.test(md), 'both ways to solve it');
+  assert.ok(/no https:\/\/ and no \//.test(md) && /keep the quotes/.test(md));
+  assert.ok(/Not affiliated with or endorsed by Cisco/.test(md));
+  assert.ok(!fs.existsSync(path.join(dist, 'solved')), 'no answer unless asked');
+  assert.ok(pack.build(w.out, path.join(w.dir, 'dist2'), { withSolved: true }).files.indexOf('solved/lab.yaml') >= 0);
+  // a check that does not tell the labs apart, a real key in the lab: stop
+  var bad = JSON.parse(JSON.stringify(prob)); bad.check = { all: [['r1', 'routing_table', 'some', [['prefix', 'eq', '192.0.2.0/24']]]] };
+  fs.writeFileSync(probFile, JSON.stringify(bad));
+  stop(function () { pack.build(w.out, dist, {}); }, /does not tell the broken lab from the solved one/);
+  fs.writeFileSync(probFile, JSON.stringify(prob));
+  var yf = path.join(w.out, 'broken.yaml');
+  fs.writeFileSync(yf, fs.readFileSync(yf, 'utf8').replace('<your public key>', 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBexampleexampleexampleexampleexample me@pc'));
+  stop(function () { pack.build(w.out, dist, {}); }, /real SSH public key/);
+});

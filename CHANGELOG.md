@@ -2,6 +2,12 @@
 
 User-visible changes in each release of rclab-dev/network-xray, newest first. Dates are the release tag dates.
 
+## Unreleased
+
+- **cml-pack (`scripts/cml-pack.js`):** hand out your own CML lab as a problem: `mgmt` adds the management network network-xray reads the routers through to the broken and the solved lab files (a free port and a free network are picked; files only), `snapshot` keeps one settled state of each running lab, `check` makes and verifies `problem.json` with SolvedKit, and `build` makes one folder with `lab.yaml`, `lab-plain.yaml` (the lab without the management network, for solving in CML only), `problem.json` and a README; it stops on a real SSH key in a lab file. `templates/cml/empty-mgmt.yaml` is an empty lab with the management network. [docs/cml-pack.md](docs/cml-pack.md) (en / ja).
+- **`cml-xray.js --snapshot <file>`:** waits until every IOS router is read and its routes and neighbors stay the same for `--settle` seconds (default 30), writes that state and exits (`--snapshot-timeout`, default 900 s).
+- **SolvedKit `check suggest` / `check init`:** where the traffic goes (the routing table) comes before the BGP best path, so a check does not leave out the forwarding a problem is about; a BGP path is named by its next hop when that tells it from the other paths, so another correct fix (a prepend instead of a local preference) still counts; and a fix that changes only the AS path of the best path (same neighbor) is found (a warning says the whole AS path is named).
+
 ## v1.9.2 — 2026-12-04
 
 - **MCP `lab_state`:** also returns `selected_routes`, the routes each router selected (static / connected / OSPF / BGP best; prefix, protocol, next hop, out interface), so a static route with a wrong mask or a next hop outside the connected networks can be compared without asking about one destination. At most 60 per router and 600 in all (`selected_routes_truncated` counts the rest); not with `only_problems`.

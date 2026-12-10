@@ -1,0 +1,87 @@
+# cml-pack: hand out your own CML lab with the X-Ray view and a solved check
+
+You built a lab in Cisco CML with a fault in it, and you have the fixed version too. `cml-pack` turns those two lab
+files into one folder you can hand out: the people who get it import the lab into their CML, solve it on the consoles,
+and (if they use network-xray) see the X-Ray view and a **✓ Solved** mark when they have fixed it. Your lab is not
+changed, and nothing is sent anywhere: everything runs on your PC, against your CML.
+
+[日本語](ja/cml-pack.md)
+
+**Before you start: how to read the commands below.** `<...>` marks a value of your own: replace it, angle brackets
+included, and keep the quotes around it. `CML_HOST` is the address only (`192.0.2.10`, no `https://` and no `/`).
+
+```bash
+export CML_HOST=<your CML address>             # e.g. 192.0.2.10
+export CML_USER=<your CML user>                # e.g. admin
+export CML_PASSWORD='<its password>'           # in quotes; never on the command line of a tool
+```
+
+You need Node.js 18 or later and network-xray (`git clone https://github.com/rclab-dev/network-xray.git`). Run the
+commands in its folder.
+
+## The four steps
+
+```bash
+node scripts/cml-pack.js mgmt     broken.yaml solved.yaml --out mylab     # 1. add the management network (files only)
+node scripts/cml-pack.js snapshot mylab --as broken --lab "<broken lab title>"   # 2. read the broken lab once
+node scripts/cml-pack.js snapshot mylab --as solved --lab "<solved lab title>"   #    and the solved one
+node scripts/cml-pack.js check    mylab                                    # 3. the solved check (problem.json)
+node scripts/cml-pack.js build    mylab --out mylab-handout                # 4. the folder to hand out
+```
+
+**1. mgmt.** Export both labs from CML (**Lab → Download Lab**) as `broken.yaml` and `solved.yaml`. They must be the
+same lab: the same nodes and links, only the configuration differs. `mgmt` adds what network-xray reads the routers
+through — a jump host `nx-jump` (Alpine, your key only, no password), a switch `nx-mgmt` and `nx-lan` (an External
+Connector to your LAN) — and a management port in its own VRF (`MGMT`) on each router, so the management routes stay
+out of the lab's routing table. It picks:
+
+- the port: `Ethernet0/0` when your lab does not use it, else the last port it does not use (`--mgmt-port r1=Ethernet1/3`);
+- the network: `172.31.255.0/24`, or a lower `172.31.x.0/24` when your lab uses it (`--mgmt-net`);
+- the routers' login for network-xray: `admin` / `admin` (`--ios-password`); nx-jump takes a key only, so this login
+  can be reached only through it. If your lab has its own `username` / `line vty`, pass `--keep-login`.
+
+It stops, saying why, when a router already uses a VRF named `MGMT`, when the two files are not the same lab, or when
+there are too many nodes for CML-Free (5 network devices from CML 2.11; up to 2.10, 5 nodes with the jump host
+counted: `--cml 2.10`; a paid CML: `--max-nodes`). It also prints what your fix changed, router by router.
+
+**2. snapshot.** Import `mylab/broken.yaml` into CML and start it, then run the first `snapshot`. It runs cml-xray until
+every router is read and its routes stay the same for 30 seconds, keeps that state as `mylab/states/broken.js` and
+stops. Stop that lab, import and start `mylab/solved.yaml`, and run the second one. Set `NX_JUMP_KEY` to your private
+key file (its `.pub` next to it) and cml-xray puts the public key into nx-jump for you; see the README, "Cisco CML2",
+for the certificate (`--save-cert` once, then `CML_CA_FILE`).
+
+**3. check.** SolvedKit compares the two states and writes `mylab/problem.json`: the conditions that fail on the broken
+lab and hold on the solved one. It starts from the router your fix changed. It prefers where the traffic goes (the
+routing table) over how the router got there, and it names a BGP path by its next hop, so another correct fix (a
+prepend instead of a local preference) still counts. Write the title and the problem text in `problem.json`
+(`title_en`, `problem_en`, and `_ja` if you like) and run `check` again after any edit. How to change the check
+itself: [SolvedKit, editing the check](solvedkit.md#6-editing-the-check-in-problemjson).
+
+**4. build.** One folder:
+
+| File | For |
+|---|---|
+| `lab.yaml` | the broken lab with the management network: solve it with network-xray |
+| `lab-plain.yaml` | the broken lab as you made it (title `<title>-plain`): solve it in CML only, no port to the LAN |
+| `problem.json` | the problem text and the check (network-xray shows the band and ✓ Solved) |
+| `README.md` | how to solve it, both ways |
+| `solved/lab.yaml` | only with `--with-solved`: the answer |
+
+`build` stops if a real SSH public key is in a lab file (each person puts in their own), if the title or the problem
+text is empty, or if the check does not tell the two labs apart.
+
+## Starting from an empty lab
+
+`templates/cml/empty-mgmt.yaml` is a lab with the management network and one router, `r1`. Add your routers, connect
+each one's `Ethernet0/0` to a free port of `nx-mgmt`, and copy r1's management lines with the next address. Building
+your lab without these nodes and letting `mgmt` add them is just as good.
+
+## What it does not do
+
+- It does not include CML or IOS images: the lab files name the node types only. The people who get your lab need
+  their own CML (CML-Free works).
+- It does not change your lab in CML. `mgmt` and `build` work on files; `snapshot` reads (show commands and API GETs),
+  and changes only nx-jump's key line, as cml-xray does.
+- network-xray reads IOS nodes (`iol-xe`, `ioll2-xe`, `iosv`, `iosvl2`, `csr1000v`, `cat8000v`). Other nodes are drawn but not read.
+
+Not affiliated with or endorsed by Cisco. Cisco, CML and IOS are trademarks of Cisco Systems, Inc.

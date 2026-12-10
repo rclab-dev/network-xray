@@ -429,6 +429,8 @@ Open **http://127.0.0.1:8710/**. Start the lab in CML first; the view fills in a
 
 ### Add a management network to a CML lab
 
+**Or let a tool do it:** `node scripts/cml-pack.js mgmt broken.yaml solved.yaml --out mylab` adds all of the below to your exported lab files, and `cml-pack` goes on to make a solved check and a folder to hand out ([docs/cml-pack.md](docs/cml-pack.md)). <!-- nx_cml_pack -->
+
 The routers are reached through one small **jump host** — the only thing in the lab that is on your network:
 
 ```
@@ -1540,6 +1542,8 @@ node cml-xray.js --lab "<CML でのラボのタイトル>"
   誰でもラボの状態を見られます (一時停止のボタンはこの PC からだけ)。
 
 ### CML のラボに管理の網を足す
+
+**道具に任せる:** `node scripts/cml-pack.js mgmt broken.yaml solved.yaml --out mylab` で、書き出したラボのファイルに下の全部を足します。`cml-pack` はそのまま答え合わせの条件と配るフォルダまで作ります ([docs/ja/cml-pack.md](docs/ja/cml-pack.md))。 <!-- nx_cml_pack -->
 
 ルータへは小さな **踏み台** 1 台を通って入ります。あなたの網に出るのは、ラボの中でこの踏み台だけです:
 

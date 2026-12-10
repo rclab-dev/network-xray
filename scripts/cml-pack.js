@@ -13,6 +13,15 @@
  *       that state as <folder>/states/<broken|solved>.js and stops (CML_HOST, CML_USER, CML_PASSWORD, CML_CA_FILE and
  *       NX_JUMP_KEY as for cml-xray). --settle <s> (default 30), --timeout <s> (default 900).
  *
+ *   node scripts/cml-pack.js check <folder>
+ *       The solved check from the two states (SolvedKit: check init, then check verify), as <folder>/problem.json.
+ *       Edit problem.json (the title and the problem text, and the check if you want) and run check again.
+ *
+ *   node scripts/cml-pack.js build <folder> --out <folder to hand out> [--with-solved]
+ *       One folder to hand out: lab.yaml (with the management network), lab-plain.yaml (the lab as it was, for
+ *       people who solve it without network-xray), problem.json and a README. It stops if a real SSH key is in a
+ *       lab file or the check does not tell the two labs apart. The solved lab only with --with-solved.
+ *
  * Options for mgmt:
  *   --mgmt-net <a.b.c>        the management network's first three numbers (default 172.31.255; a lower one
  *                             is picked when the lab already uses it)
@@ -338,6 +347,7 @@ function parseOpts(argv) {
     else if (a === '--mgmt-port') opt.mgmtPort = val();
     else if (a === '--ios-password') opt.iosPassword = val();
     else if (a === '--keep-login') opt.keepLogin = true;
+    else if (a === '--with-solved') opt.withSolved = true;
     else if (a === '--as') opt.as = val();
     else if (a === '--lab') opt.lab = val();
     else if (a === '--settle') { opt.settle = parseInt(val(), 10); if (!(opt.settle >= 0)) die('--settle <seconds>'); }
@@ -366,6 +376,9 @@ function main(argv) {
     fs.mkdirSync(opt.out, { recursive: true });
     fs.writeFileSync(path.join(opt.out, 'broken.yaml'), Y.dump(r.broken));
     fs.writeFileSync(path.join(opt.out, 'solved.yaml'), Y.dump(r.solved));
+    // the lab as it was, for people who solve it without network-xray (no management network: no port to your LAN)
+    fs.copyFileSync(opt.args[0], path.join(opt.out, 'broken-plain.yaml'));
+    fs.copyFileSync(opt.args[1], path.join(opt.out, 'solved-plain.yaml'));
     fs.writeFileSync(path.join(opt.out, 'cml-pack.json'), JSON.stringify(r.meta, null, 2) + '\n');
     console.log('management network ' + r.meta.mgmt.net + ' added to both files in ' + opt.out);
     r.meta.mgmt.routers.forEach(x => console.log('  ' + x.node + '  ' + x.port + '  ' + x.address + (x.added_port ? '  (port added)' : '')));
@@ -379,10 +392,119 @@ function main(argv) {
     if (opt.args.length !== 1) die('usage: node scripts/cml-pack.js snapshot <folder> --as broken|solved --lab "<title>"');
     return snapshot(opt.args[0], opt);
   }
-  die('unknown command ' + cmd + ' (mgmt, snapshot)');
+  if (cmd === 'check') {
+    if (opt.args.length !== 1) die('usage: node scripts/cml-pack.js check <folder>');
+    return check(opt.args[0], opt);
+  }
+  if (cmd === 'build') {
+    if (opt.args.length !== 1 || !opt.out) die('usage: node scripts/cml-pack.js build <folder> --out <folder to hand out> [--with-solved]');
+    const r = build(opt.args[0], opt.out, opt);
+    console.log('ready to hand out: ' + opt.out);
+    r.files.forEach(f => console.log('  ' + f));
+    r.notes.forEach(n => console.log('note: ' + n));
+    return 0;
+  }
+  die('unknown command ' + cmd + ' (mgmt, snapshot, check, build)');
 }
 
-module.exports = { snapshotArgs: snapshotArgs, mgmt: mgmt, configDiff: configDiff, canonIf: canonIf };
+/* ---- check: the solved check from the two states (SolvedKit), then verified ---------------------------------------- */
+function packFiles(folder) {
+  const metaFile = path.join(folder, 'cml-pack.json');
+  if (!fs.existsSync(metaFile)) die(folder + ': no cml-pack.json - run "cml-pack.js mgmt" first');
+  return { meta: JSON.parse(fs.readFileSync(metaFile, 'utf8')), broken: path.join(folder, 'states', 'broken.js'),
+    solved: path.join(folder, 'states', 'solved.js'), problem: path.join(folder, 'problem.json') };
+}
+/* the router the fix is on, when it is one router (the check starts there) */
+function fixFocus(meta) {
+  const nodes = (meta.fix || []).map(f => f.node);
+  return nodes.length === 1 ? nodes[0] : null;
+}
+function check(folder, opt) {
+  const p = packFiles(folder);
+  ['broken', 'solved'].forEach(k => { if (!fs.existsSync(p[k])) die('no state for the ' + k + ' lab - run: node scripts/cml-pack.js snapshot ' + folder + ' --as ' + k + ' --lab "<its title>"'); });
+  const cp = require('child_process'), q = path.join(__dirname, 'xray-query.js');
+  const run = args => cp.spawnSync(process.execPath, [q].concat(args, ['--format', 'table']), { stdio: 'inherit' }).status;
+  if (!fs.existsSync(p.problem)) {
+    const args = ['check', 'init', p.broken, p.solved, '--out', p.problem, '--mgmt-subnet', p.meta.mgmt.net];
+    const f = fixFocus(p.meta);
+    if (f) args.push('--focus', f);
+    console.log('making problem.json from the two states' + (f ? ' (starting at ' + f + ', where the fix is)' : ''));
+    const c = run(args);
+    if (c !== 0) return c;
+  } else console.log('problem.json is there: checking it on the two states (edit it, then run check again)');
+  const v = run(['check', 'verify', p.problem, p.broken, p.solved]);
+  if (v === 0) console.log('next: write the title and the problem text in ' + p.problem + ', then: node scripts/cml-pack.js build ' + folder + ' --out <folder to hand out>');
+  return v;
+}
+
+/* ---- build: one folder to hand out ---------------------------------------------------------------------------------- */
+const KEY_RE = /(ssh-(rsa|ed25519|dss)|ecdsa-sha2-nistp\d+|sk-ssh-ed25519@openssh\.com) AAAA[0-9A-Za-z+\/=]{20,}/;
+function build(folder, out, opt) {
+  const p = packFiles(folder), kit = require('../solvedkit.js'), q = require('./xray-query.js');
+  const need = ['broken.yaml', 'broken-plain.yaml'].concat(opt.withSolved ? ['solved.yaml'] : []);
+  need.forEach(f => { if (!fs.existsSync(path.join(folder, f))) die(folder + ': no ' + f + ' - run "cml-pack.js mgmt" again'); });
+  if (!fs.existsSync(p.problem)) die(folder + ': no problem.json - run "cml-pack.js check" first');
+  let prob;
+  try { prob = JSON.parse(fs.readFileSync(p.problem, 'utf8')); } catch (e) { die(p.problem + ': ' + e.message); }
+  if (!(prob.title_en || prob.title_ja) || !(prob.problem_en || prob.problem_ja)) die(p.problem + ': write title_en / title_ja and problem_en / problem_ja first (what the person solving it reads)');
+  if (fs.existsSync(p.broken) && fs.existsSync(p.solved)) {
+    const v = kit.verify(prob, q.loadStates(p.broken), q.loadStates(p.solved));
+    if (!v.ok) die('the check in problem.json does not tell the broken lab from the solved one: ' + (v.problems || []).join('; ') + ' - run "cml-pack.js check"');
+  }
+  const notes = [];
+  const files = { 'lab.yaml': fs.readFileSync(path.join(folder, 'broken.yaml'), 'utf8'), 'lab-plain.yaml': fs.readFileSync(path.join(folder, 'broken-plain.yaml'), 'utf8') };
+  if (opt.withSolved) files['solved/lab.yaml'] = fs.readFileSync(path.join(folder, 'solved.yaml'), 'utf8');
+  Object.keys(files).forEach(f => {
+    if (KEY_RE.test(files[f])) die(f + ' has a real SSH public key in it - put back <your public key> (each person uses their own key)');
+  });
+  if (!/<your public key>/.test(files['lab.yaml'])) die('lab.yaml: nx-jump has no <your public key> line - run "cml-pack.js mgmt" again');
+  // the plain lab is the same lab without the management network
+  const a = shapeKey(Y.parse(files['lab-plain.yaml']));
+  const b0 = Y.parse(files['lab.yaml']); b0.nodes = b0.nodes.filter(n => RESERVED.indexOf(n.label) < 0);
+  const keep = new Set(b0.nodes.map(n => n.id)); b0.links = b0.links.filter(l => keep.has(l.n1) && keep.has(l.n2));
+  if (JSON.stringify(a.nodes) !== JSON.stringify(shapeKey(b0).nodes)) die('lab.yaml and lab-plain.yaml are not the same lab - run "cml-pack.js mgmt" again');
+  // two labs with one title in CML make "--lab <title>" ambiguous: the plain one gets -plain
+  const plainDoc = Y.parse(files['lab-plain.yaml']);
+  if (plainDoc.lab && b0.lab && plainDoc.lab.title && plainDoc.lab.title === b0.lab.title) {
+    plainDoc.lab.title = String(plainDoc.lab.title) + '-plain';
+    files['lab-plain.yaml'] = Y.dump(plainDoc);
+  }
+  const pj = Object.assign({}, prob);
+  files['problem.json'] = JSON.stringify(pj, null, 2) + '\n';
+  files['README.md'] = readme(prob, p.meta, !!opt.withSolved);
+  fs.mkdirSync(out, { recursive: true });
+  Object.keys(files).forEach(f => { fs.mkdirSync(path.dirname(path.join(out, f)), { recursive: true }); fs.writeFileSync(path.join(out, f), files[f]); });
+  if (!opt.withSolved) notes.push('the solved lab is not in it (it is the answer); --with-solved puts it in solved/lab.yaml');
+  return { files: Object.keys(files), notes: notes };
+}
+function plainText(h) { return String(h || '').replace(/<br\s*\/?>/g, '\n').replace(/<\/?code>/g, '`').replace(/<[^>]+>/g, ''); }
+function readme(prob, meta, withSolved) {
+  const title = prob.title_en || prob.title_ja, text = plainText(prob.problem_en || prob.problem_ja);
+  const t = meta.titles && meta.titles.broken || '<the lab title in CML>';
+  const L = ['# ' + title, '', text, '',
+    '## Solve it in CML (no network-xray)', '',
+    '1. In CML, **Import** `lab-plain.yaml` and **Start** it.',
+    '2. Open the routers\' consoles and find what is wrong. The problem text above says how to confirm the fix.', '',
+    '## Solve it with network-xray (the X-Ray view and a ✓ Solved mark)', '',
+    '`<...>` marks a value of your own: replace it, angle brackets included, and keep the quotes around it.', '',
+    '1. In CML, **Import** `lab.yaml` (the same lab with a small management network network-xray reads the routers through) and **Start** it.',
+    '2. Get [network-xray](https://github.com/rclab-dev/network-xray) and run, in its folder:', '',
+    '```bash',
+    'export CML_HOST=<your CML address, like 192.0.2.10 - no https:// and no />',
+    'export CML_USER=<your CML user, like admin> CML_PASSWORD=\'<its password>\'',
+    'export NX_JUMP_KEY=~/.ssh/id_ed25519            # your key; its .pub goes into nx-jump',
+    'node cml-xray.js --save-cert cml.pem             # once',
+    'export CML_CA_FILE=cml.pem',
+    'node cml-xray.js --lab "' + t + '" --problem <this folder>/problem.json',
+    '```', '',
+    '3. Open http://127.0.0.1:8710/ and fix the lab on the CML consoles. The page says ✓ Solved when the check passes.', '',
+    'Nodes: ' + (meta.count || '') + '. nx-jump, nx-mgmt and nx-lan are only for network-xray: nx-jump takes your key only (no password).', ''];
+  if (withSolved) L.push('`solved/lab.yaml` is the solved lab (the answer).', '');
+  L.push('---', '', 'Made with network-xray\'s cml-pack. Not affiliated with or endorsed by Cisco. Cisco, CML and IOS are trademarks of Cisco Systems, Inc. No CML or IOS image is included.', '');
+  return L.join('\n');
+}
+
+module.exports = { build: build, readme: readme, snapshotArgs: snapshotArgs, mgmt: mgmt, configDiff: configDiff, canonIf: canonIf };
 
 if (require.main === module) {
   const fail = e => { if (e && e.stop) { console.error('!! ' + e.message); process.exitCode = 2; } else throw e; };

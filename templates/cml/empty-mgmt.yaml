@@ -1,0 +1,138 @@
+nodes:
+- id: "n0"
+  label: "r1"
+  node_definition: "iol-xe"
+  x: 0
+  y: 0
+  configuration:
+  - name: "ios_config.txt"
+    content: |-
+      hostname r1
+      interface Ethernet0/1
+       description your lab starts here (Ethernet0/0 is for network-xray)
+       no shutdown
+      vrf definition MGMT
+       address-family ipv4
+       exit-address-family
+      interface Ethernet0/0
+       vrf forwarding MGMT
+       ip address 172.31.255.11 255.255.255.0
+       no shutdown
+      ip domain name lab.local
+      crypto key generate rsa modulus 3072
+      ip ssh version 2
+      username admin privilege 15 secret admin
+      line vty 0 4
+       login local
+       transport input ssh
+      end
+  interfaces:
+  - id: "i0"
+    label: "Loopback0"
+    type: "loopback"
+  - id: "i1"
+    label: "Ethernet0/0"
+    type: "physical"
+    slot: 0
+  - id: "i2"
+    label: "Ethernet0/1"
+    type: "physical"
+    slot: 1
+  - id: "i3"
+    label: "Ethernet0/2"
+    type: "physical"
+    slot: 2
+  - id: "i4"
+    label: "Ethernet0/3"
+    type: "physical"
+    slot: 3
+- id: "n1"
+  label: "nx-lan"
+  node_definition: "external_connector"
+  x: -450
+  y: -200
+  configuration: "System Bridge"
+  interfaces:
+  - id: "i0"
+    label: "port"
+    type: "physical"
+    slot: 0
+- id: "n2"
+  label: "nx-jump"
+  node_definition: "alpine"
+  x: -300
+  y: -200
+  configuration: |-
+    hostname nx-jump
+    ip link set dev eth1 up; ip address add 172.31.255.254/24 dev eth1
+    udhcpc -i eth0 -q -n -t 10 || true
+    sed -i -E 's/^#?(PasswordAuthentication|KbdInteractiveAuthentication).*/\1 no/' /etc/ssh/sshd_config
+    grep -q '^PasswordAuthentication no' /etc/ssh/sshd_config || echo 'PasswordAuthentication no' >> /etc/ssh/sshd_config
+    sed -i -E 's/^#?AllowTcpForwarding.*/AllowTcpForwarding yes/' /etc/ssh/sshd_config      # the jump needs it; Alpine has it off
+    grep -q '^AllowTcpForwarding yes' /etc/ssh/sshd_config || echo 'AllowTcpForwarding yes' >> /etc/ssh/sshd_config
+    id nx >/dev/null 2>&1 || adduser -D nx      # made here: CML adds its own user (cisco) only after this script
+    for u in root nx; do echo "$u:*" | chpasswd -e; done      # no password at all ("*", so a key still works)
+    mkdir -p /home/nx/.ssh && echo '<your public key>' > /home/nx/.ssh/authorized_keys
+    chown -R nx /home/nx/.ssh && chmod 700 /home/nx/.ssh && chmod 600 /home/nx/.ssh/authorized_keys
+    rc-service sshd restart
+    echo "NX-JUMP ip=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1)" > /dev/ttyS0      # ttyS0: the line CML keeps in the console log
+  interfaces:
+  - id: "i0"
+    label: "eth0"
+    type: "physical"
+    slot: 0
+  - id: "i1"
+    label: "eth1"
+    type: "physical"
+    slot: 1
+- id: "n3"
+  label: "nx-mgmt"
+  node_definition: "unmanaged_switch"
+  x: -150
+  y: -200
+  interfaces:
+  - id: "i0"
+    label: "port0"
+    type: "physical"
+    slot: 0
+  - id: "i1"
+    label: "port1"
+    type: "physical"
+    slot: 1
+  - id: "i2"
+    label: "port2"
+    type: "physical"
+    slot: 2
+  - id: "i3"
+    label: "port3"
+    type: "physical"
+    slot: 3
+  - id: "i4"
+    label: "port4"
+    type: "physical"
+    slot: 4
+  - id: "i5"
+    label: "port5"
+    type: "physical"
+    slot: 5
+links:
+- id: "l0"
+  n1: "n1"
+  i1: "i0"
+  n2: "n2"
+  i2: "i0"
+- id: "l1"
+  n1: "n2"
+  i1: "i1"
+  n2: "n3"
+  i2: "i0"
+- id: "l2"
+  n1: "n3"
+  i1: "i1"
+  n2: "n0"
+  i2: "i1"
+lab:
+  title: "my-lab"
+  description: "An empty lab with the management network network-xray reads the routers through. Add your routers and connect each one's Ethernet0/0 to nx-mgmt."
+  version: "0.3.1"
+  notes: "nx-jump, nx-mgmt and nx-lan are the management network: network-xray reads the routers over SSH through nx-jump. To add a router: give it an Ethernet0/0, connect that to a free port of nx-mgmt, and copy the lines from \"vrf definition MGMT\" to \"transport input ssh\" in r1's configuration with the next address (r2 = 172.31.255.12). Or build your lab without these nodes and let cml-pack mgmt add them."
