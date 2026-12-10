@@ -5,7 +5,7 @@ Nodes: r1 (FRR), r2 (FRR)
 
 > The BGP session between r1 and r2 has suddenly gone down.
 > Fix r1's configuration to bring up the BGP neighbor with r2 so that `ping 2.2.2.2` from r1 succeeds.
-> r1 should be able to accept up to 15 routes from r2.
+> Set the limit on the number of routes r1 accepts from r2 (`maximum-prefix`) to 15.
 > Also, make r1 reject the routes advertised by r2 that fall in the private IP address ranges (RFC 1918).
 > After fixing it, confirm on r1 that the line for r2 in `show bgp summary` shows the number of received routes,
 > that `show ip bgp` has no routes in `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16`, and that `ping 2.2.2.2` gets a reply.
@@ -69,7 +69,7 @@ This package gives you the solved lab and the X-Ray view. **Hints and the explan
 
 > r1 と r2 の BGP セッションが突然切れてしまいました。
 > r1 の設定を直して r2 との BGP ネイバーを確立させ、r1 から `ping 2.2.2.2` が通るようにしてください。
-> r1 は r2 から最大 15 の経路を受け取れるようにします。
+> r1 が r2 から受け取る経路の数の上限 (`maximum-prefix`) は 15 にしてください。
 > また、r2 が広報する経路のうち、プライベート IP アドレス (RFC 1918) に当たる経路は受け取らないようにしてください。
 > 直したら、r1 で `show bgp summary` の r2 の行に受け取った経路の数が表示されること、
 > `show ip bgp` に `10.0.0.0/8`・`172.16.0.0/12`・`192.168.0.0/16` の経路が無いこと、`ping 2.2.2.2` が応答することを確認してください。
