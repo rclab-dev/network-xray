@@ -105,6 +105,7 @@ CML-Free で 1 人ずつ、自分の CML で使う形を前提にしています
 
 使えます。network-xray の README の「Cisco CML2」の節に、自分のラボに管理用ネットワークと nx-jump を足す方法があります (`node scripts/cml-pack.js mgmt`)。自分の問題を作って配るには cml-pack の手引き (docs/cml-pack.md・日本語は docs/ja/cml-pack.md) を。
 自分のラボが `Ethernet0/0` を使っていても大丈夫です: `cml-pack mgmt` は使われていない最後のインターフェースを管理用インターフェースにします (IOL = CML 付属の Cisco IOS のイメージ で空きが無ければインターフェースを 1 つ足す)。使うインターフェースを決めたい時は `--mgmt-port r1=Ethernet1/3,…`。
+ルータに自前のログイン (`username` / `line vty`) があれば、cml-pack mgmt は既定でそれを残し、管理用インターフェースと SSH だけを足します (その時は cml-xray の `NX_IOS_USER` / `NX_IOS_PASSWORD` をそのログインに)。`--login add` で network-xray の admin のログインを足し、`--login stop` で止めます。自前のログインが無いラボには admin のログインを足します。
 
 ### <a id="q6"></a>6. 要る物は?
 
@@ -219,7 +220,7 @@ CML の画面にログインする時のユーザとパスワードです (例 `
 
 ### <a id="q31"></a>31. `SSH did not log in …` / `the router does not answer over SSH` と出る
 
-起動の途中ならルータが SSH の鍵を作っている所なので待ちます (→ [20](#q20))。数分待っても続く時は、ルータの設定 (問題のファイルのまま admin / admin) を変えていないか、`NX_IOS_USER` / `NX_IOS_PASSWORD` を変えていないかを見てください。
+起動の途中ならルータが SSH の鍵を作っている所なので待ちます (→ [20](#q20))。数分待っても続く時は、ルータのログインと `NX_IOS_USER` / `NX_IOS_PASSWORD` が合っているかを見てください。cml-pack が足したログインなら admin / admin のままか。ラボが自前のログインを残している時 (cml-pack の既定) は、`NX_IOS_USER` / `NX_IOS_PASSWORD` をそのログインに (配るフォルダの README の cml-xray の行の前に書いてあります)。
 
 ### <a id="q32"></a>32. `another cml-xray (or another program) uses port 8710` と出る
 

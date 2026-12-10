@@ -459,7 +459,7 @@ The environment wins over what `--setup` kept.
 
 ### Add a management network to a CML lab
 
-**Or let a tool do it:** `node scripts/cml-pack.js mgmt broken.yaml solved.yaml --out mylab` adds all of the below to your exported lab files, and `cml-pack` goes on to make a solved check and a folder to hand out ([docs/cml-pack.md](docs/cml-pack.md)). <!-- nx_cml_pack -->
+**Or let a tool do it:** `node scripts/cml-pack.js mgmt "<broken>.yaml" "<solved>.yaml" --out mylab` (your two exported lab files) adds all of the below to them, and `cml-pack` goes on to make a solved check and a folder to hand out ([docs/cml-pack.md](docs/cml-pack.md)). <!-- nx_cml_pack -->
 
 The routers are reached through one small **jump host** — the only thing in the lab that is on your network:
 
@@ -1604,7 +1604,7 @@ node cml-xray.js --lab "<CML でのラボのタイトル>"
 
 ### CML のラボに管理用ネットワークを足す
 
-**道具に任せる:** `node scripts/cml-pack.js mgmt broken.yaml solved.yaml --out mylab` で、書き出したラボのファイルに下の全部を足します。`cml-pack` はそのまま答え合わせの条件と配るフォルダまで作ります ([docs/ja/cml-pack.md](docs/ja/cml-pack.md))。 <!-- nx_cml_pack -->
+**道具に任せる:** `node scripts/cml-pack.js mgmt "<壊れた版>.yaml" "<直した版>.yaml" --out mylab` (書き出した自分の 2 つのラボのファイル) で、そのファイルに下の全部を足します。`cml-pack` はそのまま答え合わせの条件と配るフォルダまで作ります ([docs/ja/cml-pack.md](docs/ja/cml-pack.md))。 <!-- nx_cml_pack -->
 
 ルータへは小さな **X-Ray 用の中継ノード (nx-jump・ジャンプホスト)** 1 台を通って入ります。あなたのネットワークに出るのは、ラボの中でこの nx-jump だけです:
 

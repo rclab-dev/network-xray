@@ -23,14 +23,17 @@ Node.js 18 以上と network-xray (`git clone https://github.com/rclab-dev/netwo
 ## 4 つのステップ
 
 ```bash
-node scripts/cml-pack.js mgmt     broken.yaml solved.yaml --out mylab     # 1. 管理用ネットワークを足す (ファイルだけ)
+node scripts/cml-pack.js mgmt     "<壊れた版>.yaml" "<直した版>.yaml" --out mylab   # 1. 管理用ネットワークを足す (ファイルだけ)
 node scripts/cml-pack.js snapshot mylab --as broken --lab "<壊れた版のラボ名>"   # 2. 壊れた版を 1 回読む
 node scripts/cml-pack.js snapshot mylab --as solved --lab "<直した版のラボ名>"   #    直した版も
 node scripts/cml-pack.js check    mylab                                    # 3. 答え合わせの条件 (problem.json)
 node scripts/cml-pack.js build    mylab --out mylab-handout                # 4. 配るフォルダ
 ```
 
-**1. mgmt。** CML から 2 つのラボを書き出します (**Lab → Download Lab**)。名前は `broken.yaml` と `solved.yaml`。
+`<壊れた版>.yaml` と `<直した版>.yaml` は、CML から書き出した自分の 2 つのラボのファイル名に置き換えます (例 `my-lab-broken.yaml`)。
+ほかの名前 (`mylab`・`mylab-handout`) は cml-pack が作るフォルダなので、そのままで構いません。
+
+**1. mgmt。** CML から 2 つのラボを書き出します (**Lab → Download Lab**)。壊れた版と直した版で 1 つずつです。
 同じラボ (ノードとリンクが同じ・違うのは設定だけ) にしてください。`mgmt` は network-xray がルータを読むための物を足します:
 X-Ray 用の中継ノード `nx-jump` (ジャンプホスト・Alpine・あなたの鍵だけ・パスワードなし)・スイッチ `nx-mgmt`・`nx-lan` (LAN への External Connector)・
 各ルータの管理用インターフェース (管理用の独立した経路表 = VRF `MGMT` の中 = 管理の経路はラボのルーティング表に混ざりません)。自動で選ぶ物:

@@ -105,6 +105,7 @@ It is intended for individuals using their own CML instance with CML-Free. Share
 
 Yes. The “Cisco CML2” section of the network-xray README explains how to add management links and a jump host to your lab (`node scripts/cml-pack.js mgmt`). To create and distribute your own problems, see the cml-pack guide (docs/cml-pack.md; Japanese: docs/ja/cml-pack.md).
 It is fine if your lab already uses `Ethernet0/0`: `cml-pack mgmt` uses the last unused interface for the management link (add an interface if an IOL node has none free). To specify an interface, use `--mgmt-port r1=Ethernet1/3,…`.
+If a router already has its own login (`username` / `line vty`), cml-pack mgmt keeps it by default and adds only the management interface and SSH (then set cml-xray's `NX_IOS_USER` / `NX_IOS_PASSWORD` to that login). Use `--login add` to add network-xray's admin login instead, or `--login stop` to stop. A lab without its own login gets the admin login.
 
 ### <a id="q6"></a>6. What do I need?
 
@@ -219,7 +220,7 @@ The key is wrong or the key file is readable by others (OpenSSH on Windows will 
 
 ### <a id="q31"></a>31. I see `SSH did not log in …` / `the router does not answer over SSH`
 
-If the router is still starting, wait while it generates its SSH key (→ [20](#q20)). If the problem persists after several minutes, check whether you changed the router credentials (admin / admin as supplied in the problem file) or `NX_IOS_USER` / `NX_IOS_PASSWORD`.
+If the router is still starting, wait while it generates its SSH key (→ [20](#q20)). If the problem persists after several minutes, check that the router login and `NX_IOS_USER` / `NX_IOS_PASSWORD` match: admin / admin if cml-pack added the login, or, if the lab keeps its own login (the cml-pack default), set `NX_IOS_USER` / `NX_IOS_PASSWORD` to that login (the README of the handed-out folder shows it before the cml-xray line).
 
 ### <a id="q32"></a>32. I see `another cml-xray (or another program) uses port 8710`
 

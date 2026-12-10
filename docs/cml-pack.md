@@ -25,14 +25,17 @@ commands in its folder.
 ## The four steps
 
 ```bash
-node scripts/cml-pack.js mgmt     broken.yaml solved.yaml --out mylab     # 1. add the management network (files only)
+node scripts/cml-pack.js mgmt     "<broken>.yaml" "<solved>.yaml" --out mylab   # 1. add the management network (files only)
 node scripts/cml-pack.js snapshot mylab --as broken --lab "<broken lab title>"   # 2. read the broken lab once
 node scripts/cml-pack.js snapshot mylab --as solved --lab "<solved lab title>"   #    and the solved one
 node scripts/cml-pack.js check    mylab                                    # 3. the solved check (problem.json)
 node scripts/cml-pack.js build    mylab --out mylab-handout                # 4. the folder to hand out
 ```
 
-**1. mgmt.** Export both labs from CML (**Lab → Download Lab**) as `broken.yaml` and `solved.yaml`. They must be the
+`<broken>.yaml` and `<solved>.yaml` are your own two lab files exported from CML (for example `my-lab-broken.yaml`); the
+other names (`mylab`, `mylab-handout`) are folders cml-pack makes, so they can stay as they are.
+
+**1. mgmt.** Export both labs from CML (**Lab → Download Lab**): the broken lab and the solved lab, one file each. They must be the
 same lab: the same nodes and links, only the configuration differs. `mgmt` adds what network-xray reads the routers
 through — a jump host `nx-jump` (Alpine, your key only, no password), a switch `nx-mgmt` and `nx-lan` (an External
 Connector to your LAN) — and a management port in its own VRF (`MGMT`) on each router, so the management routes stay
