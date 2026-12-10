@@ -84,7 +84,7 @@ with code 2.
 | Does anything leave your machine? | No. The tools make no network connections, and the MCP Apps picture loads nothing from outside. |
 | Passwords? | The MCP server needs none and reads none. The collector takes router logins from environment variables (`NX_IOS_USER` / `NX_IOS_PASSWORD`, `CML_USER` / `CML_PASSWORD`). |
 | Why does the page's image need the Docker socket? | containerlab's routers are read with `docker exec`, so the collector needs the socket. It gives the same power as any user who can run `docker` (root on the host): use it on lab machines only. The image's `mcp` mode does not need it. |
-| Who can open the page? | `xray.sh` and the `docker run` line in this README serve it on this machine only (`127.0.0.1`); it has no login. Use `--bind 0.0.0.0` only on a network you trust. |
+| Who can open the page? | `xray.sh` and the `docker run` line in the README serve it on this machine only (`127.0.0.1`); it has no login. Use `--bind 0.0.0.0` only on a network you trust. |
 
 `scripts/xray-mcp.js` serves the same questions to an MCP client (Claude Desktop, Claude Code, …) over stdio,
 with no dependencies. It has 15 tools: 10 that read the lab state, 4 for a solved check (`check_run`, `check_verify`, `check_suggest`, `check_init`; see [SolvedKit](solvedkit.md)) and `walkthrough_check` (`walkthrough`: a [Walkthrough](#walkthrough-scenes-of-a-lab-played-as-one-page) file checked, scene by scene). The ones that read the state: `lab_state` (`path`), `why_best_path` (`path`, `node`, `prefix`, optional `vrf`),
