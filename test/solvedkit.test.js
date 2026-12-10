@@ -276,14 +276,43 @@ test('cli: check suggest exits 2 when the solved lab cannot be read', (t) => {
   assert.strictEqual(r.code, 2); assert.strictEqual(JSON.parse(r.out).status, 'cannot_judge');
 });
 
-test('real states: q21 demo frames -> the same two conditions as the hand-written official check (best via 65002, 65003 kept)', () => {
+test('real states: q21 demo frames -> where the traffic goes (the route out eth1) and the other path kept, named by its next hop', () => {
   const q = require(QUERY), root = path.join(__dirname, '..');
   const a = q.loadStates(path.join(root, 'demo', 'bgp-lp', 'frameA.json')), b = q.loadStates(path.join(root, 'demo', 'bgp-lp', 'frameB.json'));
   const r = kit.suggest(a, b, { focus: { node: 'r1' } });
   assert.strictEqual(r.status, 'ok');
-  const hand = q.loadProblem(path.join(root, 'examples', 'q21-bgp-lp')).check.all;
   const key = (c) => c[0] + ' ' + c[1] + ' ' + JSON.stringify(c[3].filter(x => x[0] !== 'prefixlen'));
-  assert.deepStrictEqual(r.check.all.map(key), hand.map(key));
+  assert.deepStrictEqual(r.check.all.map(key), [
+    'r1 routing_table [["prefix","eq","8.8.8.0/24"],["selected","eq",true],["out_iface","eq","eth1"]]',
+    'r1 bgp_routes [["prefix","eq","8.8.8.0"],["next_hop","eq","10.11.0.20"]]']);
+  // the BGP best path is still offered, after the route (not in the check by default)
+  assert.ok(r.candidates.some(c => c.kind === 'path' && c.cond[1] === 'bgp_routes' && !c.in_check));
+});
+
+test('another correct fix still counts: the other path made longer (prepend) instead of the local preference', () => {
+  const q = require(QUERY), root = path.join(__dirname, '..');
+  const a = q.loadStates(path.join(root, 'demo', 'bgp-lp', 'frameA.json')), b = q.loadStates(path.join(root, 'demo', 'bgp-lp', 'frameB.json'));
+  const r = kit.suggest(a, b, { focus: { node: 'r1' } });
+  // the same solved state, but reached by prepending on the path through 10.11.0.20: its AS path is longer, the best path wins
+  // on AS path length instead of the local preference
+  const alt = JSON.parse(JSON.stringify(b));
+  alt.r1.bgp_routes.forEach(x => {
+    if (x.next_hop === '10.11.0.20') x.as_path = (x.as_path + ' ' + x.as_path.split(' ')[0]).trim();
+    delete x.local_pref;
+  });
+  assert.strictEqual(kit.run({ format: 'network-xray-lab/0', check: r.check }, alt).status, 'solved');
+  assert.strictEqual(kit.run({ format: 'network-xray-lab/0', check: r.check }, a).status, 'not_solved');
+});
+
+test('a path is named by its AS path when the next hop does not tell it from another path (two paths, one next hop)', () => {
+  const row = (nh, as, best) => ({ prefix: '203.0.113.0', prefixlen: 24, next_hop: nh, as_path: as, best: best, status: best ? '*>' : '* ' });
+  const before = { r1: { bgp_routes: [row('192.0.2.9', '65010', true), row('192.0.2.9', '65020', false), row('192.0.2.10', '65030', false)] } };
+  const after = { r1: { bgp_routes: [row('192.0.2.9', '65010', false), row('192.0.2.9', '65020', false), row('192.0.2.10', '65030', true)] } };
+  const r = kit.suggest(before, after);
+  assert.strictEqual(r.status, 'ok');
+  const txt = r.check.all.map(c => JSON.stringify(c[3]));
+  assert.ok(txt.some(t => t.indexOf('["best","eq",true],["next_hop","eq","192.0.2.10"]') >= 0), 'the best path by its next hop (only one path has it): ' + txt);
+  assert.ok(txt.some(t => t.indexOf('["as_path","eq","65010"]') >= 0), 'the kept path by its AS path (192.0.2.9 has two): ' + txt);
 });
 
 test('real states: the OSPF demo frames C -> D (r1-r2 back up) -> the route and the adjacency on r1', () => {

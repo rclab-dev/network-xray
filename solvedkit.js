@@ -130,6 +130,15 @@
     });
   }
   function isBest(r) { return r && (r.best === true || /^\*\s*>/.test(s(r.status))); }
+  /* nx_path_id: how a condition names one BGP path - by its next hop when that tells it from the other paths to the
+     same prefix (a fix that prepends or filters elsewhere leaves the next hop alone, so another correct fix still
+     counts), else by its AS path */
+  function pathId(r, rows) {
+    var nh = s(r.next_hop);
+    if (nh && nh !== '0.0.0.0' && arrOf(rows).filter(function (x) { return s(x.next_hop) === nh; }).length === 1) return ['next_hop', nh];
+    if (s(r.as_path)) return ['as_path', s(r.as_path)];
+    return nh ? ['next_hop', nh] : null;
+  }
   function bgpPrefixConds(r) {
     var c = [['prefix', 'eq', r.prefix]];
     if (r.prefixlen != null) c.push(['prefixlen', 'eq', r.prefixlen]);
@@ -170,12 +179,12 @@
         var bs = bgpRows(A, c.item), best = bs.filter(isBest)[0];
         if (!best) return skipped.push({ from: from, why: 'no best path for it in the solved state' });
         var bc = bgpPrefixConds(best).concat([['best', 'eq', true]]);
-        if (s(best.as_path)) bc.push(['as_path', 'eq', best.as_path]); else if (s(best.next_hop)) bc.push(['next_hop', 'eq', best.next_hop]);
+        var bid = pathId(best, bs);
+        if (bid) bc.push([bid[0], 'eq', bid[1]]);
         push([n, 'bgp_routes', 'some', withVrf(bc, best)], 'path');
         // the path that was best before is still there as a backup: say so, so that deleting it does not count
-        var oldBest = bgpRows(B, c.item).filter(isBest)[0];
-        if (oldBest && (s(oldBest.as_path) || s(oldBest.next_hop))) {
-          var key = s(oldBest.as_path) ? ['as_path', s(oldBest.as_path)] : ['next_hop', s(oldBest.next_hop)];
+        var oldRows = bgpRows(B, c.item), oldBest = oldRows.filter(isBest)[0], key = oldBest && pathId(oldBest, oldRows);
+        if (oldBest && key) {
           var still = bs.some(function (r) { return !isBest(r) && s(r[key[0]]) === key[1]; });
           if (still) push([n, 'bgp_routes', 'some', withVrf(bgpPrefixConds(best).concat([[key[0], 'eq', key[1]]]), best)], 'backup',
             { note: 'the old best path is still there as a backup (so removing it does not count as the fix)' });
@@ -217,6 +226,23 @@
       if (a && a.resolved === true && (!b || b.resolved !== true))
         out.push({ cond: [n, 'route_resolution.resolved', 'eq', true], kind: 'evidence', from: 'route_resolution ' + n + ' ' + s(a.target),
           note: 'resolved only means a route to the next hop exists - keep it next to a condition on the route itself' });
+    });
+  }
+
+  /* nx_aspath_same_nh: the diff tells BGP paths apart by their next hop, so a fix that changes only the AS path of the
+     best path (a wrong prepend or AS number removed, same neighbor) is not in it. The best path with its new AS path. */
+  function fromAsPath(broken, solved, out) {
+    Object.keys(solved).sort().forEach(function (n) {
+      arrOf(solved[n] && solved[n].bgp_routes).forEach(function (r) {
+        if (!isBest(r) || !s(r.next_hop)) return;
+        var b = arrOf(broken[n] && broken[n].bgp_routes).filter(function (y) {
+          return y && isBest(y) && s(y.prefix) === s(r.prefix) && s(y.vrf) === s(r.vrf) && s(y.next_hop) === s(r.next_hop) && s(y.prefixlen) === s(r.prefixlen);
+        })[0];
+        if (!b || s(b.as_path) === s(r.as_path)) return;
+        out.push({ cond: [n, 'bgp_routes', 'some', withVrf(bgpPrefixConds(r).concat([['best', 'eq', true], ['next_hop', 'eq', r.next_hop], ['as_path', 'eq', s(r.as_path)]]), r)],
+          kind: 'path', from: 'as_path ' + n + ' ' + s(r.prefix) + ' ' + s(b.as_path) + ' -> ' + s(r.as_path), pfx: s(r.prefix) + (r.prefixlen != null ? '/' + r.prefixlen : ''),
+          note: 'names the whole AS path (' + (s(r.as_path) || 'empty') + '): if another correct fix leaves a different one, use "in" with each of them' });
+      });
     });
   }
 
@@ -272,6 +298,7 @@
     var cands = [], skipped = [];
     d.changes.forEach(function (c) { fromChange(c, broken, solved, cands, skipped); });
     fromResolution(broken, solved, cands);
+    fromAsPath(broken, solved, cands);
     if (opts.forChange) keepConds(broken, solved, cands, s((opts.focus || {}).prefix));
     // judge every candidate on both states; keep one condition per (node, path, value) only once
     var seen = Object.create(null);
@@ -284,14 +311,16 @@
       if (!c.holds_solved) skipped.push({ from: c.from, why: 'the candidate does not hold on the solved state' });
       return c.holds_solved;
     });
-    // order: focus node first, then path / evidence / backup / gone, then the focus prefix, then the diff's order
+    // order: focus node first, then path / evidence / backup / gone - among the paths, where the traffic goes (the routing
+    // table) before the BGP best path (nx_rib_first: a fix may reach the same forwarding another way) - then the focus
+    // prefix, then the diff's order
     var fpfx = s(focus.prefix);
     cands.forEach(function (c, i) {
       var onFocus = focus.node && c.cond[0] === focus.node ? 0 : 1;
       var pfx = fpfx && JSON.stringify(c.cond).indexOf(JSON.stringify(fpfx)) >= 0 ? 0 : 1;
-      c._k = [onFocus, KIND_ORDER[c.kind], c.tells ? 0 : 1, pfx, i];
+      c._k = [onFocus, KIND_ORDER[c.kind], c.tells ? 0 : 1, c.kind === 'path' && c.cond[1] === 'bgp_routes' ? 1 : 0, pfx, i];
     });
-    cands.sort(function (x, y) { for (var i = 0; i < 5; i++) if (x._k[i] !== y._k[i]) return x._k[i] - y._k[i]; return 0; });
+    cands.sort(function (x, y) { for (var i = 0; i < 6; i++) if (x._k[i] !== y._k[i]) return x._k[i] - y._k[i]; return 0; });
     cands.forEach(function (c) { delete c._k; });
 
     var out = { candidates: cands, skipped: skipped };
@@ -331,6 +360,7 @@
     cands.forEach(function (c) { c.in_check = pick.indexOf(c) >= 0; });
     out.check = { all: pick.map(function (c) { return c.cond; }) };
     out.verify = verify({ format: 'network-xray-lab/0', check: out.check }, broken, solved);
+    var asNotes = pick.filter(function (c) { return /^as_path /.test(c.from); }).map(function (c) { return c.note; });
     out.focus = { node: pick[0].cond[0] };
     if (/^\d+\.\d+\.\d+\.\d+\/\d+$/.test(s(pick[0].pfx))) out.focus.prefix = pick[0].pfx;
     out.status = out.verify.ok ? 'ok' : 'none';
@@ -339,6 +369,7 @@
       out.warnings = ['the check only says that a route is gone: keep it only if the problem is about removing that route'];
     else if (pick.some(function (c) { return c.binds_method; }))
       out.warnings = ['the check names how a route is learned: a fix that reaches the same route another way would not count'];
+    if (out.verify.ok && asNotes.length) out.warnings = (out.warnings || []).concat(asNotes);
     return out;
   }
 

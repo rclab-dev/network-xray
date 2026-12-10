@@ -1,0 +1,204 @@
+// cml-pack.test.js — cml-pack mgmt adds the management network to an author's own CML lab files (broken + solved),
+// and cml-yaml reads / writes the YAML CML exports.
+// Run: node --test        (from the repo root; Node >= 18, no dependencies)
+'use strict';
+var test = require('node:test');
+var assert = require('node:assert');
+var fs = require('fs');
+var os = require('os');
+var path = require('path');
+var Y = require('../scripts/cml-yaml.js');
+var pack = require('../scripts/cml-pack.js');
+
+// the shape CML 2.11 exports (fields trimmed): configuration as a list, a plain value folded over lines, a quoted one
+function labYaml(o) {
+  o = o || {};
+  var r1cfg = o.r1cfg || ['hostname r1', 'interface Ethernet0/1', ' ip address 192.0.2.1 255.255.255.0', ' no shutdown',
+    'router ospf 1', ' network 192.0.2.0 0.0.0.255 area 0', 'end'];
+  var r2cfg = o.r2cfg || ['hostname r2', 'interface Ethernet0/1', ' ip address 192.0.2.2 255.255.255.0',
+    ' ip ospf hello-interval ' + (o.hello || 5), ' no shutdown', 'router ospf 1', ' network 192.0.2.0 0.0.0.255 area 0', 'end'];
+  function node(id, label, cfg, x) {
+    return ['  - boot_disk_size: null', '    configuration:', '      - name: ios_config.txt', '        content: |-']
+      .concat(cfg.map(function (l) { return '          ' + l; }))
+      .concat(['    hide_links: false', '    id: ' + id, '    label: ' + label, '    node_definition: iol-xe', '    parameters: {}',
+        '    tags: []', '    x: ' + x, '    y: 0', '    interfaces:',
+        '      - id: i0', '        label: Loopback0', '        type: loopback',
+        '      - id: i1', '        label: Ethernet0/0', '        type: physical', '        slot: 0',
+        '      - id: i2', '        label: Ethernet0/1', '        type: physical', '        slot: 1']);
+  }
+  var linkIf = o.linkOn00 ? 'i1' : 'i2';
+  return ['annotations: []', 'smart_annotations: []', 'nodes:']
+    .concat(node('n0', 'r1', r1cfg, -150)).concat(node('n1', 'r2', r2cfg, 150))
+    .concat(o.extraNodes || [])
+    .concat(['links:', '  - id: l0', '    n1: n0', '    n2: n1', '    i1: ' + linkIf, '    i2: ' + linkIf, '    conditioning: {}',
+      '    label: r1-Ethernet0/1<->r2-Ethernet0/1',
+      'lab:', '  description: An OSPF lab where the two routers do not become',
+      '    neighbors until the timers match.', "  notes: 'one line,", "    it''s folded'", '  title: ' + (o.title || 'my-ospf'),
+      '  version: 0.3.1']).join('\n') + '\n';
+}
+function tmpPair(a, b) {
+  var d = fs.mkdtempSync(path.join(os.tmpdir(), 'cml-pack-'));
+  fs.writeFileSync(path.join(d, 'b.yaml'), a); fs.writeFileSync(path.join(d, 's.yaml'), b);
+  return { dir: d, b: path.join(d, 'b.yaml'), s: path.join(d, 's.yaml') };
+}
+function cfgOf(doc, label) { var n = doc.nodes.find(function (x) { return x.label === label; }); return n.configuration[0].content; }
+function stop(fn, re) { assert.throws(fn, function (e) { return e.stop === true && re.test(e.message); }); }
+
+test('cml-yaml reads the export: list configuration, folded plain value, quoted value over lines, flow {} and []', function () {
+  var d = Y.parse(labYaml());
+  assert.strictEqual(d.nodes.length, 2);
+  assert.strictEqual(d.nodes[0].configuration[0].content.split('\n')[0], 'hostname r1');
+  assert.ok(/\n end$|\nend$/.test(d.nodes[0].configuration[0].content));
+  assert.strictEqual(d.lab.description, 'An OSPF lab where the two routers do not become neighbors until the timers match.');
+  assert.strictEqual(d.lab.notes, "one line, it's folded");
+  assert.deepStrictEqual(d.nodes[0].parameters, {});
+  assert.deepStrictEqual(d.annotations, []);
+  assert.strictEqual(d.lab.version, '0.3.1');
+  assert.strictEqual(d.nodes[0].x, -150);
+  assert.strictEqual(d.nodes[0].boot_disk_size, null);
+});
+
+test('cml-yaml writes what it reads back the same (round trip), block text for a configuration', function () {
+  var d = Y.parse(labYaml());
+  var out = Y.dump(d);
+  assert.deepStrictEqual(Y.parse(out), d);
+  assert.ok(/content: \|-\n\s+hostname r1\n/.test(out), 'configuration as a block');
+  assert.ok(/version: "0\.3\.1"/.test(out), 'a string that looks like a number stays a string');
+});
+
+test('cml-yaml stops on what it does not read, naming the line', function () {
+  assert.throws(function () { Y.parse('a: &x 1\nb: *x\n'); }, /line 1: anchors/);
+  assert.throws(function () { Y.parse('a: 1\n   b: 2\n'); }, /line 2/);
+});
+
+test('mgmt: nx-jump / nx-mgmt / nx-lan, a management port in VRF MGMT on each router, the same in both files', function () {
+  var p = tmpPair(labYaml(), labYaml({ hello: 10 }));
+  var r = pack.mgmt(p.b, p.s, { iosPassword: 'admin' });
+  [r.broken, r.solved].forEach(function (d) {
+    var labels = d.nodes.map(function (n) { return n.label; });
+    assert.deepStrictEqual(labels, ['r1', 'r2', 'nx-lan', 'nx-jump', 'nx-mgmt']);
+    var c = cfgOf(d, 'r2');
+    assert.ok(/\ninterface Ethernet0\/0\n vrf forwarding MGMT\n ip address 172\.31\.255\.12 255\.255\.255\.0\n no shutdown\n/.test(c));
+    assert.ok(/username admin privilege 15 secret admin\nline vty 0 4\n login local\n transport input ssh\nend$/.test(c), 'before the final end');
+    assert.ok(/crypto key generate rsa modulus 3072/.test(c), 'a named host makes the default key');
+    var jump = d.nodes.find(function (n) { return n.label === 'nx-jump'; });
+    assert.ok(/echo '<your public key>' > \/home\/nx\/\.ssh\/authorized_keys/.test(jump.configuration), 'no key of the author');
+    assert.ok(/ip address add 172\.31\.255\.254\/24 dev eth1/.test(jump.configuration));
+    assert.strictEqual(d.links.length, 1 + 2 + 2);
+  });
+  assert.strictEqual(r.solved.lab.title, 'my-ospf-solved', 'two labs in CML can be told apart');
+  assert.deepStrictEqual(r.meta.fix, [{ node: 'r2', removed: ['interface Ethernet0/1 / ip ospf hello-interval 5'], added: ['interface Ethernet0/1 / ip ospf hello-interval 10'] }]);
+  assert.ok(/nx-jump, nx-mgmt and nx-lan are the management network/.test(r.broken.lab.notes));
+  assert.ok(/^one line, it's folded\n\n/.test(r.broken.lab.notes), 'the author\'s notes stay first');
+});
+
+test('mgmt: the lab uses Ethernet0/0 -> the last free port; the lab uses 172.31.255.0/24 -> a lower one', function () {
+  var used = labYaml({ linkOn00: true, r1cfg: ['hostname r1', 'interface Ethernet0/0', ' ip address 172.31.255.1 255.255.255.0', 'end'] });
+  var p = tmpPair(used, used);
+  var r = pack.mgmt(p.b, p.s, { iosPassword: 'admin' });
+  assert.deepStrictEqual(r.meta.mgmt.routers.map(function (x) { return [x.port, x.added_port]; }), [['Ethernet0/1', false], ['Ethernet0/2', true]]);   // r2 configures Ethernet0/1 too
+  assert.strictEqual(r.meta.mgmt.net, '172.31.254.0/24');
+  assert.ok(r.meta.warnings.some(function (w) { return /uses 172\.31\.255\.0\/24/.test(w); }));
+});
+
+test('mgmt: an IOL router with every port used gets one more port', function () {
+  var both = labYaml({ r1cfg: ['hostname r1', 'interface Ethernet0/0', ' shutdown', 'interface Ethernet0/1', ' no shutdown', 'end'],
+    r2cfg: ['hostname r2', 'interface Ethernet0/0', ' shutdown', 'end'] });
+  var p = tmpPair(both, both);
+  var r = pack.mgmt(p.b, p.s, { iosPassword: 'admin' });
+  assert.deepStrictEqual(r.meta.mgmt.routers.map(function (x) { return [x.port, x.added_port]; }), [['Ethernet0/2', true], ['Ethernet0/2', true]]);
+  var r1 = r.broken.nodes[0];
+  assert.ok(r1.interfaces.some(function (i) { return i.label === 'Ethernet0/2' && i.slot === 2; }));
+});
+
+test('mgmt: --mgmt-port, --mgmt-net, --ios-password, a factory hostname makes a labelled key', function () {
+  var both = labYaml({ r1cfg: ['interface Ethernet0/1', ' no shutdown', 'end'] });
+  var p = tmpPair(both, both);
+  var r = pack.mgmt(p.b, p.s, { iosPassword: 'Lab-2026', mgmtNet: '10.99.0', mgmtPort: 'r2=Ethernet0/0' });
+  var c1 = cfgOf(r.broken, 'r1');
+  assert.ok(/ip ssh rsa keypair-name nx-ssh/.test(c1));
+  assert.ok(/secret Lab-2026/.test(c1));
+  assert.ok(/ip address 10\.99\.0\.11 255\.255\.255\.0/.test(c1));
+  stop(function () { pack.mgmt(p.b, p.s, { iosPassword: 'a', mgmtPort: 'r2=Ethernet0/1' }); }, /used by the lab/);
+  stop(function () { pack.mgmt(p.b, p.s, { iosPassword: 'a', mgmtPort: 'r9=Ethernet0/0' }); }, /no router r9/);
+});
+
+test('mgmt stops: a management network already there, different labs, its own login, a VRF MGMT, too many nodes', function () {
+  var base = labYaml();
+  var withJump = Y.dump(Object.assign(Y.parse(base), {}));
+  var doc = Y.parse(withJump); doc.nodes.push({ id: 'n9', label: 'nx-jump', node_definition: 'alpine', interfaces: [] });
+  var p1 = tmpPair(Y.dump(doc), base);
+  stop(function () { pack.mgmt(p1.b, p1.s, { iosPassword: 'a' }); }, /already has nx-jump/);
+  var other = Y.parse(base); other.links = [];
+  var p2 = tmpPair(base, Y.dump(other));
+  stop(function () { pack.mgmt(p2.b, p2.s, { iosPassword: 'a' }); }, /different links/);
+  var login = labYaml({ r1cfg: ['hostname r1', 'username me secret x', 'end'] });
+  var p3 = tmpPair(login, login);
+  stop(function () { pack.mgmt(p3.b, p3.s, { iosPassword: 'a' }); }, /--keep-login/);
+  var kept = pack.mgmt(p3.b, p3.s, { iosPassword: 'a', keepLogin: true });
+  assert.ok(!/username admin/.test(cfgOf(kept.broken, 'r1')));
+  var vrf = labYaml({ r1cfg: ['hostname r1', 'vrf definition MGMT', 'end'] });
+  var p4 = tmpPair(vrf, vrf);
+  stop(function () { pack.mgmt(p4.b, p4.s, { iosPassword: 'a' }); }, /VRF named MGMT/);
+  var alp = ['  - id: n5', '    label: host', '    node_definition: alpine', '    x: 0', '    y: 200', '    interfaces: []'];
+  var two = labYaml({ extraNodes: alp });
+  var p5 = tmpPair(two, two);
+  assert.ok(pack.mgmt(p5.b, p5.s, { iosPassword: 'a' }), 'from 2.11 the Linux host and the jump host do not take a router\'s place');
+  stop(function () { pack.mgmt(p5.b, p5.s, { iosPassword: 'a', cml210: true, maxNodes: 3 }); }, /too many nodes/);
+  stop(function () { pack.mgmt(p5.b, p5.s, { iosPassword: 'a', maxNodes: 1 }); }, /too many nodes/);
+});
+
+test('the command line: mgmt writes broken.yaml, solved.yaml, cml-pack.json; a stop is one line on stderr with exit 2', function () {
+  var cp = require('child_process');
+  var p = tmpPair(labYaml(), labYaml({ hello: 10 }));
+  var out = path.join(p.dir, 'pack');
+  var script = path.join(__dirname, '..', 'scripts', 'cml-pack.js');
+  var r = cp.spawnSync(process.execPath, [script, 'mgmt', p.b, p.s, '--out', out], { encoding: 'utf8' });
+  assert.strictEqual(r.status, 0, r.stderr);
+  assert.ok(/the fix changed: r2 \(2 lines\)/.test(r.stdout));
+  ['broken.yaml', 'solved.yaml', 'cml-pack.json'].forEach(function (f) { assert.ok(fs.existsSync(path.join(out, f)), f); });
+  assert.strictEqual(JSON.parse(fs.readFileSync(path.join(out, 'cml-pack.json'), 'utf8')).format, 'cml-pack/0');
+  var bad = cp.spawnSync(process.execPath, [script, 'mgmt', p.b, '--out', out], { encoding: 'utf8' });
+  assert.strictEqual(bad.status, 2);
+  assert.ok(/^!! usage:/.test(bad.stderr));
+  var help = cp.spawnSync(process.execPath, [script, '--help'], { encoding: 'utf8' });
+  assert.ok(/cml-pack\.js mgmt <broken\.yaml> <solved\.yaml> --out <folder>/.test(help.stdout));
+});
+
+test('snapshot: the cml-xray line - the state file in <folder>/states, the right lab, a free port, the password not on it', function () {
+  var p = tmpPair(labYaml(), labYaml({ hello: 10 }));
+  var out = path.join(p.dir, 'pack');
+  var r = pack.mgmt(p.b, p.s, { iosPassword: 'admin' });
+  fs.mkdirSync(out); fs.writeFileSync(path.join(out, 'cml-pack.json'), JSON.stringify(r.meta));
+  var a = pack.snapshotArgs(out, { as: 'solved', lab: 'my-ospf-solved', settle: 10 }, 18799);
+  assert.ok(/cml-xray\.js$/.test(a.args[0]));
+  assert.deepStrictEqual(a.args.slice(1, 3), ['--lab', 'my-ospf-solved']);
+  assert.strictEqual(a.args[a.args.indexOf('--snapshot') + 1], path.join(out, 'states', 'solved.js'));
+  assert.strictEqual(a.args[a.args.indexOf('--port') + 1], '18799');
+  assert.strictEqual(a.args[a.args.indexOf('--listen') + 1], '127.0.0.1');
+  assert.strictEqual(a.args[a.args.indexOf('--settle') + 1], '10');
+  assert.ok(!a.args.some(function (x) { return /password/i.test(x); }));
+  stop(function () { pack.snapshotArgs(out, { as: 'solved', lab: 'my-ospf' }, 1); }, /is the broken lab/);
+  stop(function () { pack.snapshotArgs(out, { as: 'fixed', lab: 'x' }, 1); }, /--as broken or --as solved/);
+  stop(function () { pack.snapshotArgs(p.dir, { as: 'broken', lab: 'x' }, 1); }, /run "cml-pack\.js mgmt" first/);
+});
+
+test('cml-xray --snapshot: kept only when every router is read and the routes and neighbors stay the same (timers may change)', async function () {
+  var cml = require('../cml-xray.js');
+  var rt = [{ prefix: '192.0.2.0/24', next_hop: '', out_iface: 'Ethernet0/1', protocol: 'connected', selected: true }];
+  var nb = function (up) { return [{ router_id: '2.2.2.2', state: 'Full', iface: 'Ethernet0/1', full: true, up: up }]; };
+  var st = { r1: { routing_table: rt, ospf_neighbors: nb('00:00:01') }, r2: { target_node: 'r2', nx_unread: 'nomgmt' } };
+  assert.strictEqual(cml.snapKey(st, ['r1', 'r2']), null, 'a router not read yet');
+  var a = cml.snapKey({ r1: { routing_table: rt, ospf_neighbors: nb('00:00:01') } }, ['r1']);
+  var b = cml.snapKey({ r1: { routing_table: rt, ospf_neighbors: nb('00:00:11') } }, ['r1']);
+  assert.ok(a && a === b, 'a timer is not a change');
+  var c = cml.snapKey({ r1: { routing_table: rt.concat([{ prefix: '198.51.100.0/24', next_hop: '192.0.2.2', protocol: 'ospf', selected: true }]), ospf_neighbors: nb('x') } }, ['r1']);
+  assert.notStrictEqual(a, c, 'a new route is a change');
+  // settles: changes for a while, then stays
+  var seq = [{ r2: { nx_unread: 'nomgmt' } }], k = 0;
+  var states = function () { k++; return k < 3 ? seq[0] : k < 5 ? { r2: { routing_table: [] } } : { r2: { routing_table: rt } }; };
+  var got = await new Promise(function (res) { cml.snapWatch(states, ['r2'], { settle: 0.05, timeout: 5, every: 20 }, function (e, s) { res(e || s); }); });
+  assert.deepStrictEqual(got, { r2: { routing_table: rt } });
+  var err = await new Promise(function (res) { cml.snapWatch(function () { return { r2: { nx_unread: 'error' } }; }, ['r2'], { settle: 0.05, timeout: 0.1, every: 20 }, function (e) { res(e); }); });
+  assert.ok(/not read in 0\.1 s: r2/.test(err.message));
+});

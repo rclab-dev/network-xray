@@ -1,0 +1,391 @@
+#!/usr/bin/env node
+'use strict';
+/*
+ * cml-pack.js - hand out your own Cisco CML lab as a problem with network-xray and a solved check (a HandsOn Pack).
+ *
+ *   node scripts/cml-pack.js mgmt <broken.yaml> <solved.yaml> --out <folder>
+ *       Adds the management network network-xray reads the routers through (nx-jump, nx-mgmt, nx-lan and a
+ *       management port in its own VRF on each router) to both lab files. Files only: CML is not touched.
+ *       Writes <folder>/broken.yaml, <folder>/solved.yaml (import these into CML) and <folder>/cml-pack.json.
+ *
+ *   node scripts/cml-pack.js snapshot <folder> --as broken|solved --lab "<the lab's title in CML>"
+ *       Start the lab in CML first. Runs cml-xray until every router is read and its routes stay the same, then keeps
+ *       that state as <folder>/states/<broken|solved>.js and stops (CML_HOST, CML_USER, CML_PASSWORD, CML_CA_FILE and
+ *       NX_JUMP_KEY as for cml-xray). --settle <s> (default 30), --timeout <s> (default 900).
+ *
+ * Options for mgmt:
+ *   --mgmt-net <a.b.c>        the management network's first three numbers (default 172.31.255; a lower one
+ *                             is picked when the lab already uses it)
+ *   --mgmt-port <r1=Ethernet1/3,...>   the management port per router (default Ethernet0/0 when the lab does not
+ *                             use it, else the last port the lab does not use)
+ *   --ios-password <word>     the routers' login password for network-xray (default admin; the routers can be
+ *                             reached only through nx-jump, which takes your key only)
+ *   --keep-login              the lab already configures its own login (username / line vty): keep it and add
+ *                             only the management port and SSH
+ *   --cml 2.10                count nodes the way CML-Free does up to 2.10 (the jump host is one of the 5)
+ *   --max-nodes <n>           the node limit (default 5, CML-Free); a paid CML has more
+ *
+ * Your lab files are read only; nothing is sent anywhere.
+ */
+const fs = require('fs'), path = require('path');
+const Y = require('./cml-yaml.js');
+
+const IOS_DEFS = ['iol-xe', 'ioll2-xe', 'iosv', 'iosvl2', 'csr1000v', 'cat8000v'];   // what cml-xray reads
+const HELPER_DEFS = ['unmanaged_switch', 'external_connector'];                     // CML-Free does not count these
+const RESERVED = ['nx-jump', 'nx-mgmt', 'nx-lan'];
+
+function die(msg) { const e = new Error(msg); e.stop = true; throw e; }
+
+function configText(node) {   // CML 2.7+: a list of {name, content}; older: one string
+  const c = node.configuration;
+  if (c == null) return '';
+  if (typeof c === 'string') return c;
+  if (Array.isArray(c)) { const f = c.find(x => x && /ios_config|\.txt$|config/i.test(x.name || '')) || c[0]; return f ? String(f.content || '') : ''; }
+  return '';
+}
+function setConfigText(node, text) {
+  const c = node.configuration;
+  if (Array.isArray(c) && c.length) {
+    const i = Math.max(0, c.findIndex(x => x && /ios_config|\.txt$|config/i.test(x.name || '')));
+    c[i] = Object.assign({}, c[i], { content: text });
+  } else if (Array.isArray(c) || c == null) node.configuration = [{ name: 'ios_config.txt', content: text }];
+  else node.configuration = text;
+}
+
+function readLab(file) {
+  let doc;
+  try { doc = Y.parse(fs.readFileSync(file, 'utf8')); } catch (e) { die(file + ': ' + e.message); }
+  if (!doc || !Array.isArray(doc.nodes) || !Array.isArray(doc.links || [])) die(file + ': not a CML lab file (no "nodes:")');
+  doc.links = doc.links || [];
+  return doc;
+}
+
+function routersOf(doc) { return doc.nodes.filter(n => IOS_DEFS.indexOf(n.node_definition) >= 0); }
+function byLabel(doc) { const m = {}; doc.nodes.forEach(n => { m[n.label] = n; }); return m; }
+
+/* ports a router uses: on a link, or configured under "interface <name>" */
+function usedPorts(doc, node) {
+  const used = new Set();
+  doc.links.forEach(l => {
+    if (l.n1 === node.id) used.add(l.i1);
+    if (l.n2 === node.id) used.add(l.i2);
+  });
+  const names = new Set();
+  (node.interfaces || []).forEach(i => { if (used.has(i.id)) names.add(i.label); });
+  configText(node).split('\n').forEach(l => { const m = /^interface\s+(\S+)/i.exec(l); if (m) names.add(canonIf(m[1])); });
+  return names;
+}
+function canonIf(n) {   // "e0/0", "Eth0/0", "Gi1" -> the label CML uses
+  const m = /^([A-Za-z]+)\s*([\d\/.]+)$/.exec(n);
+  if (!m) return n;
+  const t = m[1].toLowerCase();
+  const full = /^e(t(h(e(r(n(e(t)?)?)?)?)?)?)?$/.test(t) ? 'Ethernet' : /^g(i(g(a(b(i(t(e(t(h(e(r(n(e(t)?)?)?)?)?)?)?)?)?)?)?)?)?)?$/.test(t) ? 'GigabitEthernet' : m[1];
+  return full + m[2];
+}
+
+/* a free physical port for the management network, the same in both files */
+function pickPort(docs, label, wanted) {
+  const nodes = docs.map(d => byLabel(d)[label]);
+  const used = new Set();
+  docs.forEach((d, k) => usedPorts(d, nodes[k]).forEach(p => used.add(p)));
+  const phys = (nodes[0].interfaces || []).filter(i => i.type === 'physical');
+  if (wanted) {
+    if (!phys.some(i => i.label === wanted)) die(label + ': --mgmt-port ' + wanted + ' is not one of its ports (' + phys.map(i => i.label).join(', ') + ')');
+    if (used.has(wanted)) die(label + ': --mgmt-port ' + wanted + ' is used by the lab');
+    return { label: wanted, add: false };
+  }
+  const first = phys.find(i => i.slot === 0 || /^Ethernet0\/0$|^GigabitEthernet0\/0$|^GigabitEthernet1$/.test(i.label));
+  if (first && !used.has(first.label)) return { label: first.label, add: false };
+  const free = phys.filter(i => !used.has(i.label));
+  if (free.length) return { label: free[free.length - 1].label, add: false };
+  if (nodes[0].node_definition === 'iol-xe' || nodes[0].node_definition === 'ioll2-xe') {   // add one more port
+    const slot = phys.reduce((m, i) => Math.max(m, typeof i.slot === 'number' ? i.slot : -1), -1) + 1;
+    return { label: 'Ethernet' + Math.floor(slot / 4) + '/' + (slot % 4), add: true, slot: slot };
+  }
+  die(label + ': every port is used by the lab - add a port in CML or pass --mgmt-port');
+}
+
+function labAddresses(docs) {
+  const nets = new Set();
+  docs.forEach(d => d.nodes.forEach(n => configText(n).split('\n').forEach(l => {
+    const m = /\bip address\s+(\d+)\.(\d+)\.(\d+)\.\d+/.exec(l) || /\b(\d+)\.(\d+)\.(\d+)\.\d+\/\d+/.exec(l);
+    if (m) nets.add(m[1] + '.' + m[2] + '.' + m[3]);
+  })));
+  return nets;
+}
+function pickNet(docs, wanted) {
+  const used = labAddresses(docs);
+  used.add('192.168.255');   // CML's NAT connector
+  if (wanted) {
+    if (!/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.test(wanted) || wanted.split('.').some(x => +x > 255)) die('--mgmt-net: three numbers like 172.31.255');
+    if (used.has(wanted)) die('--mgmt-net ' + wanted + '.0/24 is used by the lab');
+    return { net: wanted, moved: false };
+  }
+  for (let c = 255; c >= 200; c--) { const n = '172.31.' + c; if (!used.has(n)) return { net: n, moved: c !== 255 }; }
+  die('no free 172.31.x.0/24 for the management network - pass --mgmt-net');
+}
+
+const JUMP_USER = 'nx';
+function jumpConfig(net) {
+  return [
+    'hostname nx-jump',
+    'ip link set dev eth1 up; ip address add ' + net + '.254/24 dev eth1',
+    'udhcpc -i eth0 -q -n -t 10 || true',
+    "sed -i -E 's/^#?(PasswordAuthentication|KbdInteractiveAuthentication).*/\\1 no/' /etc/ssh/sshd_config",
+    "grep -q '^PasswordAuthentication no' /etc/ssh/sshd_config || echo 'PasswordAuthentication no' >> /etc/ssh/sshd_config",
+    "sed -i -E 's/^#?AllowTcpForwarding.*/AllowTcpForwarding yes/' /etc/ssh/sshd_config      # the jump needs it; Alpine has it off",
+    "grep -q '^AllowTcpForwarding yes' /etc/ssh/sshd_config || echo 'AllowTcpForwarding yes' >> /etc/ssh/sshd_config",
+    'id ' + JUMP_USER + ' >/dev/null 2>&1 || adduser -D ' + JUMP_USER + '      # made here: CML adds its own user (cisco) only after this script',
+    'for u in root ' + JUMP_USER + '; do echo "$u:*" | chpasswd -e; done      # no password at all ("*", so a key still works)',
+    'mkdir -p /home/' + JUMP_USER + "/.ssh && echo '<your public key>' > /home/" + JUMP_USER + '/.ssh/authorized_keys',
+    'chown -R ' + JUMP_USER + ' /home/' + JUMP_USER + '/.ssh && chmod 700 /home/' + JUMP_USER + '/.ssh && chmod 600 /home/' + JUMP_USER + '/.ssh/authorized_keys',
+    'rc-service sshd restart',
+    'echo "NX-JUMP ip=$(ip -4 -o addr show dev eth0 | awk \'{print $4}\' | cut -d/ -f1)" > /dev/ttyS0      # ttyS0: the line CML keeps in the console log'
+  ].join('\n');
+}
+
+function routerMgmtLines(port, ip, cfg, opt) {
+  const host = /^hostname\s+(\S+)/m.exec(cfg);
+  const factoryName = !host || host[1] === 'Router';   // IOS makes no default key under "Router"
+  const key = factoryName
+    ? ['crypto key generate rsa general-keys label nx-ssh modulus 3072', 'ip ssh rsa keypair-name nx-ssh']
+    : ['crypto key generate rsa modulus 3072'];
+  const lines = ['vrf definition MGMT', ' address-family ipv4', ' exit-address-family',
+    'interface ' + port, ' vrf forwarding MGMT', ' ip address ' + ip + ' 255.255.255.0', ' no shutdown'];
+  if (!/^ip domain[ -]name\s/m.test(cfg)) lines.push('ip domain name lab.local');
+  lines.push.apply(lines, key);
+  lines.push('ip ssh version 2');
+  if (!opt.keepLogin) lines.push('username admin privilege 15 secret ' + opt.iosPassword, 'line vty 0 4', ' login local', ' transport input ssh');
+  return lines;
+}
+function addToConfig(cfg, extra) {   // before a final "end", else at the end
+  const lines = cfg.replace(/\s+$/, '').split('\n');
+  let endAt = -1;
+  for (let i = lines.length - 1; i >= 0; i--) { if (/^\s*$/.test(lines[i])) continue; if (/^end\s*$/.test(lines[i])) endAt = i; break; }
+  if (endAt >= 0) lines.splice(endAt, 0, ...extra); else lines.push(...extra);
+  return lines.filter((l, i) => !(i === 0 && l === '')).join('\n');
+}
+
+/* what the fix changed: per router, config lines only in one of the files, with the section they are under */
+function configDiff(broken, solved) {
+  const out = [];
+  const B = byLabel(broken), S = byLabel(solved);
+  routersOf(broken).forEach(n => {
+    const a = sectioned(configText(n)), b = sectioned(configText(S[n.label] || {}));
+    const removed = a.filter(x => b.indexOf(x) < 0), added = b.filter(x => a.indexOf(x) < 0);
+    if (removed.length || added.length) out.push({ node: n.label, removed: removed, added: added });
+  });
+  return out;
+}
+function sectioned(cfg) {
+  const out = []; let head = '';
+  cfg.split('\n').forEach(l => {
+    if (/^\s*(!.*)?$/.test(l) || /^end\s*$/.test(l)) return;
+    if (/^\S/.test(l)) { head = l.trim(); out.push(head); } else out.push(head + ' / ' + l.trim());
+  });
+  return out;
+}
+
+function shapeKey(doc) {   // the lab's nodes and links, by label, to tell that both files are the same lab
+  const lab = {}; doc.nodes.forEach(n => { lab[n.id] = n; });
+  const ifl = (n, i) => { const f = (lab[n].interfaces || []).find(x => x.id === i); return lab[n].label + ':' + (f ? f.label : i); };
+  return {
+    nodes: doc.nodes.map(n => n.label + '=' + n.node_definition).sort(),
+    links: doc.links.map(l => [ifl(l.n1, l.i1), ifl(l.n2, l.i2)].sort().join('--')).sort()
+  };
+}
+
+function mgmt(brokenFile, solvedFile, opt) {
+  const broken = readLab(brokenFile), solved = readLab(solvedFile);
+  const docs = [broken, solved];
+  docs.forEach((d, k) => {
+    const f = k ? solvedFile : brokenFile;
+    const have = d.nodes.filter(n => RESERVED.indexOf(n.label) >= 0).map(n => n.label);
+    if (have.length) die(f + ': the lab already has ' + have.join(', ') + ' (a management network) - use it as it is with cml-xray, or remove those nodes first');
+    const labels = d.nodes.map(n => n.label), dup = labels.filter((x, i) => labels.indexOf(x) !== i);
+    if (dup.length) die(f + ': two nodes are labelled ' + dup[0]);
+  });
+  const ka = shapeKey(broken), kb = shapeKey(solved);
+  if (JSON.stringify(ka.nodes) !== JSON.stringify(kb.nodes)) die('the two files have different nodes - the broken and the solved lab must be the same lab');
+  if (JSON.stringify(ka.links) !== JSON.stringify(kb.links)) die('the two files have different links - the broken and the solved lab must be the same lab');
+
+  const routers = routersOf(broken);
+  if (!routers.length) die('no router network-xray can read (' + IOS_DEFS.join(', ') + ')');
+  const others = broken.nodes.filter(n => routers.indexOf(n) < 0 && HELPER_DEFS.indexOf(n.node_definition) < 0);
+  const max = opt.maxNodes || 5;
+  const counted = opt.cml210 ? routers.length + others.length + 1 : routers.length;
+  const countNote = opt.cml210
+    ? routers.length + ' routers + ' + others.length + ' other nodes + the jump host = ' + counted + ' (CML-Free up to 2.10: ' + max + ')'
+    : routers.length + ' network devices (CML-Free from 2.11: ' + max + '; the jump host is an auxiliary node)';
+  if (counted > max) die('too many nodes for CML-Free: ' + countNote + ' - pass --max-nodes on a paid CML');
+  // other network devices (not read) also count from 2.11; Linux nodes go to the auxiliary limit
+  const warnings = others.filter(n => !/alpine|ubuntu|desktop|server|linux|trex|wan_emulator/i.test(n.node_definition))
+    .map(n => n.label + ' (' + n.node_definition + ') is drawn but not read');
+
+  const want = {};
+  String(opt.mgmtPort || '').split(',').filter(Boolean).forEach(p => {
+    const m = /^([^=]+)=(.+)$/.exec(p); if (!m) die('--mgmt-port r1=<port>,r2=<port>'); want[m[1]] = m[2];
+  });
+  Object.keys(want).forEach(k => { if (!routers.some(r => r.label === k)) die('--mgmt-port: no router ' + k); });
+  const ports = {};
+  routers.forEach(r => { ports[r.label] = pickPort(docs, r.label, want[r.label]); });
+  const net = pickNet(docs, opt.mgmtNet);
+  if (routers.length > 200) die('too many routers');
+  const ips = {}; routers.forEach((r, i) => { ips[r.label] = net.net + '.' + (11 + i); });
+
+  docs.forEach(d => {
+    const L = byLabel(d);
+    let nid = d.nodes.reduce((m, n) => Math.max(m, +String(n.id).replace(/\D/g, '') || 0), -1) + 1;
+    let lid = d.links.reduce((m, l) => Math.max(m, +String(l.id).replace(/\D/g, '') || 0), -1) + 1;
+    const xs = d.nodes.map(n => +n.x || 0), ys = d.nodes.map(n => +n.y || 0);
+    const left = Math.min.apply(null, xs.concat([0])) - 150, top = Math.min.apply(null, ys.concat([0])) - 200;
+    const lan = { id: 'n' + nid++, label: 'nx-lan', node_definition: 'external_connector', x: left - 300, y: top, configuration: 'System Bridge',
+      interfaces: [{ id: 'i0', label: 'port', type: 'physical', slot: 0 }] };
+    const jump = { id: 'n' + nid++, label: 'nx-jump', node_definition: 'alpine', x: left - 150, y: top, configuration: jumpConfig(net.net),
+      interfaces: [{ id: 'i0', label: 'eth0', type: 'physical', slot: 0 }, { id: 'i1', label: 'eth1', type: 'physical', slot: 1 }] };
+    const sw = { id: 'n' + nid++, label: 'nx-mgmt', node_definition: 'unmanaged_switch', x: left, y: top,
+      interfaces: [] };
+    for (let p = 0; p <= routers.length; p++) sw.interfaces.push({ id: 'i' + p, label: 'port' + p, type: 'physical', slot: p });
+    d.nodes.push(lan, jump, sw);
+    d.links.push({ id: 'l' + lid++, n1: lan.id, i1: 'i0', n2: jump.id, i2: 'i0' });
+    d.links.push({ id: 'l' + lid++, n1: jump.id, i1: 'i1', n2: sw.id, i2: 'i0' });
+    routers.forEach((r0, k) => {
+      const r = L[r0.label], pt = ports[r0.label];
+      if (pt.add) {
+        const nextId = 'i' + ((r.interfaces || []).reduce((m, i) => Math.max(m, +String(i.id).replace(/\D/g, '') || 0), -1) + 1);
+        (r.interfaces = r.interfaces || []).push({ id: nextId, label: pt.label, type: 'physical', slot: pt.slot });
+      }
+      const iface = r.interfaces.find(i => i.label === pt.label);
+      d.links.push({ id: 'l' + lid++, n1: sw.id, i1: 'i' + (k + 1), n2: r.id, i2: iface.id });
+      const cfg = configText(r);
+      if (!opt.keepLogin && /^(username\s|line vty)/m.test(cfg)) die(r0.label + ': the lab configures its own login (username / line vty) - pass --keep-login to keep it');
+      if (/^vrf definition MGMT\b|^ip vrf MGMT\b/m.test(cfg)) die(r0.label + ': the lab already has a VRF named MGMT');
+      setConfigText(r, addToConfig(cfg, routerMgmtLines(pt.label, ips[r0.label], cfg, opt)));
+    });
+    d.lab = d.lab || {};
+    const note = 'nx-jump, nx-mgmt and nx-lan are the management network: network-xray reads the routers over SSH through nx-jump ('
+      + routers.map(r => r.label + ' ' + ports[r.label].label + ' ' + ips[r.label]).join(', ') + '). Put your public key in nx-jump before Start, or let cml-xray do it (NX_JUMP_KEY).';
+    d.lab.notes = d.lab.notes ? String(d.lab.notes).replace(/\s+$/, '') + '\n\n' + note : note;
+  });
+  if (broken.lab && solved.lab && broken.lab.title && broken.lab.title === solved.lab.title) solved.lab.title = String(solved.lab.title) + '-solved';
+
+  const meta = {
+    format: 'cml-pack/0',
+    mgmt: { net: net.net + '.0/24', jump: net.net + '.254', routers: routers.map(r => ({ node: r.label, port: ports[r.label].label, address: ips[r.label], added_port: !!ports[r.label].add })) },
+    titles: { broken: broken.lab && broken.lab.title || null, solved: solved.lab && solved.lab.title || null },
+    count: countNote,
+    fix: configDiff(broken, solved),
+    warnings: warnings.concat(net.moved ? ['the lab uses 172.31.255.0/24: the management network is ' + net.net + '.0/24'] : [])
+      .concat(routers.filter(r => ports[r.label].label !== 'Ethernet0/0').map(r => r.label + ': management port ' + ports[r.label].label))
+  };
+  return { broken: broken, solved: solved, meta: meta };
+}
+
+function freePort() {
+  return new Promise((res, rej) => {
+    const srv = require('net').createServer();
+    srv.on('error', rej);
+    srv.listen(0, '127.0.0.1', () => { const p = srv.address().port; srv.close(() => res(p)); });
+  });
+}
+/* the cml-xray line for a snapshot (the password stays in the environment) */
+function snapshotArgs(folder, opt, port) {
+  const as = opt.as;
+  if (as !== 'broken' && as !== 'solved') die('--as broken or --as solved');
+  if (!opt.lab) die('--lab "<the lab title in CML>"');
+  const metaFile = path.join(folder, 'cml-pack.json');
+  if (!fs.existsSync(metaFile)) die(folder + ': no cml-pack.json - run "cml-pack.js mgmt" first');
+  const meta = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+  const other = as === 'broken' ? 'solved' : 'broken';
+  if (meta.titles && meta.titles[other] && meta.titles[other] === opt.lab && meta.titles[as] !== opt.lab)
+    die('"' + opt.lab + '" is the ' + other + ' lab (cml-pack.json) - start the ' + as + ' one, or pass --as ' + other);
+  const dir = path.join(folder, 'states');
+  const args = [path.join(__dirname, '..', 'cml-xray.js'), '--lab', opt.lab, '--snapshot', path.join(dir, as + '.js'),
+    '--out', path.join(dir, '.cml-view-' + as), '--port', String(port), '--listen', '127.0.0.1', '--no-json'];
+  if (opt.settle != null) args.push('--settle', String(opt.settle));
+  if (opt.timeout) args.push('--snapshot-timeout', String(opt.timeout));
+  return { args: args, dir: dir, file: path.join(dir, as + '.js'), view: path.join(dir, '.cml-view-' + as) };
+}
+function snapshot(folder, opt) {
+  return freePort().then(port => {
+    const a = snapshotArgs(folder, opt, port);
+    fs.mkdirSync(a.dir, { recursive: true });
+    try { fs.unlinkSync(a.file); } catch (e) {}
+    console.log('reading "' + opt.lab + '" (the page meanwhile: http://127.0.0.1:' + port + '/)');
+    return new Promise(res => {
+      const ch = require('child_process').spawn(process.execPath, a.args, { stdio: 'inherit' });
+      ch.on('exit', code => {
+        try { fs.rmSync(a.view, { recursive: true, force: true }); } catch (e) {}
+        if (code === 0 && fs.existsSync(a.file)) {
+          const other = opt.as === 'broken' ? 'solved' : 'broken';
+          const next = fs.existsSync(path.join(a.dir, other + '.js')) ? 'node scripts/cml-pack.js check ' + folder
+            : 'stop this lab in CML, start the ' + other + ' one, then: node scripts/cml-pack.js snapshot ' + folder + ' --as ' + other + ' --lab "<its title>"';
+          console.log('kept: ' + a.file);
+          console.log('next: ' + next);
+          res(0);
+        } else { console.error('!! no state kept (cml-xray ended with ' + code + ')'); res(code || 1); }
+      });
+    });
+  });
+}
+
+function parseOpts(argv) {
+  const opt = { args: [], iosPassword: 'admin' };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i], val = () => { if (i + 1 >= argv.length) die(a + ' needs a value'); return argv[++i]; };
+    if (a === '--out') opt.out = val();
+    else if (a === '--mgmt-net') opt.mgmtNet = val();
+    else if (a === '--mgmt-port') opt.mgmtPort = val();
+    else if (a === '--ios-password') opt.iosPassword = val();
+    else if (a === '--keep-login') opt.keepLogin = true;
+    else if (a === '--as') opt.as = val();
+    else if (a === '--lab') opt.lab = val();
+    else if (a === '--settle') { opt.settle = parseInt(val(), 10); if (!(opt.settle >= 0)) die('--settle <seconds>'); }
+    else if (a === '--timeout') { opt.timeout = parseInt(val(), 10); if (!(opt.timeout >= 30)) die('--timeout <seconds, at least 30>'); }
+    else if (a === '--cml') { const v = val(); if (!/^2\.\d+$/.test(v)) die('--cml 2.10 or 2.11'); opt.cml210 = +v.split('.')[1] <= 10; }
+    else if (a === '--max-nodes') { opt.maxNodes = parseInt(val(), 10); if (!(opt.maxNodes > 0)) die('--max-nodes <number>'); }
+    else if (a === '-h' || a === '--help') opt.help = true;
+    else if (/^--/.test(a)) die('unknown option ' + a);
+    else opt.args.push(a);
+  }
+  if (opt.iosPassword && !/^[!-~]{1,64}$/.test(opt.iosPassword)) die('--ios-password: 1-64 printable characters without spaces');
+  return opt;
+}
+
+function usage() {
+  const src = fs.readFileSync(__filename, 'utf8');
+  return src.slice(src.indexOf('/*') + 2, src.indexOf('*/')).split('\n').map(l => l.replace(/^ \* ?/, '')).join('\n').trim();
+}
+
+function main(argv) {
+  const cmd = argv[0], opt = parseOpts(argv.slice(1));
+  if (!cmd || cmd === '-h' || cmd === '--help' || opt.help) { console.log(usage()); return 0; }
+  if (cmd === 'mgmt') {
+    if (opt.args.length !== 2 || !opt.out) die('usage: node scripts/cml-pack.js mgmt <broken.yaml> <solved.yaml> --out <folder>');
+    const r = mgmt(opt.args[0], opt.args[1], opt);
+    fs.mkdirSync(opt.out, { recursive: true });
+    fs.writeFileSync(path.join(opt.out, 'broken.yaml'), Y.dump(r.broken));
+    fs.writeFileSync(path.join(opt.out, 'solved.yaml'), Y.dump(r.solved));
+    fs.writeFileSync(path.join(opt.out, 'cml-pack.json'), JSON.stringify(r.meta, null, 2) + '\n');
+    console.log('management network ' + r.meta.mgmt.net + ' added to both files in ' + opt.out);
+    r.meta.mgmt.routers.forEach(x => console.log('  ' + x.node + '  ' + x.port + '  ' + x.address + (x.added_port ? '  (port added)' : '')));
+    console.log('nodes: ' + r.meta.count);
+    console.log('the fix changed: ' + (r.meta.fix.length ? r.meta.fix.map(f => f.node + ' (' + (f.removed.length + f.added.length) + ' lines)').join(', ') : 'no configuration line - is the fix outside the routers?'));
+    r.meta.warnings.forEach(w => console.log('note: ' + w));
+    console.log('next: import broken.yaml into CML, Start it, then: node scripts/cml-pack.js snapshot ' + opt.out + ' --as broken --lab "' + (r.meta.titles.broken || '<its title>') + '"');
+    return 0;
+  }
+  if (cmd === 'snapshot') {
+    if (opt.args.length !== 1) die('usage: node scripts/cml-pack.js snapshot <folder> --as broken|solved --lab "<title>"');
+    return snapshot(opt.args[0], opt);
+  }
+  die('unknown command ' + cmd + ' (mgmt, snapshot)');
+}
+
+module.exports = { snapshotArgs: snapshotArgs, mgmt: mgmt, configDiff: configDiff, canonIf: canonIf };
+
+if (require.main === module) {
+  const fail = e => { if (e && e.stop) { console.error('!! ' + e.message); process.exitCode = 2; } else throw e; };
+  try { Promise.resolve(main(process.argv.slice(2))).then(c => { process.exitCode = c; }, fail); }
+  catch (e) { fail(e); }
+}

@@ -34,6 +34,9 @@
  *                          the tool waits while someone types and has a Pause button) - only when you ask for it
  *   --quiet-wait <s>       --console only: after anything you type on the console, wait this long before reading (default 60); a log that stays this long without a prompt gets one return
  *   -h, --help             this help
+ *   --snapshot <file>      wait until every IOS router is read and its routes and neighbors stay the same for --settle seconds
+ *                          (default 30), write that state to <file> (the xray-states.js form SolvedKit reads) and exit; exit 1 after
+ *                          --snapshot-timeout seconds (default 900). For a solved check: one file for the broken lab, one for the solved
  *   --problem <file>       the lab's problem.json (network-xray-lab/0): the problem band above the graph and "✓ Solved" when its
  *                          check passes (default: "<lab title>.problem.json" in the current folder, when there is one)
  * Environment: CML_HOST, CML_USER, CML_PASSWORD (never on the command line), CML_CA_FILE (optional);
@@ -73,6 +76,9 @@ for (var i = 0; require.main === module && i < argv.length; i++) {   // options 
   else if (a === '--mgmt') opt.mgmt = argv[++i];   /* nx_cml_ssh */
   else if (a === '--problem') opt.problem = argv[++i];   /* nx_cml_problem */
   else if (a === '--save-cert') opt.saveCert = argv[++i];   /* nx_cml_pin */
+  else if (a === '--snapshot') opt.snapshot = argv[++i];   /* nx_cml_snapshot */
+  else if (a === '--settle') opt.settle = Math.max(0, parseInt(argv[++i], 10));   /* nx_cml_snapshot */
+  else if (a === '--snapshot-timeout') opt.snapTimeout = Math.max(30, parseInt(argv[++i], 10) || 900);   /* nx_cml_snapshot */
   else if (a === '--self-test') opt.selfTest = true;
   else if (a === '-h' || a === '--help') { usage(0); }
   else { console.error('unknown option: ' + a); console.error("Try 'node cml-xray.js --help'"); process.exit(2); }   // the CLI rule of the other tools (v1.1.7)
@@ -1237,6 +1243,36 @@ function selfTest() {
   });
 }
 
+/* nx_cml_snapshot: what must stay the same before a state is kept - the routes and the neighbors, not the timers in them */
+function snapKey(states, nodes) {
+  var parts = [];
+  for (var k = 0; k < nodes.length; k++) {
+    var s = states && states[nodes[k]];
+    if (!s || s.nx_unread || s.success === false) return null;
+    parts.push(nodes[k] + '#' + [
+      (s.routing_table || []).map(function (r) { return [r.prefix, r.next_hop, r.out_iface, r.protocol, r.selected].join('|'); }).sort().join(','),
+      (s.bgp_neighbors || []).map(function (b) { return [b.ip, b.state, b.pfx_rcvd].join('|'); }).sort().join(','),
+      (s.ospf_neighbors || []).map(function (o) { return [o.neighbor_id || o.router_id || o.id, o.state || o.full, o.iface || o.interface].join('|'); }).sort().join(','),
+      String(s.full_count != null ? s.full_count : '')
+    ].join(';'));
+  }
+  return parts.join('\n');
+}
+function snapWatch(get, nodes, o, done) {   // get() -> the last states; done(err, states) once
+  var key = null, since = 0, t0 = Date.now(), over = false;
+  var tick = setInterval(function () {
+    var st = get(), k = snapKey(st, nodes), now = Date.now();
+    if (k === null || k !== key) { key = k; since = now; }
+    if (k !== null && now - since >= o.settle * 1000) { clearInterval(tick); over = true; return done(null, st); }
+    if (now - t0 >= o.timeout * 1000) {
+      clearInterval(tick); over = true;
+      var unread = nodes.filter(function (n) { var s = st && st[n]; return !s || s.nx_unread || s.success === false; });
+      done(new Error(unread.length ? 'not read in ' + o.timeout + ' s: ' + unread.join(', ') : 'the routes kept changing for ' + o.timeout + ' s'));
+    }
+  }, o.every || 2000);
+  return { stop: function () { if (!over) clearInterval(tick); } };
+}
+
 // ---- main ------------------------------------------------------------------------------------------------------------
 if (require.main === module && argv.indexOf('--self-test') >= 0) selfTest();
 else if (require.main === module) {
@@ -1308,11 +1344,22 @@ else if (require.main === module) {
       stopping = true; console.log(opt.console ? 'stopping (closing the CML consoles)...' : 'stopping...');
       try { col.stop(); } catch (e) {}
       ap.cleanup();
-      setTimeout(function () { process.exit(0); }, 300);   // let the ssh children go first
+      setTimeout(function () { process.exit(process.exitCode || 0); }, 300);   // let the ssh children go first
     };
     ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP'].forEach(function (sig) { try { process.on(sig, bye); } catch (e) {} });
     if (process.stdin.isTTY) { process.stdin.on('data', function (d) { if (String(d).indexOf('\u0003') >= 0) bye(); }); process.stdin.resume(); }   // raw-mode Ctrl+C
     process.on('exit', function () { ap.cleanup(); });   // also when the process is ended another way (the helper holds no secret, but it is not left behind)
+    if (opt.snapshot) {   /* nx_cml_snapshot: keep one settled state and end the same way as Ctrl+C */
+      var settle = opt.settle != null ? opt.settle : 30, tmo = opt.snapTimeout || 900;
+      console.log('snapshot: waiting until ' + ios.join(', ') + ' are read and stay the same for ' + settle + ' s (at most ' + tmo + ' s)');
+      snapWatch(function () { return col.lastW && col.lastW.states; }, ios, { settle: settle, timeout: tmo }, function (err, st) {
+        if (err) { console.error('!! snapshot: ' + err.message); process.exitCode = 1; return bye(); }
+        try { fs.writeFileSync(opt.snapshot, 'window.LIVE_STATES = ' + JSON.stringify(st) + ';\n'); }
+        catch (e) { console.error('!! --snapshot: ' + e.message); process.exitCode = 2; return bye(); }
+        console.log('snapshot: ' + opt.snapshot + ' (' + ios.length + ' routers)');
+        bye();
+      });
+    }
     console.log('reading ' + ios.join(', ') + (opt.console ? ' over the CML console' : ' over SSH on the management network') + ' every ' + opt.interval + ' s (show commands only)');
     var jid = !opt.console && !opt.jump && view.mgmt && view.mgmt.jumpId;   /* nx_cml_jumpkey: the key first, then the first read (the jump host's address comes after its restart) */
     (jid ? fillJumpKey(api, lab, jid, process.env.NX_JUMP_KEY || '', { onStep: function (s, m) { col.setJumpNote(s, m); } }) : Promise.resolve()).then(function () { col.loop(); });
@@ -1320,5 +1367,5 @@ else if (require.main === module) {
   }   // nx_cml_pin: not --save-cert
 }
 
-module.exports = { applyOutside: applyOutside, KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
+module.exports = { snapKey: snapKey, snapWatch: snapWatch, applyOutside: applyOutside, KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
   SshLine: SshLine, sshAskpass: sshAskpass, sshPlanner: sshPlanner, mgmtAddress: mgmtAddress, loadProblem: loadProblem, fillJumpKey: fillJumpKey, hostAllowed: hostAllowed, staticAllowed: staticAllowed, Collector: Collector, Console: Console, outsideFeatures: outsideFeatures };   /* nx_cml_ssh */   /* nx_cml_problem */
