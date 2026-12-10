@@ -69,12 +69,14 @@ README の「Cisco CML2」を見てください。
 
 本物の SSH 公開鍵がラボのファイルに入っている (鍵は受け取る人が自分のを入れる)・タイトルか問題文が空・条件が 2 つのラボを見分けない、のどれかなら `build` は止まります。
 
+`build` はこれらのファイルを動かすたびに書き直すので、手で足した所は消えます。README に足したい事は `problem.json` の問題文に書くか、最後の `build` の後に README を直します。
+
 ## 配る前の確かめ
 
 1. `check` が `Check: ok` と出て、`note:` の行 (出た時) が「問題文が名指すルータと条件のルータが違う」と言っていない。
 2. `problem.json` にタイトルと問題文がある (`title_ja` / `problem_ja`・英語の README も要るなら `_en` も)。問題文に直したかの確かめ方が書いてある。
 3. 配るフォルダの `lab-plain.yaml` を一度 CML に取り込み、コンソールで解いてみる = network-xray なしでも解ける。
-4. `lab.yaml` を取り込み、`node cml-xray.js --check --lab "<そのラボ名>"` → `--lab` で動かし、ラボを直す = ページに ✓ Solved が出る。
+4. `lab.yaml` を取り込み (ラボ名は snapshot を取った壊れた版と同じ = その版が CML に残っていれば先に Stop → Wipe → Delete で消す・残っていると `--check` が [C5](cml-faq.md#c5) で止まる)、`node cml-xray.js --check --lab "<そのラボ名>"` → `--lab` で動かし、ラボを直す = ページに ✓ Solved が出る。
 5. フォルダにパスワード・秘密鍵・自分のネットワークの IP アドレスが入っていない (SSH の鍵は `build` が止める・README とメモは自分の目でも)。
 6. 答えを配るつもりでなければ、フォルダに `solved/` が無い (`--with-solved` を付けた時だけできる)。
 

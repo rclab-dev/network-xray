@@ -80,12 +80,16 @@ itself: [SolvedKit, editing the check](solvedkit.md#6-editing-the-check-in-probl
 `build` stops if a real SSH public key is in a lab file (each person puts in their own), if the title or the problem
 text is empty, or if the check does not tell the two labs apart.
 
+`build` writes these files again each time you run it, over your own changes to them. To add to the README, add it to
+the problem text in `problem.json`, or edit the README after the last `build`.
+
 ## Before you hand it out
 
 1. `check` says `Check: ok`, and its `note:` line (if any) does not say the problem names another router than the check looks at.
 2. `problem.json` has the title and the problem text (`title_en` / `problem_en`, and `_ja` for a Japanese README too); the text says how to confirm the fix.
 3. Import the handout's `lab-plain.yaml` into CML once and solve it on the consoles: the problem can be solved without network-xray.
-4. Import `lab.yaml`, run `node cml-xray.js --check --lab "<its title>"` and then `--lab`, and fix the lab: the page says ✓ Solved.
+4. Import `lab.yaml` (it has the title of the broken lab you took the snapshot from: if that lab is still in CML, Stop, Wipe and
+   Delete it first, or `--check` stops at [C5](cml-faq.md#c5)), run `node cml-xray.js --check --lab "<its title>"` and then `--lab`, and fix the lab: the page says ✓ Solved.
 5. No password, private key or address of your own network is in the folder (`build` stops on SSH keys; look at the README and notes yourself).
 6. The folder has no `solved/` unless you meant to hand out the answer (`--with-solved`).
 
