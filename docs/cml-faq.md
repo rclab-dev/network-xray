@@ -136,7 +136,7 @@ It is the folder you named under the location where you ran `git clone` (for exa
 
 ### <a id="q10"></a><a id="c9"></a>10. [C9] How to create the key (`nx_jump`) and what to do if it fails
 
-`node cml-xray.js --setup` creates it (`~/.ssh/nx_jump` and `nx_jump.pub`, with permissions so only you can read it). If it already exists, it is reused.
+`node cml-xray.js --setup` creates it (`~/.ssh/nx_jump` and `nx_jump.pub`, with permissions so only you can read it; it warns you if it cannot). If it already exists, it is reused.
 
 - `ssh-keygen did not make the key (is OpenSSH installed?)` = The OpenSSH client is not installed (install it through Windows Optional Features).
 - `!! could not make … readable by you only` = Run the displayed icacls command exactly as shown in PowerShell (on Mac / Linux, use `chmod 600 ~/.ssh/nx_jump`).
@@ -200,7 +200,7 @@ They are the username and password you use to sign in to CML (for example `admin
 
 ### <a id="q24"></a>24. What do I need to repeat after reopening the terminal (PowerShell)?
 
-If you used `--setup`, go to the X-Ray folder and run `node cml-xray.js --lab "<lab title>"` (you will be prompted for the password). If you used environment variables, enter them again because they disappear when the terminal closes.
+If you used `--setup`, go to the X-Ray folder and run `node cml-xray.js --lab "<lab title>"` (you will be prompted for the password unless `CML_PASSWORD` is set). If you used environment variables, enter them again because they disappear when the terminal closes.
 
 ### <a id="q25"></a>25. Where is the certificate first saved? What is saved?
 
@@ -244,7 +244,7 @@ This means X-Ray cannot collect the state of that router. If it is still startin
 
 ### <a id="q35"></a>35. After the lab ran for a long time, X-Ray stopped responding / every router turned gray
 
-In labs started with v1.9.3 or later, cml-xray follows the jump host `nx-jump` (when its address changes, the log shows `jump host nx-jump moved: <old> -> <new>`), and if it still cannot reach it, it restarts `nx-jump` automatically. Labs started earlier are also restarted automatically by cml-xray v1.9.3 or later (wait a moment; it polls again). If that does not bring it back, Stop and then Start `nx-jump` only in CML (the routers keep running). Leave cml-xray running; it polls again shortly.
+In labs started with v1.9.3 or later, cml-xray follows the jump host `nx-jump` (when its address changes, the log shows `jump host nx-jump moved: <old> -> <new>`), and if it cannot reach it for three minutes after a first successful read, it restarts `nx-jump` automatically (at most once an hour; not with `--console` or `--jump`). Labs started earlier are also restarted automatically, on the same conditions, by cml-xray v1.9.3 or later (wait a moment; it polls again). If that does not bring it back, Stop and then Start `nx-jump` only in CML (the routers keep running). Leave cml-xray running; it polls again shortly.
 
 ### <a id="q36"></a>36. A message above a router says it is not read (unsupported configuration)
 

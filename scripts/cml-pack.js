@@ -28,7 +28,8 @@
  *   --mgmt-port <r1=Ethernet1/3,...>   the management port per router (default Ethernet0/0 when the lab does not
  *                             use it, else the last port the lab does not use)
  *   --ios-password <word>     the routers' login password for network-xray (default admin; the routers can be
- *                             reached only through nx-jump, which takes your key only)
+ *                             reached only through nx-jump, which takes your key only). It goes into the lab files you
+ *                             hand out: use one for this lab only
  *   --login keep|add|stop     a router whose configuration has its own login (username / line vty): keep it and add
  *                             only the management port and SSH (keep, the default; set NX_IOS_USER / NX_IOS_PASSWORD
  *                             to that login for cml-xray), add network-xray's admin login after it (add), or stop (stop).
@@ -417,6 +418,11 @@ function main(argv) {
   if (!cmd || cmd === '-h' || cmd === '--help' || opt.help) { console.log(usage()); return 0; }
   if (cmd === 'mgmt') {
     if (opt.args.length !== 2 || !opt.out) die('usage: node scripts/cml-pack.js mgmt <broken.yaml> <solved.yaml> --out <folder>');
+    /* the files mgmt writes must not be the files it reads (--out the same folder, inputs named broken.yaml: the lab as it was would be lost) */
+    const ins = opt.args.map(a => path.resolve(a).toLowerCase());
+    ['broken.yaml', 'solved.yaml', 'broken-plain.yaml', 'solved-plain.yaml', 'cml-pack.json'].forEach(n => {
+      if (ins.indexOf(path.resolve(opt.out, n).toLowerCase()) >= 0) die('--out ' + opt.out + ' would write ' + n + ' over your input file - use another --out folder (or rename your file)');
+    });
     const r = mgmt(opt.args[0], opt.args[1], opt);
     fs.mkdirSync(opt.out, { recursive: true });
     fs.writeFileSync(path.join(opt.out, 'broken.yaml'), Y.dump(r.broken));

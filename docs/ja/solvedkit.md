@@ -70,7 +70,7 @@ Cisco CML のラボの IOS のノード (`iol-xe`・`ioll2-xe`・`iosv`・`iosvl
 
 ## 2. はじめての 5 分
 
-**始める前に。** 要るのは Node 18 以上 (`node -v`) と network-xray の写しです。この手引きのコマンドは全部 network-xray の
+**始める前に。** 要るのは Node 18 以上 (`node -v`) と network-xray のクローン (コピー) です。この手引きのコマンドは全部 network-xray の
 フォルダで打ちます:
 
 ```
@@ -213,7 +213,7 @@ q21 なら r2 からの経路の Local Preference を上げる、r3 経由の道
 
 どのラボでも流れは同じです: 壊れた版を保存 → 直した版を保存 → suggest → init → verify。
 
-**状態を保存する。** network-xray の collector は、ラボの状態を毎回 `xray-states.js` に書きます。欲しい時にそれを写します:
+**状態を保存する。** network-xray の collector は、ラボの状態を毎回 `xray-states.js` に書きます。欲しい時にそれをコピーします:
 
 | network-xray の動かし方 | 状態のある所 |
 |---|---|
@@ -472,8 +472,8 @@ node scripts/xray-query.js check run backup backup.js                   # solved
 node scripts/xray-query.js check to-procedure change --lang ja --format table
 | # | ルータ | コマンド | 出力に出ること |
 |---|---|---|---|
-| 1 | r1 | `show ip route 3.3.3.3/32` | 選ばれた経路 3.3.3.3/32・出口 eth1 |
-| 2 | r3 | `show ip route 10.10.0.0/24` | 選ばれた経路 10.10.0.0/24・出口 eth2 |
+| 1 | r1 | `show ip route 3.3.3.3/32` | 選ばれた経路 3.3.3.3/32・出力インターフェース eth1 |
+| 2 | r3 | `show ip route 10.10.0.0/24` | 選ばれた経路 10.10.0.0/24・出力インターフェース eth2 |
 | 3 | r1 | `show ip ospf neighbor` | 10.12.0.10 が Full |
 ...
 ```

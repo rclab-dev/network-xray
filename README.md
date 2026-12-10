@@ -411,7 +411,7 @@ node cml-xray.js --lab "<the lab's title in CML>"          # asks CML's password
 `<...>` marks a value of your own: replace it, angle brackets included, and keep the quotes around it.
 Start the lab in CML first, then open **http://127.0.0.1:8710/**. The view fills in as the routers finish booting: expect 1–3 minutes after the start (each IOS router makes its SSH key while it boots); cml-xray keeps trying until they answer. Stopping the lab in CML also stops cml-xray (or press Ctrl+C).
 
-- **`--setup`** asks CML's address (like `192.0.2.10`, no `https://`) and user, shows the certificate CML gives with its fingerprint (compare it with CML, then keep it), and makes a key for the lab's jump host (`~/.ssh/nx_jump`, readable by you only). It writes these places to `~/.network-xray/cml.json` and keeps **no password**: each run asks for it.
+- **`--setup`** asks CML's address (like `192.0.2.10`, no `https://`) and user, shows the certificate CML gives with its fingerprint (compare it with CML, then keep it), and makes a key for the lab's jump host (`~/.ssh/nx_jump`, made readable by you only; it warns you if it cannot). It writes these places to `~/.network-xray/cml.json` and keeps **no password**: each run asks for it unless `CML_PASSWORD` is set.
 - **`--check`** reads only. Each line is `ok` or `NG` with a number (`[C1]`..`[C9]`: CML answers, its certificate, the login, the lab, one lab with that title, started, its nodes up, nx-jump, your key) and, for `NG`, how to fix it.
 - **Something does not work?** The [CML FAQ](docs/cml-faq.md) has the messages cml-xray prints as its headings, and each `--check` code ([C1]–[C9]) links to its answer. <!-- nx_cml_faq -->
 - **The lab needs a small management network** for network-xray to reach the routers (below). `node scripts/cml-pack.js mgmt` adds it to your lab files ([docs/cml-pack.md](docs/cml-pack.md)).
@@ -447,7 +447,7 @@ The environment wins over what `--setup` kept.
   stays open, so the router logs the login (`%SEC_LOGIN-5-LOGIN_SUCCESS` ...) once when cml-xray starts, not every round.
 - **Read only:** it sends `show` commands and API GETs. It never configures a router. It changes the lab only on nx-jump: to put your public key into it
   (above, while it still says `<your public key>`), and to restart it when it cannot be reached - no router read for 3 minutes and nothing
-  answering on the jump host's port 22 - at most once an hour (the routers keep running; the page and the terminal say so).
+  answering on the jump host's port 22, after the routers had been read - at most once an hour, and not with `--jump` or `--console` (the routers keep running; the page and the terminal say so).
 - **Passwords** are taken from the environment only (never from the command line) and handed to ssh through a short-lived askpass helper.
 - **Certificates:** CML's certificate is issued by CML itself for the name `cml-controller`, so a normal check fails. `--save-cert <file>` saves the
   certificate CML shows (nothing else is sent; compare the fingerprint with CML if you can), and `CML_CA_FILE=<file>` then accepts that one
@@ -1555,7 +1555,7 @@ node cml-xray.js --lab "<CML でのラボのタイトル>"          # CML のパ
 `<...>` は自分の値に置き換える目印です。`< >` ごと消して書き、前後の `"` は残します。
 先に CML でラボを Start してから **http://127.0.0.1:8710/** を開きます。ルータが起動し終わると図が埋まっていきます。Start から状態を取得できるまで 1〜3 分ほどかかります (IOS のルータは起動の時に SSH の鍵を作るため)。cml-xray は答えるまで取得し直し続けます。CML でラボを Stop すると cml-xray も止まります (Ctrl+C でも止まります)。
 
-- **`--setup`** は CML の IP アドレス (`192.0.2.10` の形・`https://` は付けない) とユーザを聞き、CML が見せる証明書をフィンガープリントつきで見せ (CML の画面と比べてから残す)、ラボの中継ノード (nx-jump) に入る鍵 (`~/.ssh/nx_jump`・自分だけ読める) を作ります。場所を `~/.network-xray/cml.json` に書き、**パスワードは残しません** (打つたびに聞きます)。
+- **`--setup`** は CML の IP アドレス (`192.0.2.10` の形・`https://` は付けない) とユーザを聞き、CML が見せる証明書をフィンガープリントつきで見せ (CML の画面と比べてから残す)、ラボの中継ノード (nx-jump) に入る鍵 (`~/.ssh/nx_jump`・自分だけが読める様にする・できない時は警告) を作ります。場所を `~/.network-xray/cml.json` に書き、**パスワードは残しません** (`CML_PASSWORD` を入れていなければ打つたびに聞きます)。
 - **`--check`** は読み取り専用です。1 行ずつ `ok` か `NG` と番号 (`[C1]`〜`[C9]`: CML が答える・証明書・ログイン・ラボ・同じラボ名が 1 つ・Start 済み・ノードが上がっている・nx-jump・鍵)、`NG` には直し方が付きます。
 - **うまく動かない時:** [CML 版の FAQ](docs/ja/cml-faq.md) は cml-xray が出す文をそのまま見出しにしています。`--check` の番号 ([C1]〜[C9]) からも答えに飛べます。 <!-- nx_cml_faq -->
 - **ラボには小さな管理用ネットワークが要ります** (network-xray がルータに届くため・下)。`node scripts/cml-pack.js mgmt` がラボのファイルに足します ([docs/ja/cml-pack.md](docs/ja/cml-pack.md))。
@@ -1591,7 +1591,7 @@ node cml-xray.js --lab "<CML でのラボのタイトル>"
   つないだままにするので、ルータのログインのログ (`%SEC_LOGIN-5-LOGIN_SUCCESS` …) は cml-xray の起動の時に 1 回だけ出ます (毎回ではありません)。
 - **読み取り専用:** 送るのは `show` と API の GET だけ。ルータの設定は変えません。ラボで変えるのは nx-jump だけです: あなたの公開鍵を入れる時
   (下の `<あなたの公開鍵>` のままの時だけ) と、nx-jump に届かない時 (3 分間どのルータの状態も取得できず、nx-jump の 22 番ポートに何も答えない) に再起動する時
-  (1 時間に 1 回まで・ルータは動いたまま・ページと端末に出します)。
+  (一度状態を取得できた後だけ・1 時間に 1 回まで・`--jump` / `--console` の時はしない・ルータは動いたまま・ページと端末に出します)。
 - **パスワード**は環境変数からだけ読み (コマンドの引数には出しません)、ssh へは一時的な askpass で渡します。
 - **証明書:** CML の証明書は CML 自身が `cml-controller` という名前で出した物なので、ふつうの確かめは通りません。`--save-cert <ファイル>` で
   CML が見せる証明書を保存し (ほかには何も送りません・できればフィンガープリントを CML の物と見比べる)、`CML_CA_FILE=<ファイル>` にするとその 1 枚だけを

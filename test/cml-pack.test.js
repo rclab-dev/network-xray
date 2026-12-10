@@ -166,6 +166,18 @@ test('the command line: mgmt writes broken.yaml, solved.yaml, cml-pack.json; a s
   assert.ok(/the fix changed: r2 \(1 line changed\)/.test(r.stdout), 'hello 5 -> 10 is one line changed, not one removed + one added');
   ['broken.yaml', 'solved.yaml', 'cml-pack.json'].forEach(function (f) { assert.ok(fs.existsSync(path.join(out, f)), f); });
   assert.strictEqual(JSON.parse(fs.readFileSync(path.join(out, 'cml-pack.json'), 'utf8')).format, 'cml-pack/0');
+  // --out the same folder as inputs named broken.yaml / solved.yaml: it stops and the lab as it was stays
+  var same = fs.mkdtempSync(path.join(os.tmpdir(), 'cml-pack-same-'));
+  fs.writeFileSync(path.join(same, 'broken.yaml'), labYaml()); fs.writeFileSync(path.join(same, 'solved.yaml'), labYaml({ hello: 10 }));
+  var before = fs.readFileSync(path.join(same, 'broken.yaml'), 'utf8');
+  var over = cp.spawnSync(process.execPath, [script, 'mgmt', path.join(same, 'broken.yaml'), path.join(same, 'solved.yaml'), '--out', same], { encoding: 'utf8' });
+  assert.strictEqual(over.status, 2);
+  assert.ok(/would write broken\.yaml over your input file - use another --out folder/.test(over.stderr), over.stderr);
+  assert.strictEqual(fs.readFileSync(path.join(same, 'broken.yaml'), 'utf8'), before, 'the input is untouched');
+  fs.renameSync(path.join(same, 'broken.yaml'), path.join(same, 'my-broken.yaml')); fs.renameSync(path.join(same, 'solved.yaml'), path.join(same, 'my-solved.yaml'));
+  var ok2 = cp.spawnSync(process.execPath, [script, 'mgmt', path.join(same, 'my-broken.yaml'), path.join(same, 'my-solved.yaml'), '--out', same], { encoding: 'utf8' });
+  assert.strictEqual(ok2.status, 0, 'other names in the same folder are fine');
+  assert.strictEqual(fs.readFileSync(path.join(same, 'broken-plain.yaml'), 'utf8'), before, 'the plain copy is the lab as it was');
   var bad = cp.spawnSync(process.execPath, [script, 'mgmt', p.b, '--out', out], { encoding: 'utf8' });
   assert.strictEqual(bad.status, 2);
   assert.ok(/^!! usage:/.test(bad.stderr));

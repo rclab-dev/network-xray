@@ -40,7 +40,7 @@ X-Ray 用の中継ノード `nx-jump` (ジャンプホスト・Alpine・あな�
 
 - インターフェース: ラボが `Ethernet0/0` を使っていなければそれ、使っていれば使っていない最後のインターフェース (`--mgmt-port r1=Ethernet1/3` で選べます)
 - ネットワーク: `172.31.255.0/24`。ラボが使っていれば下の `172.31.x.0/24` (`--mgmt-net`)
-- network-xray がルータに入るログイン: `admin` / `admin` (`--ios-password`)。nx-jump は鍵でしか入れないので、このログインには nx-jump 越しでしか届きません。ラボの設定に自分の `username` / `line vty` があるルータは、それを残して管理用のインターフェースと SSH だけを足します (cml-xray はそのログインで入る = `NX_IOS_USER` / `NX_IOS_PASSWORD`・配布用のフォルダの README にも出ます)。`--login add` で network-xray の admin のログインを足す形に、`--login stop` で止める形にできます
+- network-xray がルータに入るログイン: `admin` / `admin` (`--ios-password`。コマンドの行と配布するラボのファイルに入るので、このラボだけの合言葉にし、ほかで使う物は使わない)。nx-jump は鍵でしか入れないので、このログインには nx-jump 越しでしか届きません。ラボの設定に自分の `username` / `line vty` があるルータは、それを残して管理用のインターフェースと SSH だけを足します (cml-xray はそのログインで入る = `NX_IOS_USER` / `NX_IOS_PASSWORD`・配布用のフォルダの README にも出ます)。`--login add` で network-xray の admin のログインを足す形に、`--login stop` で止める形にできます
 
 止まる時 (理由を 1 行で出します): ルータが既に `MGMT` という VRF を使っている・2 つのファイルが同じラボでない・CML-Free の台数を超える
 (CML 2.11 から ネットワーク機器 5 台。2.10 までは nx-jump 込みで 5 台 = `--cml 2.10`。有料の CML は `--max-nodes`)。

@@ -76,8 +76,8 @@ docker exec -i <container> network-xray mcp --path /tmp/network-xray
 
 `<container>` は `docker ps` に出る名前です。`docker run` の行に `--name nx` を足すと決められます。netlab のツールでは
 `<lab>_network_xray` です。クライアントの JSON の設定では `"command": "docker"`、`"args": ["exec", "-i", "nx", "network-xray", "mcp",
-"--path", "/tmp/network-xray"]`。コンテナが止まるとサーバも終わります。その時の写しを取っておきたい時 (`state_diff` の基準など) は、
-画面から写しを保存して、そのファイルを `path` に渡します (ポートは画面のポート):
+"--path", "/tmp/network-xray"]`。コンテナが止まるとサーバも終わります。その時の状態を取っておきたい時 (`state_diff` の基準など) は、
+画面から状態のファイルを保存して、そのファイルを `path` に渡します (ポートは画面のポート):
 `mkdir -p ~/nx-state && curl -s http://localhost:8600/static/xray-states.js -o ~/nx-state/xray-states.js`。
 
 ## ラボの状態を取得し直す: collect (使う時だけ) <!-- nx_mcp_collect -->

@@ -136,7 +136,7 @@ GitHub の network-xray の Releases から、版 (例 v1.9.3) の「Source code
 
 ### <a id="q10"></a><a id="c9"></a>10. [C9] 鍵 (`nx_jump`) の作り方と、失敗した時
 
-`node cml-xray.js --setup` が作ります (`~/.ssh/nx_jump` と `nx_jump.pub`・アクセス権を自分だけに絞る)。もうあれば、そのまま使います。
+`node cml-xray.js --setup` が作ります (`~/.ssh/nx_jump` と `nx_jump.pub`・アクセス権を自分だけに絞る・絞れない時は警告を出します)。もうあれば、そのまま使います。
 
 - `ssh-keygen did not make the key (is OpenSSH installed?)` = OpenSSH のクライアントが入っていない (Windows の「オプション機能」で入れる)。
 - `!! could not make … readable by you only` = 出ている icacls コマンドを PowerShell でそのまま打つ (Mac / Linux は `chmod 600 ~/.ssh/nx_jump`)。
@@ -200,7 +200,7 @@ CML の画面にログインする時のユーザとパスワードです (例 `
 
 ### <a id="q24"></a>24. ターミナル (PowerShell) を開き直したら、何をもう一度する?
 
-`--setup` を使っていれば、X-Ray のフォルダに移って `node cml-xray.js --lab "<ラボ名>"` だけです (パスワードは聞かれます)。環境変数で入れていた時は、ターミナルを閉じると消えるので設定し直してください。
+`--setup` を使っていれば、X-Ray のフォルダに移って `node cml-xray.js --lab "<ラボ名>"` だけです (パスワードは聞かれます・`CML_PASSWORD` を入れていれば聞かれません)。環境変数で入れていた時は、ターミナルを閉じると消えるので設定し直してください。
 
 ### <a id="q25"></a>25. 最初の証明書の保存はどこで? 何が保存される?
 
@@ -244,7 +244,7 @@ X-Ray を動かしている PC のブラウザで開いてください (`127.0.0
 
 ### <a id="q35"></a>35. ラボを長く置いたら、X-Ray が応答しなくなった / ルータが全部灰色になった
 
-v1.9.3 以降で立てたラボは、cml-xray が `nx-jump` を追いかけ (IP アドレスが変わった時はログに `jump host nx-jump moved: 旧 -> 新` と出ます)、それでも届かない時は自動で `nx-jump` を再起動します (Stop → Start)。それより前に立てたラボも、v1.9.3 以降の cml-xray なら自動で再起動します (少し待つと取得し直します)。それでも戻らない時は、CML で `nx-jump` だけを Stop → Start してください (ルータは動いたまま)。cml-xray はそのままで、少しすると取得し直します。
+v1.9.3 以降で立てたラボは、cml-xray が `nx-jump` を追いかけ (IP アドレスが変わった時はログに `jump host nx-jump moved: 旧 -> 新` と出ます)、一度ルータの状態を取得できた後に 3 分届かない時は、自動で `nx-jump` を再起動します (Stop → Start・1 時間に 1 回まで・`--console` / `--jump` の時はしません)。それより前に立てたラボも、v1.9.3 以降の cml-xray なら同じ条件で自動で再起動します (少し待つと取得し直します)。それでも戻らない時は、CML で `nx-jump` だけを Stop → Start してください (ルータは動いたまま)。cml-xray はそのままで、少しすると取得し直します。
 
 ### <a id="q36"></a>36. ルータの上に「読まない」と出る (未対応の設定がある)
 
