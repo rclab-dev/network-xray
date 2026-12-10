@@ -17,7 +17,7 @@ network-xray は同じ状態をいくつかの形で見せます: DeepDive (頁�
 | 何かがおかしい | **What's wrong** に先に並べる・両端で揃うべき値は両方を | `wrong[]` (lab_state)・`mismatch` (ospf_interfaces) |
 | 集めたデータに無い | `?` — down やおかしいとは見せない | `null` と note |
 | 直す案の各行が何のためか | **Proposed fix** の欄: 各行に `fixes` / `for a requirement` / `no link found` / `?` とわけ。触る線に `· fix` / `· for a requirement` | `explain_plan`: 行ごとの `tag` と `because` |
-| 控えた状態から変わった | **Changed since the baseline** (頁)・**What changed on \<router\>** (render の `--before`) | `changes[]` (diff / state_diff) |
+| 控えた状態から変わった | **覚えた時との差** (頁)・**What changed on \<router\>** (render の `--before`) | `changes[]` (diff / state_diff) |
 
 DeepDive の頁では、**What's wrong** (問題のある所)・控えた状態からの変化・読み (「Hello 送信中・相手なし」等) は **💡 ヒント** の窓に出ます:
 見出しをつまんで動かす・たたむ・消す。消しても Close の隣の **💡 ヒント** の釦でまた出せます。Routing Engine の欄は機器の状態

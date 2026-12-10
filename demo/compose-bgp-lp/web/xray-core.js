@@ -3477,12 +3477,15 @@ function _xrayDiffLines(s) {
   if (typeof window === "undefined" || !window.xrayDiff || !window.LIVE_STATES || !s) return [];
   var ja = _xrayOspfIfJa(), node = String(s.target_node || ""), res;
   try { res = node ? window.xrayDiff.changeLines(window.LIVE_STATES, node, ja ? "ja" : "en") : null; } catch (_e) { return []; }
-  var btn = function (fn, label) { return '<span style="cursor:pointer;text-decoration:underline dotted;color:#7facc9" onclick="window.' + fn + ' && window.' + fn + '()">' + label + "</span>"; };
-  if (!res) return [{ cls: "re-diff-keep", style: "color:#7facc9", text: btn("_xrayDiffKeep", ja ? "◎ 今の状態を基準にする (この後の差を出す)" : "◎ Keep the state now as the baseline (then see what changes)") }];
+  var btn = function (fn, label, tip) { return '<span style="cursor:pointer;text-decoration:underline dotted;color:#7facc9" onclick="window.' + fn + ' && window.' + fn + '()"' + (tip ? ' title="' + tip + '"' : "") + ">" + label + "</span>"; };
+  /* nx_diff_words (v1.9.3): "remember the state before the change / snapshot" + a tooltip that says what is kept and that nothing is saved */
+  var tip = ja ? "押すと各ルータの今の状態を覚えます (この頁を開いている間だけ・どこにも保存しません)。設定を変えてここに戻ると、このルータで変わった所が出ます。"
+    : "Remembers every router's state now (only while this page is open; nothing is saved). Change the config and come back: this router's changes show here.";
+  if (!res) return [{ cls: "re-diff-keep", style: "color:#7facc9", text: btn("_xrayDiffKeep", ja ? "◎ 変更前の状態を覚える (設定を変えたら差が出ます)" : "◎ Snapshot the state now (change the config, then see the diff)", tip) }];
   var t = res.at, hh = ("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2) + ":" + ("0" + t.getSeconds()).slice(-2);
-  var out = [{ cls: "re-diff-title", style: "color:#7facc9;font-weight:700", text: (ja ? "基準 (" + hh + ") からの差" : "Changed since the baseline (" + hh + ")") +
-    " &nbsp;" + btn("_xrayDiffKeep", ja ? "基準を今に" : "new baseline") + " · " + btn("_xrayDiffClear", ja ? "やめる" : "clear") }];
-  if (res.none) { out.push({ cls: "re-diff-none", style: "padding-left:1.2em;color:#39ff14", text: ja ? "(none) 基準から変わっていない" : "(none) no change from the baseline" }); return out; }
+  var out = [{ cls: "re-diff-title", style: "color:#7facc9;font-weight:700", text: (ja ? "覚えた時 (" + hh + ") との差" : "Diff since the snapshot (" + hh + ")") +
+    " &nbsp;" + btn("_xrayDiffKeep", ja ? "今で覚え直す" : "retake", tip) + " · " + btn("_xrayDiffClear", ja ? "解除" : "clear") }];
+  if (res.none) { out.push({ cls: "re-diff-none", style: "padding-left:1.2em;color:#39ff14", text: ja ? "(none) 覚えた時と同じ" : "(none) no change since the snapshot" }); return out; }
   /* folded by default when there are many (the owner 11-13): the first FEW (causes first), then "▸ N more" opens the rest;
      open / closed is kept while the page is open (window._xrayDiffOpen), for every router */
   var col = { bad: "#ff4444", good: "#39ff14", note: "#ffcc00" }, FEW = 3, MAX = 50;
@@ -3500,8 +3503,10 @@ function _xrayDiffLines(s) {
   return out;
 }
 if (typeof window !== "undefined" && !window._xrayDiffKeep) {
-  window._xrayDiffKeep = function () { try { if (window.xrayDiff && window.LIVE_STATES) window.xrayDiff.setBaseline(window.LIVE_STATES); } catch (_e) {} };
-  window._xrayDiffClear = function () { try { if (window.xrayDiff) window.xrayDiff.clearBaseline(); } catch (_e) {} };
+  /* nx_diff_redraw_now (v1.9.3): draw the panel again at once (a paused or recorded page has no next poll to show it) */
+  var _xrayDiffRedraw = function () { try { if (window.applyXrayState && window._lastXrayState) window.applyXrayState(window._lastXrayState); } catch (_e) {} };
+  window._xrayDiffKeep = function () { try { if (window.xrayDiff && window.LIVE_STATES) window.xrayDiff.setBaseline(window.LIVE_STATES); } catch (_e) {} _xrayDiffRedraw(); };
+  window._xrayDiffClear = function () { try { if (window.xrayDiff) window.xrayDiff.clearBaseline(); } catch (_e) {} _xrayDiffRedraw(); };
   window._xrayDiffToggle = function () {
     window._xrayDiffOpen = !window._xrayDiffOpen;
     try {

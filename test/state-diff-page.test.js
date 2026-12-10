@@ -62,18 +62,18 @@ test('xray-diff.js keeps a baseline in memory and gives the lines for one router
   assert.deepStrictEqual(seen, [true, false]);
 });
 
-test('Full DeepDive: one line to keep a baseline, then "Changed since the baseline" for this router', function () {
+test('Full DeepDive: one line to keep a baseline, then "Diff since the snapshot" for this router', function () {
   var w = fullPage('en');
   w.LIVE_STATES = load('demo/bgp-lp/frameA.json');
   var s = w.LIVE_STATES.r1;
-  assert.deepStrictEqual(texts(w._xrayDiffLines(s)), ['\u25ce Keep the state now as the baseline (then see what changes)']);
+  assert.deepStrictEqual(texts(w._xrayDiffLines(s)), ['\u25ce Snapshot the state now (change the config, then see the diff)']);
   w._xrayDiffKeep();
   w.LIVE_STATES = load('demo/bgp-lp/frameB.json');
   var t = texts(w._xrayDiffLines(w.LIVE_STATES.r1));
-  assert.match(t[0], /^Changed since the baseline \(\d\d:\d\d:\d\d\)/);
+  assert.match(t[0], /^Diff since the snapshot \(\d\d:\d\d:\d\d\)/);
   assert.deepStrictEqual(t.slice(1), ['8.8.8.0/24: best path via 10.11.0.20 \u2192 via 10.10.0.20 (Local Pref)',
     '8.8.8.0/24: route bgp 10.11.0.20 on eth2 \u2192 bgp 10.10.0.20 on eth1']);
-  assert.deepStrictEqual(texts(w._xrayDiffLines(w.LIVE_STATES.r2)).slice(1), ['(none) no change from the baseline']);
+  assert.deepStrictEqual(texts(w._xrayDiffLines(w.LIVE_STATES.r2)).slice(1), ['(none) no change since the snapshot']);
   w._xrayDiffClear();
   assert.strictEqual(texts(w._xrayDiffLines(s)).length, 1, 'back to the one line');
 });
@@ -85,7 +85,7 @@ test('Full DeepDive: the lines follow What\'s wrong in the Routing Engine panel,
   w.LIVE_STATES = load('demo/bgp-lp/frameA.json');
   assert.strictEqual(w._xrayDiffLines(w.LIVE_STATES.r1).length, 0);
   var j = fullPage('ja'); j.LIVE_STATES = load('demo/bgp-lp/frameA.json');
-  assert.match(texts(j._xrayDiffLines(j.LIVE_STATES.r1))[0], /今の状態を基準にする/);
+  assert.match(texts(j._xrayDiffLines(j.LIVE_STATES.r1))[0], /変更前の状態を覚える/);
 });
 
 test('node panel: the same section under What\'s wrong, from opts.states or the page\'s LIVE_STATES', function () {
@@ -100,11 +100,11 @@ test('node panel: the same section under What\'s wrong, from opts.states or the 
   assert.ok(c.innerHTML.indexOf('xnp-diff-keep') > c.innerHTML.indexOf("What's wrong"), 'under What\'s wrong');
   xd.setBaseline(A);
   panel.render(c, B.r1, { states: B });
-  assert.match(c.innerHTML, /Changed since the baseline \(\d\d:\d\d:\d\d\)/);
+  assert.match(c.innerHTML, /Diff since the snapshot \(\d\d:\d\d:\d\d\)/);
   assert.match(c.innerHTML, /xnp-diff-note">8\.8\.8\.0\/24: best path via 10\.11\.0\.20 \u2192 via 10\.10\.0\.20 \(Local Pref\)/);
   window.LIVE_STATES = B;
   panel.render(c, B.r2, {});
-  assert.match(c.innerHTML, /\(none\) no change from the baseline/);
+  assert.match(c.innerHTML, /\(none\) no change since the snapshot/);
   delete window.LIVE_STATES;
   panel.render(c, B.r2, {});
   assert.ok(!/xnp-diff/.test(c.innerHTML), 'no lab states: no section');
