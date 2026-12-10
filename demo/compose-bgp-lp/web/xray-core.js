@@ -2801,6 +2801,16 @@ function _xrayHintWinApply() {
   var ja = _xrayOspfIfJa(), fb = w && w.querySelector('[data-act="fold"]');
   if (fb) fb.textContent = S.fold ? (ja ? "▸ ひらく" : "▸ open") : (ja ? "— たたむ" : "— fold");
 }
+/* the window's own words after the page language changed (the rows come again with the next state) */
+function _xrayHintWinRelabel() {
+  var ja = _xrayOspfIfJa(), w = document.getElementById("nx-hint-win"), tg = document.getElementById("nx-hint-tg");
+  if (w) {
+    w.querySelector(".nx-hw-t").textContent = ja ? "💡 ヒント (network-xray の見立て)" : "💡 Hints (what network-xray reads)";
+    w.querySelector('[data-act="off"]').textContent = ja ? "✕ 消す" : "✕ hide";
+  }
+  if (tg) tg.textContent = ja ? "💡 ヒント" : "💡 Hints";
+  _xrayHintWinApply();
+}
 function _xrayHintWinWire(w) {
   w.addEventListener("click", function (ev) {
     var b = ev.target && ev.target.closest && ev.target.closest(".nx-hw-b");
@@ -12253,17 +12263,29 @@ function _xrayUnifiedMount(config) {
     st.textContent = ".xray-deep-engine.xray-unified-mode .de-box-svg," + ".xray-deep-engine.xray-unified-mode .de-cyl-svg," + ".xray-deep-engine.xray-unified-mode .de-beam," + ".xray-deep-engine.xray-unified-mode .de-tunnel," + ".xray-deep-engine.xray-unified-mode .de-energy," + ".xray-deep-engine.xray-unified-mode .de-label," + ".xray-deep-engine.xray-unified-mode .de-packet," + ".xray-deep-engine.xray-unified-mode .de-ping-orb," + ".xray-deep-engine.xray-unified-mode .de-hello-orb," + ".xray-deep-engine.xray-unified-mode .de-lsa-container," + ".xray-deep-engine.xray-unified-mode .de-r1-label{display:none!important}" + ".is-xray-deep .xray-deep-engine.xray-unified-mode .de-label.in,.is-xray-deep .xray-deep-engine.xray-unified-mode .de-label.out{display:none!important}" + ".is-xray-deep .xray-deep-engine.xray-unified-mode .de-if-marker,.is-xray-deep .xray-deep-engine.xray-unified-mode .de-side-left,.is-xray-deep .xray-deep-engine.xray-unified-mode .de-side-right,.is-xray-deep .xray-deep-engine.xray-unified-mode .de-beam.in,.is-xray-deep .xray-deep-engine.xray-unified-mode .de-beam.out,.is-xray-deep .xray-deep-engine.xray-unified-mode .de-tunnel.left-side,.is-xray-deep .xray-deep-engine.xray-unified-mode .de-tunnel.right-side{display:none!important}" + "#xray-deep-unified{position:absolute;inset:0;z-index:60;pointer-events:none}" + "#xray-deep-unified svg{position:absolute;inset:0;width:100%;height:100%}" + ".xray-deep-engine.xray-unified-mode{overflow:visible}" + ".xray-deep-engine.xray-unified-mode #xray-deep-unified{overflow:visible}" + ".xray-deep-engine.xray-unified-mode #xray-deep-unified svg{overflow:visible}" + "body.xray-unified-active .xray-hello-container,body.xray-unified-active .xray-fib-entry{display:none!important}" + ".xray-deep-engine.xray-unified-mode #de-re-panel,.xray-deep-engine.xray-unified-mode #de-lsdb,.xray-deep-engine.xray-unified-mode #de-routing-panel," + ".xray-deep-engine.xray-unified-mode .de-bgp-panel,.xray-deep-engine.xray-unified-mode .de-bgp-decision-panel{z-index:61}" + ".xray-deep-engine.xray-unified-mode #de-lsdb{left:auto;right:2.5%;transform:none}" + ".xray-deep-engine.xray-unified-mode .xray-focus-close{z-index:71}" + ".xray-deep-mode-toggle{position:absolute;top:6px;left:6px;z-index:70;pointer-events:auto;font:11px monospace;background:rgba(0,20,30,0.85);color:#7fd;border:1px solid #2b5;border-radius:4px;padding:3px 8px;cursor:pointer}" + "body.xray-oss-deep .xray-deep-engine.xray-unified-mode #xray-deep-unified svg circle:has(animateMotion):not(.xu-hello){display:none!important}/*nx_simple_hello_visible*/";
     document.head.appendChild(st);
   }
-  if (deEng && !document.getElementById("xray-deep-mode-toggle")) {
+  /* nx_deep_mode_label_ja (v1.9.3): the mode names are the page's own words, not device output = Japanese on a Japanese page */
+  var _modeLabel = function (m) { var ja = _xrayOspfIfJa(); return "DeepDive: " + (m === "simple" ? (ja ? "簡易" : "Simple") : (ja ? "標準" : "Standard")); };
+  var _tgOld = document.getElementById("xray-deep-mode-toggle");
+  if (_tgOld) _tgOld.textContent = _modeLabel(xrayDeepMode());   /* the page language may have changed since */
+  if (!window._xrayModeLangObs && typeof MutationObserver !== "undefined") {   /* the page's language switch (html lang) relabels at once */
+    window._xrayModeLangObs = new MutationObserver(function () {
+      var t = document.getElementById("xray-deep-mode-toggle");
+      if (t) t.textContent = _modeLabel(xrayDeepMode());
+      try { _xrayHintWinRelabel(); } catch (_e) {}
+    });
+    window._xrayModeLangObs.observe(document.documentElement, { attributes: true, attributeFilter: ["lang"] });
+  }
+  if (deEng && !_tgOld) {
     var tg = document.createElement("button");
     tg.id = "xray-deep-mode-toggle";
     tg.className = "xray-deep-mode-toggle";
-    tg.textContent = "DeepDive: " + (xrayDeepMode() === "simple" ? "Simple" : "Standard");
+    tg.textContent = _modeLabel(xrayDeepMode());
     tg.onclick = function() {
       var nm = xrayDeepMode() === "simple" ? "normal" : "simple";
       try {
         localStorage.setItem("routecrush_deepdive_mode", nm);
       } catch (e) {}
-      tg.textContent = "DeepDive: " + (nm === "simple" ? "Simple" : "Standard");
+      tg.textContent = _modeLabel(nm);
       window._xrayUnifiedLastSig = null;
       _xrayUnifiedMount(config);
       if (window.applyXrayState && window._lastXrayState) {
