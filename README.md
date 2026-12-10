@@ -399,19 +399,45 @@ can mix FRR, SR Linux and IOL. Example labs: `examples/q5-ospf-iol`, `examples/q
 
 ## Cisco CML2 (CML-Free works)
 
-Already have a lab in **Cisco Modeling Labs** (CML2, including the free CML-Free)? Open it in network-xray — no containerlab, no docker:
+Already have a lab in **Cisco Modeling Labs** (CML2, including the free CML-Free)? Open it in network-xray — no containerlab, no docker. The same lines work in PowerShell (Windows), Terminal (macOS) and Linux:
 
 ```bash
-git clone https://github.com/rclab-dev/network-xray.git && cd network-xray
-export CML_HOST=<your CML address> CML_USER=<your CML user> CML_PASSWORD=<its password>
+git clone https://github.com/rclab-dev/network-xray.git
+cd network-xray
+node cml-xray.js --setup                                  # once: CML's address and user, its certificate, your key
+node cml-xray.js --check --lab "<the lab's title in CML>"  # what to fix, if anything, one line each
+node cml-xray.js --lab "<the lab's title in CML>"          # asks CML's password, then open the page
+```
+`<...>` marks a value of your own: replace it, angle brackets included, and keep the quotes around it.
+Start the lab in CML first, then open **http://127.0.0.1:8710/**. The view fills in as the routers finish booting: expect 1–3 minutes after the start (each IOS router makes its SSH key while it boots); cml-xray keeps trying until they answer. Stopping the lab in CML also stops cml-xray (or press Ctrl+C).
+
+- **`--setup`** asks CML's address (like `192.0.2.10`, no `https://`) and user, shows the certificate CML gives with its fingerprint (compare it with CML, then keep it), and makes a key for the lab's jump host (`~/.ssh/nx_jump`, readable by you only). It writes these places to `~/.network-xray/cml.json` and keeps **no password**: each run asks for it.
+- **`--check`** reads only. Each line is `ok` or `NG` with a number (`[C1]`..`[C9]`: CML answers, its certificate, the login, the lab, one lab with that title, started, its nodes up, nx-jump, your key) and, for `NG`, how to fix it.
+- **The lab needs a small management network** for network-xray to reach the routers (below). `node scripts/cml-pack.js mgmt` adds it to your lab files ([docs/cml-pack.md](docs/cml-pack.md)).
+
+<details><summary>Without <code>--setup</code>: the same values in the environment (scripts, CI)</summary>
+
+```bash
+# bash / zsh
+export CML_HOST=<your CML address> CML_USER=<your CML user> CML_PASSWORD='<its password>'
 export NX_IOS_USER=admin NX_IOS_PASSWORD=<the routers' password>          # default admin / admin
+export NX_JUMP_KEY=~/.ssh/nx_jump                                         # its .pub next to it
 node cml-xray.js --save-cert cml.pem          # once: saves the certificate CML shows and prints its fingerprint
 export CML_CA_FILE=cml.pem                    # from now on only that certificate is accepted
 node cml-xray.js --lab "<the lab's title in CML>"
 ```
-Open **http://127.0.0.1:8710/**. Start the lab in CML first; the view fills in as the routers finish booting. Expect 1–3 minutes after the start before the routers can be read (each IOS router makes its SSH key while it boots); cml-xray keeps trying until they answer.
 
-**Fewer steps:** `node cml-xray.js --setup` once asks the address and the user, keeps the certificate (you compare its fingerprint) and makes the key for nx-jump; it keeps no password, and later runs ask for it when `CML_PASSWORD` is not set. `node cml-xray.js --check --lab "<title>"` then checks CML, the certificate, the login, the lab, its nodes, nx-jump and the key, one line each with a number (`[C1]`..`[C9]`) and how to fix it. Stopping the lab in CML also stops cml-xray. <!-- nx_cml_ease -->
+```powershell
+# PowerShell (Windows)
+$env:CML_HOST='<your CML address>'; $env:CML_USER='<your CML user>'; $env:CML_PASSWORD='<its password>'
+$env:NX_JUMP_KEY="$HOME\.ssh\nx_jump"
+node cml-xray.js --save-cert cml.pem
+$env:CML_CA_FILE='cml.pem'
+node cml-xray.js --lab "<the lab's title in CML>"
+```
+
+The environment wins over what `--setup` kept.
+</details> <!-- nx_cml_ease -->
 
 - **What it does:** reads the lab's nodes and links from the CML REST API and serves the same graph + DeepDive page as for containerlab. It also writes `xray-states.json` next to `xray-states.js` in `--out` (the same document as for containerlab, for Grafana or a script; `--no-json` turns it off).
   The IOS nodes (`iol-xe`, `ioll2-xe`, `iosv`, `iosvl2`, `csr1000v`, `cat8000v`) are read over **SSH on the lab's management network** with read-only
@@ -1514,19 +1540,45 @@ network-xray は containerlab の **Cisco IOS-XE** のルータも読みます�
 
 ## Cisco CML2 (CML-Free でも)
 
-**Cisco Modeling Labs** (CML2・無料の CML-Free も) にラボがあるなら、そのまま network-xray で開けます (containerlab も docker も要りません):
+**Cisco Modeling Labs** (CML2・無料の CML-Free も) にラボがあるなら、そのまま network-xray で開けます (containerlab も docker も要りません)。PowerShell (Windows)・ターミナル (macOS)・Linux で同じ行が使えます:
 
 ```bash
-git clone https://github.com/rclab-dev/network-xray.git && cd network-xray
-export CML_HOST=<CML のアドレス> CML_USER=<CML のユーザ> CML_PASSWORD=<そのパスワード>
+git clone https://github.com/rclab-dev/network-xray.git
+cd network-xray
+node cml-xray.js --setup                                  # 1 回だけ: CML の住所とユーザ・証明書・鍵
+node cml-xray.js --check --lab "<CML でのラボのタイトル>"  # 直す所があれば 1 行ずつ
+node cml-xray.js --lab "<CML でのラボのタイトル>"          # CML のパスワードを聞かれ、そのあと頁を開く
+```
+`<...>` は自分の値に置き換える目印です。`< >` ごと消して書き、前後の `"` は残します。
+先に CML でラボを Start してから **http://127.0.0.1:8710/** を開きます。ルータが起動し終わると図が埋まっていきます。Start から読めるまで 1〜3 分ほどかかります (IOS のルータは起動の時に SSH の鍵を作るため)。cml-xray は答えるまで読み直し続けます。CML でラボを Stop すると cml-xray も止まります (Ctrl+C でも止まります)。
+
+- **`--setup`** は CML の住所 (`192.0.2.10` の形・`https://` は付けない) とユーザを聞き、CML が見せる証明書を指紋つきで見せ (CML の画面と比べてから残す)、ラボの踏み台に入る鍵 (`~/.ssh/nx_jump`・自分だけ読める) を作ります。場所を `~/.network-xray/cml.json` に書き、**パスワードは残しません** (打つたびに聞きます)。
+- **`--check`** は読むだけです。1 行ずつ `ok` か `NG` と番号 (`[C1]`〜`[C9]`: CML が答える・証明書・ログイン・ラボ・同じ題が 1 つ・Start 済み・ノードが上がっている・nx-jump・鍵)、`NG` には直し方が付きます。
+- **ラボには小さな管理の網が要ります** (network-xray がルータに届くため・下)。`node scripts/cml-pack.js mgmt` がラボのファイルに足します ([docs/ja/cml-pack.md](docs/ja/cml-pack.md))。
+
+<details><summary><code>--setup</code> を使わない時: 同じ値を環境変数で (スクリプト・CI)</summary>
+
+```bash
+# bash / zsh
+export CML_HOST=<CML のアドレス> CML_USER=<CML のユーザ> CML_PASSWORD='<そのパスワード>'
 export NX_IOS_USER=admin NX_IOS_PASSWORD=<ルータのパスワード>          # 既定は admin / admin
+export NX_JUMP_KEY=~/.ssh/nx_jump                                       # 横に .pub
 node cml-xray.js --save-cert cml.pem          # 1 回だけ: CML が見せる証明書を保存し、指紋を出す
 export CML_CA_FILE=cml.pem                    # 以後はその証明書だけを受け入れる
 node cml-xray.js --lab "<CML でのラボのタイトル>"
 ```
-**http://127.0.0.1:8710/** を開きます。先に CML でラボを start してください。ルータが起動し終わると図が埋まっていきます。start から読めるまで 1〜3 分ほどかかります (IOS のルータは起動の時に SSH の鍵を作るため)。cml-xray は答えるまで読み直し続けます。
 
-**手数を減らす:** `node cml-xray.js --setup` を 1 回打つと、住所とユーザを聞き、証明書を残し (指紋を比べます)、nx-jump の鍵を作ります。パスワードは残さず、`CML_PASSWORD` が無ければ打つたびに聞きます。`node cml-xray.js --check --lab "<題>"` は CML・証明書・ログイン・ラボ・ノード・nx-jump・鍵 を 1 行ずつ番号 (`[C1]`〜`[C9]`) と直し方つきで確かめます。CML でラボを Stop すると cml-xray も止まります。 <!-- nx_cml_ease -->
+```powershell
+# PowerShell (Windows)
+$env:CML_HOST='<CML のアドレス>'; $env:CML_USER='<CML のユーザ>'; $env:CML_PASSWORD='<そのパスワード>'
+$env:NX_JUMP_KEY="$HOME\.ssh\nx_jump"
+node cml-xray.js --save-cert cml.pem
+$env:CML_CA_FILE='cml.pem'
+node cml-xray.js --lab "<CML でのラボのタイトル>"
+```
+
+環境変数は `--setup` が残した物より先に使われます。
+</details> <!-- nx_cml_ease -->
 
 - **何をするか:** CML の REST API からラボのノードと線を読み、containerlab の時と同じ図 + DeepDive のページを配ります。`--out` の `xray-states.js` の隣に `xray-states.json` も書きます (containerlab の時と同じ物・Grafana やスクリプト向け・`--no-json` で止める)。
   IOS のノード (`iol-xe`・`ioll2-xe`・`iosv`・`iosvl2`・`csr1000v`・`cat8000v`) は **ラボの管理の網を通った SSH** で、読むだけの `show` を打って読みます
