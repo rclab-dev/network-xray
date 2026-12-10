@@ -412,7 +412,7 @@ window.__xrayGraphBoot = function () {
           ? (_uja ? '誰かがコンソールで設定中です (config モード)。終わるまで読むのを待っています (cml-xray は何も送りません)。' : 'Someone is configuring this router on its console (config mode). Reading waits until they finish (cml-xray sends nothing).')
           : (_uja ? '誰かがこのルータのコンソールを使っています。静かになってから読みます (cml-xray は何も送りません)。' : 'Someone is using this router\'s console. It is read again once the console has been quiet (cml-xray sends nothing).')),   /* nx_cml_share */   /* nx_cml_share2 */
         paused: _uja ? '読むのを一時停止しています (cml-xray)。' : 'Reading is paused (cml-xray).',
-        nomgmt: _uja ? 'このルータには管理の網 (SSH で届く口) が無いので、状態は読みません。図にだけ出しています。足し方は README の「CML のラボに管理の網を足す」を見てください (コンソールで読む --console もあります)。' : 'This router has no management network (no way to reach it over SSH), so its state is not read. It is drawn in the topology only. See "Add a management network to a CML lab" in the README (or read over the console with --console).'   /* nx_cml_ssh */
+        nomgmt: _uja ? 'このルータには管理用ネットワーク (SSH で届くインターフェース) が無いので、状態は取得しません。図にだけ出しています。足し方は README の「CML のラボに管理用ネットワークを足す」を見てください (コンソールで取得する --console もあります)。' : 'This router has no management network (no way to reach it over SSH), so its state is not read. It is drawn in the topology only. See "Add a management network to a CML lab" in the README (or read over the console with --console).'   /* nx_cml_ssh */
       })[_ust.nx_unread] || '';
       _ustale = (_ust.nx_unread === 'timeout' || _ust.nx_unread === 'busy' || _ust.nx_unread === 'paused') && _ust.success !== false && !!_ust.nx_stale_since;   /* nx_cml_share: busy / paused show the last good state */   /* nx_never_read: only a router read once has one */
       if (!_ustale && (_ust.nx_unread === 'busy' || _ust.nx_unread === 'paused')) _umsg += _uja ? ' まだ一度も読めていないので、状態は出しません。' : ' It has not been read yet, so no state is shown.';   /* nx_never_read (2026-11-27): never drawn as if read */
@@ -432,7 +432,7 @@ window.__xrayGraphBoot = function () {
       var _wwhy = { paging: _wja ? '--More-- で切れた' : 'cut by --More--', cli_error: _wja ? 'コマンドが通らない' : 'command not accepted', empty: _wja ? '空の答え' : 'empty answer', vrf: _wja ? 'VRF は未対応' : 'VRFs not read yet', unparsed: _wja ? '読めない行がある' : 'some lines not read' };
       var _wlist = _ust.parse_warnings.map(function (w) { return w.cmd + ' (' + (_wwhy[w.why] || w.why) + ')'; }).join(', ');
       _unote = document.createElement('div'); _unote.className = 'nx-unread';
-        return nodeId + ': ' + (_wja ? '読めなかった出力が ' + _wn + ' つあります: ' + _wlist + '。下の絵はそれを除いて描いています。' : _wn + ' output' + (_wn > 1 ? 's' : '') + ' could not be read completely: ' + _wlist + '. The drawing below leaves them out.');
+        return nodeId + ': ' + (_wja ? '取得できなかった出力が ' + _wn + ' つあります: ' + _wlist + '。下の絵はそれを除いて描いています。' : _wn + ' output' + (_wn > 1 ? 's' : '') + ' could not be read completely: ' + _wlist + '. The drawing below leaves them out.');
       };
       _unote.textContent = _wText(_wL === 'ja'); _unote._nxText = _wText;
     }

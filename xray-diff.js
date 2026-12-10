@@ -226,7 +226,7 @@
       ospf_adjacency_state: 'OSPF adjacency', node_added: 'router new', iface_removed: 'interface gone', iface_up: 'interface', iface_added: 'interface new', ospf_adjacency_up: 'OSPF adjacency',
       ospf_adjacency_new: 'OSPF adjacency new', ospf_if_joined: 'joined OSPF', bgp_session_up: 'BGP session', bgp_peer_added: 'BGP peer new',
       route_added: 'route new', iface_address: 'address' },
-    ja: { node_removed: 'ルータが消えた', node_unread: '読めない', iface_down: 'interface', ospf_if_left: 'OSPF から外れた',
+    ja: { node_removed: 'ルータが消えた', node_unread: '取得できない', iface_down: 'interface', ospf_if_left: 'OSPF から外れた',
       ospf_if_value: 'OSPF の値', bgp_peer_removed: 'BGP の相手が消えた', ospf_adjacency_lost: 'OSPF の neighbor が切れた',
       bgp_session_down: 'BGP', best_path_changed: '最良経路', route_removed: '経路が消えた', route_changed: '経路',
       ospf_adjacency_state: 'OSPF の neighbor', node_added: 'ルータが増えた', iface_removed: 'interface が消えた', iface_up: 'interface', iface_added: 'interface が増えた', ospf_adjacency_up: 'OSPF の neighbor',

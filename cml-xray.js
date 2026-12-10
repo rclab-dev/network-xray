@@ -367,7 +367,7 @@ var CML_WORDS = [
    is for containerlab. In a CML page it says what cml-xray does instead. The bridge is loaded after the page: wait for it. */
 var SAMPLE_BODY = {
   en: 'Only the shape is drawn, from the CML lab. Colors, lines and states are not real: cml-xray has not read this node (yet). A router is read over SSH once the lab is started and its management network is up; other nodes are drawn only.',
-  ja: 'CML のラボから形だけを描いています。色・線・状態は実物ではありません: cml-xray はこのノードを (まだ) 読んでいません。ルータはラボが起動し管理の網がつながると SSH で読みます。ほかのノードは描くだけです。'
+  ja: 'CML のラボから形だけを描いています。色・線・状態は実物ではありません: cml-xray はこのノードの状態を (まだ) 取得していません。ルータはラボが起動し管理用ネットワークがつながると SSH で取得します。ほかのノードは描くだけです。'
 };
 /* nx_cml_lock (2026-11-06): the places come from the CML lab, so the nodes cannot be dragged on this page (click for DeepDive, zoom
    and moving the whole view stay) and the Horizontal / Vertical buttons are hidden (they re-arrange the nodes - not as in CML).
@@ -391,13 +391,13 @@ var JUMP_WORDS = {
     stopped: ['🔑 Your key is in nx-jump', 'nx-jump is stopped: start it in CML, and the routers are read once it is up.'],
     error: ['🔑 Your key could not be put into nx-jump', 'Paste your public key into nx-jump in CML. Reason: '],
     revived: ['🔁 The jump host (nx-jump) could not be reached, so cml-xray restarted it', 'No router could be read for 3 minutes. The routers keep running; they are read again once nx-jump is up (about 1 minute). At most once an hour.'] },
-  ja: { putting: ['🔑 踏み台 (nx-jump) にあなたの公開鍵を入れて、立て直しています…', '30 秒ほど。ルータは動いたままです。nx-jump が立ち上がったら読み始めます。'],
-    nokey: ['🔑 踏み台 (nx-jump) にまだ鍵がありません', '設定が <your public key> のままです。NX_JUMP_KEY=<秘密鍵のファイル> (隣に .pub) を設定して cml-xray を起動し直すか、CML で nx-jump に公開鍵を貼ってください。'],
-    nopub: ['🔑 踏み台 (nx-jump) にまだ鍵がありません', 'NX_JUMP_KEY の隣に .pub がありません。置いて cml-xray を起動し直すか、CML で nx-jump に公開鍵を貼ってください。'],
-    badpub: ['🔑 踏み台 (nx-jump) にまだ鍵がありません', 'NX_JUMP_KEY の隣の .pub が公開鍵の 1 行ではありません。nx-jump はそのままにしました。'],
-    stopped: ['🔑 踏み台 (nx-jump) に鍵を入れました', 'nx-jump は止まっています。CML で起動すると、立ち上がった後にルータを読みます。'],
-    error: ['🔑 踏み台 (nx-jump) に鍵を入れられませんでした', 'CML で nx-jump に公開鍵を貼ってください。理由: '],
-    revived: ['🔁 踏み台 (nx-jump) に届かないので、cml-xray が起こし直しました', '3 分間どのルータも読めませんでした。ルータは動いたままです。nx-jump が立ち上がったら (1 分ほど) また読みます。起こし直すのは 1 時間に 1 回までです。'] }
+  ja: { putting: ['🔑 中継ノード (nx-jump) にあなたの公開鍵を入れて、作り直しています…', '30 秒ほど。ルータは動いたままです。nx-jump が立ち上がったら状態の取得を始めます。'],
+    nokey: ['🔑 中継ノード (nx-jump) にまだ鍵がありません', '設定が <your public key> のままです。NX_JUMP_KEY=<秘密鍵のファイル> (隣に .pub) を設定して cml-xray を起動し直すか、CML で nx-jump に公開鍵を貼ってください。'],
+    nopub: ['🔑 中継ノード (nx-jump) にまだ鍵がありません', 'NX_JUMP_KEY の隣に .pub がありません。置いて cml-xray を起動し直すか、CML で nx-jump に公開鍵を貼ってください。'],
+    badpub: ['🔑 中継ノード (nx-jump) にまだ鍵がありません', 'NX_JUMP_KEY の隣の .pub が公開鍵の 1 行ではありません。nx-jump はそのままにしました。'],
+    stopped: ['🔑 中継ノード (nx-jump) に鍵を入れました', 'nx-jump は止まっています。CML で起動すると、立ち上がった後にルータの状態を取得します。'],
+    error: ['🔑 中継ノード (nx-jump) に鍵を入れられませんでした', 'CML で nx-jump に公開鍵を貼ってください。理由: '],
+    revived: ['🔁 中継ノード (nx-jump) に届かないので、cml-xray が再起動しました', '3 分間どのルータの状態も取得できませんでした。ルータは動いたままです。nx-jump が立ち上がったら (1 分ほど) また取得します。再起動は 1 時間に 1 回までです。'] }
 };
 var JUMP_JS = '<script>(function(){var W=' + JSON.stringify(JUMP_WORDS).replace(/</g, '\\u003c') + ',box=null;' +
   'var L=function(){try{return (localStorage.getItem("nx-lang")||"en")==="ja"?"ja":"en";}catch(e){return "en";}};' +

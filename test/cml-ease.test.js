@@ -214,8 +214,8 @@ test('the restart note on the page: Japanese when the page language is Japanese,
     return box;
   };
   var ja = run('ja'), en = run(null);
-  assert.ok(/踏み台 \(nx-jump\) に届かないので、cml-xray が起こし直しました/.test(ja.children[0].textContent), ja.children[0].textContent);
-  assert.ok(/1 時間に 1 回まで/.test(ja.children[1].textContent));
+  assert.ok(/中継ノード \(nx-jump\) に届かないので、cml-xray が再起動しました/.test(ja.children[0].textContent), ja.children[0].textContent);
+  assert.ok(/再起動は 1 時間に 1 回まで/.test(ja.children[1].textContent));
   assert.ok(/could not be reached, so cml-xray restarted it/.test(en.children[0].textContent));
   assert.strictEqual(ja.style.display, 'flex');
 });

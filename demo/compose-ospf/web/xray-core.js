@@ -3591,7 +3591,7 @@ function _xrayDiffLines(s) {
   try { res = node ? window.xrayDiff.changeLines(window.LIVE_STATES, node, ja ? "ja" : "en") : null; } catch (_e) { return []; }
   var btn = function (fn, label, tip) { return '<span style="cursor:pointer;text-decoration:underline dotted;color:#7facc9" onclick="window.' + fn + ' && window.' + fn + '()"' + (tip ? ' title="' + tip + '"' : "") + ">" + label + "</span>"; };
   /* nx_diff_words (v1.9.3): "remember the state before the change / snapshot" + a tooltip that says what is kept and that nothing is saved */
-  var tip = ja ? "押すと各ルータの今の状態を覚えます (この頁を開いている間だけ・どこにも保存しません)。設定を変えてここに戻ると、このルータで変わった所が出ます。"
+  var tip = ja ? "押すと各ルータの今の状態を覚えます (このページを開いている間だけ・どこにも保存しません)。設定を変えてここに戻ると、このルータで変わった所が出ます。"
     : "Remembers every router's state now (only while this page is open; nothing is saved). Change the config and come back: this router's changes show here.";
   if (!res) return [{ cls: "re-diff-keep", style: "color:#7facc9", text: btn("_xrayDiffKeep", ja ? "◎ 変更前の状態を覚える (設定を変えたら差が出ます)" : "◎ Snapshot the state now (change the config, then see the diff)", tip) }];
   var t = res.at, hh = ("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2) + ":" + ("0" + t.getSeconds()).slice(-2);

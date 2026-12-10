@@ -16,7 +16,7 @@
       changes: 'Changed from the scene before (worked out by network-xray)', more: 'and {n} more',
       noState: ' has no state in this scene.', noLinks: ' has no links to inspect.', peers: ' neighbors — inspect peer-pair:', has: ' has ' },
     ja: { kicker: 'X-Ray Walkthrough', prev: '← 前へ', next: '次へ →', play: '▶ 再生', pause: '⏸ 止める', scene: '段',
-      note: '札 (実測・解答例 など) は作った人の申告で、確かめた物ではありません。',
+      note: 'ラベル (実測・解答例 など) は作った人の申告で、確かめた物ではありません。',
       src: { observed: '実測', 'observed-unsettled': '実測 (落ち着く前)', 'answer-example': '解答例', illustrative: '説明用', unknown: '出所不明' },
       changes: '前の段からの差 (network-xray が出した物)', more: 'ほか {n} 件',
       noState: ' はこの段に状態がありません。', noLinks: ' には見るリンクがありません。', peers: ' 台と隣り合う — 見る組:', has: ' は ' },
