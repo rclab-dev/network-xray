@@ -587,8 +587,11 @@
   // For a language-neutral standalone library, relabel it to English. (the full product is unaffected —
   // it doesn't use this facade.) Idempotent; safe to call whenever the cylinder (re)renders.
   function _relabelClose() {
+    /* nx_close_lang (v1.9.3): English, or Japanese on a Japanese page (html lang / the page's switch) */
+    var ja = (document.documentElement.getAttribute('lang') || '') === 'ja' || window._xrayLang === 'ja';
+    var label = '&#10005; <span class="xfc-t">' + (ja ? '閉じる' : 'Close') + '</span>';
     var btns = document.querySelectorAll('.xray-focus-close');
-    for (var i = 0; i < btns.length; i++) btns[i].innerHTML = '&#10005; Close';
+    for (var i = 0; i < btns.length; i++) if (btns[i].innerHTML !== label) btns[i].innerHTML = label;
   }
 
   // --- i18n: translate the engine's remaining built-in Japanese UI to English at runtime.

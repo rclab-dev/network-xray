@@ -6249,7 +6249,7 @@ function xrayRenderDeepEngine(config, activeTargetId) {
   var isTriangle = (config.topology_type === "triangle" || _xrayIsDualLinkApexLayout(config)) && otherNodes.length >= 2;
   var leftNode = isTriangle ? otherNodes[0] : null;
   var rightNode = isTriangle ? otherNodes[1] : null;
-  var html = '<button class="xray-focus-close" onclick="closeXrayDeep()">&#10005; Close</button>';
+  var html = '<button class="xray-focus-close" onclick="closeXrayDeep()">&#10005; <span class="xfc-t">' + (_xrayOspfIfJa() ? "閉じる" : "Close") + '</span></button>';   /* nx_close_lang (v1.9.3): the page language */
   html += '<svg class="de-box-svg" viewBox="0 0 1200 700" preserveAspectRatio="none">';
   html += '<rect x="200" y="140" width="800" height="420" stroke="rgba(57,255,20,0.2)" stroke-width="1.5" fill="none"/>';
   html += '<line x1="20" y1="10" x2="200" y2="140" stroke="rgba(57,255,20,0.22)" stroke-width="1"/>';
@@ -12311,6 +12311,7 @@ function _xrayUnifiedMount(config) {
       var t = document.getElementById("xray-deep-mode-toggle");
       if (t) t.textContent = _modeLabel(xrayDeepMode());
       try { _xrayHintWinRelabel(); } catch (_e) {}
+      try { [].forEach.call(document.querySelectorAll(".xray-focus-close .xfc-t"), function (t) { t.textContent = _xrayOspfIfJa() ? "閉じる" : "Close"; }); } catch (_e4) {}   /* nx_close_lang */
       try {   /* the "Powered by" link carries the page language too */
         [].forEach.call(document.querySelectorAll('a[href^="' + _RCL_FB_BADGE_HREF + '"]'), function (a) { a.href = _RCL_FB_BADGE_HREF + "&lang=" + (_xrayOspfIfJa() ? "ja" : "en"); });
       } catch (_e3) {}

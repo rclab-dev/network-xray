@@ -31,6 +31,8 @@
 <link rel="stylesheet" href="static/css/tailwind.css">
 <link rel="stylesheet" href="static/css/next.css">
 <style>
+  /* nx_tip_lang (v1.9.3): the node tooltip line follows the page language (html lang) */
+  .nx-tip-hint::after{content:"click to X-Ray inside \2193"}html[lang="ja"] .nx-tip-hint::after{content:"\62BC\3059\3068\30EB\30FC\30BF\306E\4E2D\3092  X-Ray \3067\898B\308B  \2193"}
   html,body{margin:0;background:#0f1318;color:#e8ecf0;font-family:-apple-system,Segoe UI,Roboto,sans-serif}
   /* DeepDive chrome accent = X-Ray cyan. The engine's xrayApplyTheme() sets --rc-accent inline
      (green) on each apply; an author !important rule beats that inline value so the accent reads
@@ -522,7 +524,7 @@ window.__initNeXtOverview = function (data) {
     properties: { node:{}, topology:{} },
     view: { tag:'div', props:{'class':'bg-white text-sm whitespace-nowrap p-1'},
       content:[ {tag:'div', content:'{#node.model.name}', props:{'class':'font-bold text-black text-center uppercase'}},
-                {tag:'div', content:'click to X-Ray inside ↓', props:{'class':'text-center text-[#0386d2] text-xs pt-1'}} ] }
+                {tag:'div', content:'', props:{'class':'nx-tip-hint text-center text-[#0386d2] text-xs pt-1'}} ] }   /* nx_tip_lang: the words come from CSS by the page language */
   });
 
   var topo = new nx.graphic.Topology({
