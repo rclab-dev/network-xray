@@ -1442,6 +1442,7 @@ function runSetup() {
     });
   }).then(function () {
     log('next: start your lab in CML, then: node cml-xray.js --check --lab "<its title>"  and  node cml-xray.js --lab "<its title>"');
+    log('      to hand out a lab of your own instead: node scripts/cml-pack.js mgmt first (no CML needed for that step) - docs/cml-pack.md');
   }, function (e) { console.error('!! ' + e.message); process.exitCode = 1; });
 }
 var SAFE_HOSTLIKE = /^[A-Za-z0-9.:\[\]-]{1,253}$/;

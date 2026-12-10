@@ -358,6 +358,7 @@ test('the handout README: --setup first, PowerShell too, the nx_jump key; a Japa
   var ja = pack.readme({ title_en: 'T', problem_en: 'P', title_ja: '題', problem_ja: '問題文' }, meta, false, 'ja');
   assert.ok(/^\[English\]\(README\.md\)\n\n# 題\n\n問題文\n/.test(ja));
   assert.ok(/## CML だけで解く/.test(ja) && /CML のパスワードを聞かれます/.test(ja));
+  assert.ok(!/this folder|# once|the key --setup makes/.test(ja) && /--problem <このフォルダ>\/problem\.json/.test(ja) && /# 1 回だけ/.test(ja), 'no English notes left in the Japanese README');
   var w = packWithStates(), probFile = path.join(w.out, 'problem.json');
   w.cp.spawnSync(process.execPath, [w.script, 'check', w.out]);
   var prob = JSON.parse(fs.readFileSync(probFile, 'utf8'));

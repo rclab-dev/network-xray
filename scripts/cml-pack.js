@@ -579,7 +579,7 @@ function readme(prob, meta, withSolved, lang) {
     solved: '`solved/lab.yaml` is the solved lab (the answer).', foot: 'Made with network-xray\'s cml-pack. Not affiliated with or endorsed by Cisco. Cisco, CML and IOS are trademarks of Cisco Systems, Inc. No CML or IOS image is included.',
     user: '<the lab user>', pass: '<its password>', host: '<your CML address, like 192.0.2.10 - no https:// and no />', cuser: '<your CML user, like admin>', cpass: '<its password>'
   };
-  const run = 'node cml-xray.js --lab "' + t + '" --problem <this folder>/problem.json';
+  const run = 'node cml-xray.js --lab "' + t + '" --problem ' + (ja ? '<このフォルダ>' : '<this folder>') + '/problem.json';
   const L = [];
   if (lang === 'en' || lang === 'ja') L.push(W.other, '');
   L.push('# ' + title, '', text, '', W.plain, '', W.p1, W.p2, '', W.xr, '', W.ph, '', W.x1, W.x2, '',
@@ -588,8 +588,8 @@ function readme(prob, meta, withSolved, lang) {
     '# PowerShell', '$env:NX_IOS_USER=\'' + W.user + '\'; $env:NX_IOS_PASSWORD=\'' + W.pass + '\'', '```', '');
   L.push('<details><summary>' + W.env + '</summary>', '', '```bash', '# bash / zsh',
     'export CML_HOST=' + W.host + ' CML_USER=' + W.cuser + ' CML_PASSWORD=\'' + W.cpass + '\'',
-    'export NX_JUMP_KEY=~/.ssh/nx_jump                # the key --setup makes; its .pub goes into nx-jump',
-    'node cml-xray.js --save-cert cml.pem              # once', 'export CML_CA_FILE=cml.pem', run, '```', '',
+    'export NX_JUMP_KEY=~/.ssh/nx_jump                # ' + (ja ? '--setup が作った鍵 (横の .pub を nx-jump に入れます)' : 'the key --setup makes; its .pub goes into nx-jump'),
+    'node cml-xray.js --save-cert cml.pem              # ' + (ja ? '1 回だけ' : 'once'), 'export CML_CA_FILE=cml.pem', run, '```', '',
     '```powershell', '# PowerShell', '$env:CML_HOST=\'' + W.host + '\'; $env:CML_USER=\'' + W.cuser + '\'; $env:CML_PASSWORD=\'' + W.cpass + '\'',
     '$env:NX_JUMP_KEY="$HOME\\.ssh\\nx_jump"', 'node cml-xray.js --save-cert cml.pem', '$env:CML_CA_FILE=\'cml.pem\'', run, '```', '', '</details>', '',
     W.x3, W.x4, '', W.nodes, '');
