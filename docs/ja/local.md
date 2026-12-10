@@ -3,13 +3,13 @@
 # 完全にローカルで: クラウド無し、またはネット無し
 
 rclab-dev/network-xray そのものは、どこにも何も送りません (テレメトリも、アクセス解析も、アカウントもありません)。通信する先は
-[network.md](network.md) に全部並べています。この頁は、もう半分の話です。ラボについて AI に聞く時、AI に見せたラボのデータと
+[network.md](network.md) に全部並べています。このページは、もう半分の話です。ラボについて AI に聞く時、AI に見せたラボのデータと
 答えは、その AI が動いている所へ行きます。全部を手元に置くなら、AI も手元で動かします。
 
 ## もう手元で済んでいる物
 
-- **頁**は、自分で起こした画面のサーバ (`./xray.sh`・コンテナ・`containerlab graph`) が出し、既定で `127.0.0.1` で待ちます。
-  頁の中に、ほかの機械へ届く物はありません。
+- **ページ**は、自分で起こした画面のサーバ (`./xray.sh`・コンテナ・`containerlab graph`) が出し、既定で `127.0.0.1` で待ちます。
+  ページの中に、ほかの機械へ届く物はありません。
 - **collector** は `docker exec` (FRR / SR Linux) か SSH (Cisco IOS-XE) でルータを読み、手元に `xray-states.js` を書きます。
 - **MCP のサーバ** (`scripts/xray-mcp.js`、または `docker run -i … ghcr.io/rclab-dev/network-xray:1 mcp`) は、クライアントと stdio で
   話し、`--path` のフォルダの下の状態のファイルだけを読みます。ネットにはつなぎません。[mcp.md](mcp.md) を見てください。
@@ -36,7 +36,7 @@ MCP のクライアントなら、同じ形で動くはずです。出来合い�
 (hello / dead のタイマー・area・passive・local preference) は当たりやすく、無い設定や filter (route-map・prefix-list) は
 当たりにくい結果でした。大きなモデルの方がずっと当たるので、手元の小さなモデルの答えは、確かめる手がかりとして読んでください。
 
-**絵。** 手元のクライアントの多くは MCP Apps (答えの下の絵・[mcp.md](mcp.md)) を出せません。同じ絵は、ブラウザで `127.0.0.1` の頁を
+**絵。** 手元のクライアントの多くは MCP Apps (答えの下の絵・[mcp.md](mcp.md)) を出せません。同じ絵は、ブラウザで `127.0.0.1` のページを
 開けば見られます。
 
 ## ネットにつながっていない機械 (air-gapped)
@@ -46,6 +46,6 @@ MCP のクライアントなら、同じ形で動くはずです。出来合い�
 - **または Docker イメージ:** `docker pull ghcr.io/rclab-dev/network-xray:1` → `docker save ghcr.io/rclab-dev/network-xray:1 -o network-xray.tar` →
   ファイルを持ち込み → `docker load -i network-xray.tar`。同じイメージか、両方の機械で
   `docker image inspect --format '{{.Id}}' ghcr.io/rclab-dev/network-xray:1` を比べてください。
-- **リンク:** README・頁・`problem.json` には普通のリンク (GitHub・RFC・DeepDive の「Powered by RCL」) があります。押さなければ何も
+- **リンク:** README・ページ・`problem.json` には普通のリンク (GitHub・RFC・DeepDive の「Powered by RCL」) があります。押さなければ何も
   しません。ネットが無ければ、押しても開かないだけです。
 - **ラボのイメージ** (FRR・SR Linux …) は、いつもの所から持ってきて、同じ形 (`docker save` / `docker load`) で持ち込みます。

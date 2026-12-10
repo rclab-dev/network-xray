@@ -6,26 +6,26 @@ Cisco CML で障害を仕込んだラボと、直した版のラボがあれば�
 
 [English](../cml-pack.md)
 
-**はじめに: 下の命令の読み方。** `<...>` は自分の値に置き換える目印です。`< >` ごと消して書き、前後の `'` は残します。
+**はじめに: 下のコマンドの読み方。** `<...>` は自分の値に置き換える目印です。`< >` ごと消して書き、前後の `'` は残します。
 `CML_HOST` は IP アドレスだけ (`192.0.2.10` の形・`https://` や `/` は付けない) です。
 
 ```bash
 export CML_HOST=<CML の IP アドレス>          # 例 192.0.2.10
 export CML_USER=<CML のユーザ名>              # 例 admin
-export CML_PASSWORD='<そのパスワード>'        # ' で囲む・道具の命令の行には書かない
+export CML_PASSWORD='<そのパスワード>'        # ' で囲む・ツールのコマンドラインには書かない
 ```
 
 または `node cml-xray.js --setup` を 1 回: IP アドレスとユーザを聞き、CML の証明書を残し、鍵を作ります。あとで聞かれるのはパスワードだけです (残しません)。
 `snapshot` は先に `node cml-xray.js --check` を打ち、直す所を言います。
 
-Node.js 18 以上と network-xray (`git clone https://github.com/rclab-dev/network-xray.git`) が要ります。命令は network-xray のフォルダで打ちます。
+Node.js 18 以上と network-xray (`git clone https://github.com/rclab-dev/network-xray.git`) が要ります。コマンドは network-xray のフォルダで打ちます。
 
 ## 4 つのステップ
 
 ```bash
 node scripts/cml-pack.js mgmt     broken.yaml solved.yaml --out mylab     # 1. 管理用ネットワークを足す (ファイルだけ)
-node scripts/cml-pack.js snapshot mylab --as broken --lab "<壊れた版の題>"   # 2. 壊れた版を 1 回読む
-node scripts/cml-pack.js snapshot mylab --as solved --lab "<直した版の題>"   #    直した版も
+node scripts/cml-pack.js snapshot mylab --as broken --lab "<壊れた版のラボ名>"   # 2. 壊れた版を 1 回読む
+node scripts/cml-pack.js snapshot mylab --as solved --lab "<直した版のラボ名>"   #    直した版も
 node scripts/cml-pack.js check    mylab                                    # 3. 答え合わせの条件 (problem.json)
 node scripts/cml-pack.js build    mylab --out mylab-handout                # 4. 配るフォルダ
 ```
@@ -41,7 +41,7 @@ X-Ray 用の中継ノード `nx-jump` (ジャンプホスト・Alpine・あな�
 
 止まる時 (理由を 1 行で出します): ルータが既に `MGMT` という VRF を使っている・2 つのファイルが同じラボでない・CML-Free の台数を超える
 (CML 2.11 から ネットワーク機器 5 台。2.10 までは nx-jump 込みで 5 台 = `--cml 2.10`。有料の CML は `--max-nodes`)。
-あなたの直しで変わった設定の行も、ルータごとに出します。
+あなたが直した設定の行も、ルータごとに出します。
 
 **2. snapshot。** `mylab/broken.yaml` を CML に取り込んで Start し、1 つ目の `snapshot` を打ちます。全部のルータが読めて経路が 30 秒変わらなくなるまで
 cml-xray を動かし、その状態を `mylab/states/broken.js` に残して自分で止まります。
@@ -49,9 +49,9 @@ cml-xray を動かし、その状態を `mylab/states/broken.js` に残して自
 `NX_JUMP_KEY` に秘密鍵のファイル (横に `.pub`) を入れておけば、cml-xray が公開鍵を nx-jump に入れます。証明書 (`--save-cert` を 1 回 → `CML_CA_FILE`) は
 README の「Cisco CML2」を見てください。
 
-**3. check。** SolvedKit が 2 つの状態を比べ、壊れた版で外れて直した版で当たる条件を `mylab/problem.json` に書きます。あなたの直しで変わったルータから始めます。
-「どう覚えたか」より「どこへ流れるか (ルーティング表)」を先に選び、BGP の道は次の行き先 (next hop) で名指しするので、別の正しい直し方
-(local preference の代わりに prepend 等) でも ✓ になります。`problem.json` に題と問題文 (`title_ja` / `problem_ja`・英語なら `_en`) を書き、
+**3. check。** SolvedKit が 2 つの状態を比べ、壊れた版で外れて直した版で当たる条件を `mylab/problem.json` に書きます。あなたが設定を直したルータから始めます。
+「どう覚えたか」より「どこへ流れるか (ルーティング表)」を先に選び、BGP の経路は next hop で名指しするので、別の正しい直し方
+(local preference の代わりに prepend 等) でも ✓ になります。`problem.json` にタイトルと問題文 (`title_ja` / `problem_ja`・英語なら `_en`) を書き、
 直したら `check` を打ち直します。条件そのものの直し方: [SolvedKit の判定を直す](solvedkit.md)。
 
 **4. build。** 1 つのフォルダ:
@@ -59,12 +59,12 @@ README の「Cisco CML2」を見てください。
 | ファイル | 何のため |
 |---|---|
 | `lab.yaml` | 管理用ネットワーク入りの壊れた版 = network-xray で解く |
-| `lab-plain.yaml` | あなたが作ったままの壊れた版 (題は `<題>-plain`) = CML だけで解く・LAN への接続なし |
+| `lab-plain.yaml` | あなたが作ったままの壊れた版 (ラボ名は `<ラボ名>-plain`) = CML だけで解く・LAN への接続なし |
 | `problem.json` | 問題文と答え合わせの条件 (network-xray がバナーと ✓ Solved を出す) |
 | `README.md` | 解き方 (2 通り) |
 | `solved/lab.yaml` | `--with-solved` の時だけ = 答え |
 
-本物の SSH 公開鍵がラボのファイルに入っている (鍵は受け取る人が自分のを入れる)・題か問題文が空・条件が 2 つのラボを見分けない、のどれかなら `build` は止まります。
+本物の SSH 公開鍵がラボのファイルに入っている (鍵は受け取る人が自分のを入れる)・タイトルか問題文が空・条件が 2 つのラボを見分けない、のどれかなら `build` は止まります。
 
 ## 空のラボから始める
 
@@ -74,7 +74,7 @@ r1 の管理の行を次の番号で写します。これらのノード無し�
 ## しないこと
 
 - CML や IOS のイメージは入れません (ラボのファイルはノードの種類の名前だけ)。受け取る人は自分の CML が要ります (CML-Free で動きます)。
-- CML の中のあなたのラボは変えません。`mgmt` と `build` はファイルだけ、`snapshot` は読むだけ (show の命令と API の GET) で、変えるのは cml-xray と同じく nx-jump の鍵の 1 行だけです。
+- CML の中のあなたのラボは変えません。`mgmt` と `build` はファイルだけ、`snapshot` は読むだけ (show のコマンドと API の GET) で、変えるのは cml-xray と同じく nx-jump の鍵の 1 行だけです。
 - network-xray が読むのは IOS のノード (`iol-xe`・`ioll2-xe`・`iosv`・`iosvl2`・`csr1000v`・`cat8000v`) です。ほかは描くだけで読みません。
 
 Cisco とは関係がなく、Cisco の承認も受けていません。Cisco・CML・IOS は Cisco Systems, Inc. の商標です。

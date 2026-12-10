@@ -536,7 +536,7 @@ OSPF の値・BGP のネイバー・経路)・`requirement` (check の条件が�
 だけで、どちらが勝つかは言いません。route-map の行は案の中の `neighbor … route-map … in` の行で、または collector を `--policy-config` で動かした時だけ running-config で、ネイバーに結びます (既定では状態に running-config の文は入りません)。文の要件はそのまま返し、読み解きません。
 `problem` を渡すと `checks` に check の条件が全部並び、`met_now` (今の状態で満たすか) と `lines` (その条件に結び付いた案の行) が付きます
 (行の無い条件 = 道具の見る限り案が届いていない条件)。コマンドでは `scripts/xray-plan.js <state> <router>
-<lines.txt|-> [--problem p] [--requirements 文] [--format table]`、静的な頁には `scripts/xray-render.js ... --plan <lines.txt>`。
+<lines.txt|-> [--problem p] [--requirements 文] [--format table]`、静的なページには `scripts/xray-render.js ... --plan <lines.txt>`。
 
 どれにも結び付かない行は、状態から言える時に `because` に理由が入ります: データに無い IF 名 (ある名前を添えて)・
 ルータのどのサブネットにも入らないネットワークやネクストホップ (サブネットを添えて)・読めない行の頭の語 (別の `router` の
@@ -551,7 +551,7 @@ OSPF の値・BGP のネイバー・経路)・`requirement` (check の条件が�
 
 ### check_run と check_verify (SolvedKit)
 
-頁の ✓ Solved と同じ決まりで、保存した state を判定します ([docs/problem-format.md](../problem-format.md#check-a-lab-without-the-page-solvedkit))。
+ページの ✓ Solved と同じ決まりで、保存した state を判定します ([docs/problem-format.md](../problem-format.md#check-a-lab-without-the-page-solvedkit))。
 `problem` はラボの problem.json か、それがあるフォルダ。state は `lab_state` と同じ入力です。
 `check_run` は `status` を `solved`・`not_solved`・`cannot_judge` (check が無い・check の中のルータが state に無いか読めない =
 `reason` にどれか) で返し、`results` に条件ごとの結果 (`ok`: true / false / 判定できない時は null) を返します。

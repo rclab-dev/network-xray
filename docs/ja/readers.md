@@ -3,7 +3,7 @@
 *[English](../readers.md) | 日本語*
 
 network-xray は、渡された **ルータごとの状態** ([DATA-CONTRACT.md §4](../../DATA-CONTRACT.md#4-state--router-state-snapshot--状態スナップショット) の `state`) を描きます。
-頁・DeepDive・`scripts/xray-query.js`・MCP サーバは、その状態がどこから来たかを見ません。**読み取り部品** は、何か
+ページ・DeepDive・`scripts/xray-query.js`・MCP サーバは、その状態がどこから来たかを見ません。**読み取り部品** は、何か
 (CLI の出力・gNMI・機器台帳・ほかの道具が解析したデータ) を読んで、その状態を書く小さなプログラムです。
 
 この repository の読み取り部品 (FRR・Nokia SR Linux・Cisco IOS-XE・Cisco Genie の解析済み JSON を読む `genie-to-xray.js`)
@@ -27,15 +27,15 @@ window.LIVE_STATES = { "r1": { "target_node": "r1", "interfaces": [ ... ], ... }
   static (§4.5)・リンク (§4.6) は、読める物だけ足します。**読めない欄は推測で埋めずに省きます**: 無い欄は「読めていない」と表示されます。
 - **各欄の出どころ** (FRR と Cisco IOS) は [DATA-CONTRACT.md §6](../../DATA-CONTRACT.md#6-bring-your-own-data--自分のデータで使う) にあります。
 
-**確かめ方.** この repository の clone で 2 つの命令:
+**確かめ方.** この repository の clone で 2 つのコマンド:
 
 ```
 node scripts/validate-states.js <書いたフォルダ>        # 形 (docs/dev/states-schema.json)・終了コード 0 = 正しい
 node scripts/xray-query.js state <書いたフォルダ>        # その状態から network-xray が読む物 (と食い違い)
 ```
 
-両方が動けば、グラフの頁・DeepDive・MCP の道具がそのフォルダを使えます (MCP の道具と `xray-query.js` には `path` に
-フォルダを渡す・グラフの頁は `genie-to-xray.js --out` の出力と同じ使い方 = [README の Cisco pyATS / Genie の節](../../README.md#from-cisco-pyats--genie-output))。
+両方が動けば、グラフのページ・DeepDive・MCP の道具がそのフォルダを使えます (MCP の道具と `xray-query.js` には `path` に
+フォルダを渡す・グラフのページは `genie-to-xray.js --out` の出力と同じ使い方 = [README の Cisco pyATS / Genie の節](../../README.md#from-cisco-pyats--genie-output))。
 
 **始めの見本.**
 

@@ -16,7 +16,7 @@ flowchart LR
   A["作る人: ラボ・壊れた版・直した版"] -->|check を自分で書く| P
   A -->|"書き方に悩む"| S["SolvedKit (道具): 2 つの状態から suggest・init・verify"]
   S -->|problem.json の check| P["HandsOn Pack (形): ラボ + problem.json"]
-  P --> L["解く人: 頁に問題・解けたら ✓ Solved"]
+  P --> L["解く人: ページに問題・解けたら ✓ Solved"]
   S -.->|"単体でも: 提出の後に主催側が check run"| R["check run"]
 ```
 
@@ -55,9 +55,9 @@ SolvedKit は、ネットワークの問題と解答はできたが「このラ�
 **✓ Solved** を出します ([problem-format.md](problem-format.md))。採点の台本や CI でも、同じ check を `check run` で使えます。
 
 - 壊れた版と直した版、2 つの保存した状態から check を**提案**します。何を入れるかを決めるのは作る人です。
-- 保存した状態の上で check を、頁と同じ決まりで**判定**し、check が壊れたラボと直したラボを見分けられるかを言います。
+- 保存した状態の上で check を、ページと同じ決まりで**判定**し、check が壊れたラボと直したラボを見分けられるかを言います。
 - **読むだけ**です。ルータにログインせず、ラボを変えず、動いているラボも要りません。要るのは Node と状態のファイルだけです。
-- 解いた人の**やり方は採点しません**。打った命令ではなく、最後にネットワークがどうなっているかを見ます。
+- 解いた人の**やり方は採点しません**。打ったコマンドではなく、最後にネットワークがどうなっているかを見ます。
 - 正しい答えを**全部は見つけません**。直した版の状態 1 つは、解き方の 1 つを示すだけです
   ([4 章](#4-なぜ-backup-の条件を入れるかなぜ解き方を縛らないか))。
 
@@ -70,7 +70,7 @@ Cisco CML のラボの IOS のノード (`iol-xe`・`ioll2-xe`・`iosv`・`iosvl
 
 ## 2. はじめての 5 分
 
-**始める前に。** 要るのは Node 18 以上 (`node -v`) と network-xray の写しです。この手引きの命令は全部 network-xray の
+**始める前に。** 要るのは Node 18 以上 (`node -v`) と network-xray の写しです。この手引きのコマンドは全部 network-xray の
 フォルダで打ちます:
 
 ```
@@ -199,9 +199,9 @@ backup の行は壊れた版と直した版を見分けません (TELLS `no`)。
 変更をしないまま AS 65002 経由が best になります。backup の条件があれば古い経路が残っている必要があるので、
 「古い経路もまだ使えるのに、r1 が新しい経路を選んでいる」時だけ解けたことになります。
 
-一方で、check は解き方を 1 つに縛りません。どの命令でそうしたかではなく、ネットワークがどうなっているかを言うので、
+一方で、check は解き方を 1 つに縛りません。どのコマンドでそうしたかではなく、ネットワークがどうなっているかを言うので、
 q21 なら r2 からの経路の Local Preference を上げる、r3 経由の道を長くする (AS path prepend)、ほかの方法で r1 に r2 を
-選ばせる (r3 は予備に残す)、のどれでも解けたことになります。BGP の道を、ほかの道と見分けられる時は next hop で名指し
+選ばせる (r3 は予備に残す)、のどれでも解けたことになります。BGP の経路を、ほかの経路と見分けられる時は next hop で名指し
 するのもそのためです (prepend は r3 経由の道の AS path を変えますが、next hop は変えません)。
 
 経路をどう学んだか (`protocol`。例 `ospf` か `bgp`) は、既定では提案の check に入れません。直したことでそれが
@@ -227,8 +227,8 @@ q21 なら r2 からの経路の Local Preference を上げる、r3 経由の道
 
 **流れ。**
 
-1. ラボを立て、問題として出す形に壊します。頁が壊れた状態を見せたら保存: `./xray.sh snapshot broken` (image か netlab なら `--url http://localhost:8600` を足す)。
-2. 解く人がするだろうやり方で直します。頁が変化を見せるまで待ち (BGP や OSPF は落ち着くまで数十秒かかることがあります)、
+1. ラボを立て、問題として出す形に壊します。ページが壊れた状態を見せたら保存: `./xray.sh snapshot broken` (image か netlab なら `--url http://localhost:8600` を足す)。
+2. 解く人がするだろうやり方で直します。ページが変化を見せるまで待ち (BGP や OSPF は落ち着くまで数十秒かかることがあります)、
    `./xray.sh snapshot solved` で保存します。
 3. `node scripts/xray-query.js check suggest broken.js solved.js --format table`。問題と関係の無い所までラボが変わる時は、
    ルータと宛先から始めます: `--focus r1 --prefix 8.8.8.0/24`。
@@ -248,19 +248,19 @@ export CML_HOST=<CML のアドレス> CML_USER=<CML のユーザ> CML_PASSWORD=<
 export NX_IOS_USER=admin NX_IOS_PASSWORD=<ルータのパスワード>
 node cml-xray.js --save-cert cml.pem      # 1 回だけ
 export CML_CA_FILE=cml.pem
-node cml-xray.js --lab "<CML でのラボの題>"
+node cml-xray.js --lab "<CML でのラボ名>"
 ```
 
 動いている間、状態は `cml-view/xray-states.js` (`--out` のフォルダ) です。CML でラボを壊し、http://127.0.0.1:8710/ の
-頁に出たら `cp cml-view/xray-states.js broken.js`。直して待ち、`cp cml-view/xray-states.js solved.js`。あとは上と同じです。
+ページに出たら `cp cml-view/xray-states.js broken.js`。直して待ち、`cp cml-view/xray-states.js solved.js`。あとは上と同じです。
 
 **解く人に見える物。** problem.json をラボのトポロジーのファイル (`<lab>.clab.yml`) の隣に置きます。解く人は network-xray
 でラボを立て (`./xray.sh <lab>.clab.yml` か image)、図の上に題と問題を見ます。check が約 10 秒成り立ち続けると
 ✓ Solved が出ます。
 
-### 頁なしで採点する (CLI か CI だけ)
+### ページなしで採点する (CLI か CI だけ)
 
-ラボを判定するのに network-xray の頁は要りません。collector と `check run` で足ります。
+ラボを判定するのに network-xray のページは要りません。collector と `check run` で足ります。
 
 **CI で。** collector は `--watch` を付けなければ、動いているラボを 1 回読みます。出力のフォルダは network-xray の
 フォルダ (そこに `xray-states.js` を書く) で、3 つ目の引数はプロトコル (`bgp`、既定は `ospf`) です。containerlab の
@@ -350,7 +350,7 @@ path・field・12 の op は [problem-format.md](problem-format.md#check) にあ
 
 | 出る文 | わけ | すること |
 |---|---|---|
-| `Suggested check: none` / `no difference between the two states (the fix changed nothing the collector reads)` | 2 つのファイルが同じ状態、または直した所が collector の取得しない (未対応の) 物 | 頁が変化を見せてから直した版を保存し直す・別々のファイルを渡したか見る |
+| `Suggested check: none` / `no difference between the two states (the fix changed nothing the collector reads)` | 2 つのファイルが同じ状態、または直した所が collector の取得しない (未対応の) 物 | ページが変化を見せてから直した版を保存し直す・別々のファイルを渡したか見る |
 | `no condition the check can use tells the broken state from the solved one - see skipped` | 変化が check の使わない種類 (設定の値・ping) | `--format json` で `skipped` を読む・その変化がもたらす経路や隣接を条件にする |
 | `the proposed check did not verify: …` | 提案した条件をまとめると、壊れた版で成り立たず直した版で成り立つ、にならなかった | コロンの後のわけを読む・`--focus` / `--prefix` を試す |
 | `Solved: cannot judge` / `cannot read r2: not in the state` | check が名指すルータが状態の中に無い | ルータの名前が違う (`node scripts/xray-query.js state <file>` で見る)、または保存した時に上がっていなかった |
@@ -364,7 +364,7 @@ path・field・12 の op は [problem-format.md](problem-format.md#check) にあ
 | `not found: …` / `no problem.json in …` | path が違う | path を見る・フォルダなら中に `problem.json` が要る |
 | `--max must be a number from 1 to 99` | `--max` が数でない | 数を渡す |
 
-**提案がおかしく見える。** いちばん多いのは、ラボが落ち着く途中で保存した状態です。頁の変化が止まってから保存し直して
+**提案がおかしく見える。** いちばん多いのは、ラボが落ち着く途中で保存した状態です。ページの変化が止まってから保存し直して
 ください。次は、問題と関係の無い所までラボが変わっている場合で、`--focus` と `--prefix` を使います。
 
 ## 8. 作る人がよく聞くこと
@@ -374,7 +374,7 @@ path・field・12 の op は [problem-format.md](problem-format.md#check) にあ
 - **BGP の無い、OSPF だけのラボは?** 使えます。条件は `routing_table` の経路と `ospf_neighbors` の隣接になります。
 - **正しい答えが複数ある問題は?** check はネットワークがどうなっているべきかに絞り、答えごとに違う所は入れません
   ([6 章](#6-problemjson-の-check-を直す) の 1)。できれば答えごとに直した版を保存して確かめてください。
-- **頁は ✓ Solved を出す前に待つ?** はい。check が成り立ち続けるのを約 10 秒待ちます。`check run` は 1 回の読みで判定します。
+- **ページは ✓ Solved を出す前に待つ?** はい。check が成り立ち続けるのを約 10 秒待ちます。`check run` は 1 回の読みで判定します。
 - **CI で使える?** 使えます。`check run` と `check verify` は 0 / 1 / 2 で終わり、要るのは Node とファイルだけです。
 - **ラボを変えたり、ルータにログインしたりする?** しません。渡されたファイルを読むだけです。
 - **`suggest` が何も見つけないのは?** 直す前と後で、network-xray が読む状態に差が出ない時です。試した中では、IPv6・BFD・

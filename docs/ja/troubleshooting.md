@@ -297,7 +297,7 @@ ExStart から先は緑 (ExStart / Exchange / Loading = 点線・Full = 実線)�
   r1 cannot be read: the container is not running (check: docker ps -a)
 ```
 
-画面には `The container is not running: nothing to read.` と出ます。しばらく応えなくなったルータでは
+画面には `The container is not running: nothing to read.` と出ます。しばらく応答しなくなったルータでは
 `  r1 cannot be read: no answer - showing its last good state as stale` と出て、画面では古い状態に
 最後に読めた時刻の印が付きます。
 
