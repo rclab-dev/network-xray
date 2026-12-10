@@ -103,3 +103,26 @@ test('--check: each failure stops there with its number and a fix line; the rest
   assert.strictEqual(lines(await cml.runCheck(checkApi(), { lab: 'q5', env: { NX_JUMP_KEY: '/k/nx' }, fs: fakeFs({ '/k/nx': 0o600 }) })), 'ok C1,ok C2,ok C3,ok C5,ok C6,ok C7,ok C8,NG C9');
   assert.ok((await cml.runCheck(checkApi({ keyIn: true }), { lab: 'q5', env: {} })).ok, 'a key already in nx-jump needs no NX_JUMP_KEY');
 });
+
+test('--setup: the places it kept fill in what the environment does not say; no password is ever taken from it', function () {
+  var fs = require('fs'), os = require('os'), path = require('path');
+  var d = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-setup-')), f = path.join(d, 'cml.json');
+  fs.writeFileSync(f, JSON.stringify({ host: '192.0.2.10', user: 'admin', ca: '/x/cml.pem', key: '/x/nx_jump', password: 'never' }));
+  var cfg = cml.loadSetup(f);
+  assert.deepStrictEqual(cml.setupEnv({}, cfg), { CML_HOST: '192.0.2.10', CML_USER: 'admin', CML_CA_FILE: '/x/cml.pem', NX_JUMP_KEY: '/x/nx_jump' });
+  assert.deepStrictEqual(cml.setupEnv({ CML_HOST: '198.51.100.1', NX_JUMP_KEY: '/mine' }, cfg), { CML_USER: 'admin', CML_CA_FILE: '/x/cml.pem' }, 'the environment wins');
+  assert.ok(!('CML_PASSWORD' in cml.setupEnv({}, cfg)), 'a password in the file is not used');
+  assert.deepStrictEqual(cml.loadSetup(path.join(d, 'none.json')), {});
+  fs.writeFileSync(f, 'not json'); assert.deepStrictEqual(cml.loadSetup(f), {});
+  assert.strictEqual(cml.cleanHost(' https://192.0.2.10/ '), '192.0.2.10');
+  assert.strictEqual(cml.cleanHost('cml.example.net/api'), 'cml.example.net');
+});
+
+test('--setup without a terminal says so and changes nothing', function () {
+  var cp = require('child_process'), path = require('path'), fs = require('fs'), os = require('os');
+  var home = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-home-'));
+  var r = cp.spawnSync(process.execPath, [path.join(__dirname, '..', 'cml-xray.js'), '--setup'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: Object.assign({}, process.env, { HOME: home, USERPROFILE: home }) });
+  assert.strictEqual(r.status, 2);
+  assert.ok(/--setup asks questions: run it at a terminal/.test(r.stderr));
+  assert.ok(!fs.existsSync(path.join(home, '.network-xray')));
+});

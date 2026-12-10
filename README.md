@@ -411,6 +411,8 @@ node cml-xray.js --lab "<the lab's title in CML>"
 ```
 Open **http://127.0.0.1:8710/**. Start the lab in CML first; the view fills in as the routers finish booting. Expect 1–3 minutes after the start before the routers can be read (each IOS router makes its SSH key while it boots); cml-xray keeps trying until they answer.
 
+**Fewer steps:** `node cml-xray.js --setup` once asks the address and the user, keeps the certificate (you compare its fingerprint) and makes the key for nx-jump; it keeps no password, and later runs ask for it when `CML_PASSWORD` is not set. `node cml-xray.js --check --lab "<title>"` then checks CML, the certificate, the login, the lab, its nodes, nx-jump and the key, one line each with a number (`[C1]`..`[C9]`) and how to fix it. Stopping the lab in CML also stops cml-xray. <!-- nx_cml_ease -->
+
 - **What it does:** reads the lab's nodes and links from the CML REST API and serves the same graph + DeepDive page as for containerlab. It also writes `xray-states.json` next to `xray-states.js` in `--out` (the same document as for containerlab, for Grafana or a script; `--no-json` turns it off).
   The IOS nodes (`iol-xe`, `ioll2-xe`, `iosv`, `iosvl2`, `csr1000v`, `cat8000v`) are read over **SSH on the lab's management network** with read-only
   `show` commands (the same reader as IOL in containerlab) every 10 s (`--interval`). Other nodes are drawn but not read.
@@ -1523,6 +1525,8 @@ export CML_CA_FILE=cml.pem                    # 以後はその証明書だけ�
 node cml-xray.js --lab "<CML でのラボのタイトル>"
 ```
 **http://127.0.0.1:8710/** を開きます。先に CML でラボを start してください。ルータが起動し終わると図が埋まっていきます。start から読めるまで 1〜3 分ほどかかります (IOS のルータは起動の時に SSH の鍵を作るため)。cml-xray は答えるまで読み直し続けます。
+
+**手数を減らす:** `node cml-xray.js --setup` を 1 回打つと、住所とユーザを聞き、証明書を残し (指紋を比べます)、nx-jump の鍵を作ります。パスワードは残さず、`CML_PASSWORD` が無ければ打つたびに聞きます。`node cml-xray.js --check --lab "<題>"` は CML・証明書・ログイン・ラボ・ノード・nx-jump・鍵 を 1 行ずつ番号 (`[C1]`〜`[C9]`) と直し方つきで確かめます。CML でラボを Stop すると cml-xray も止まります。 <!-- nx_cml_ease -->
 
 - **何をするか:** CML の REST API からラボのノードと線を読み、containerlab の時と同じ図 + DeepDive のページを配ります。`--out` の `xray-states.js` の隣に `xray-states.json` も書きます (containerlab の時と同じ物・Grafana やスクリプト向け・`--no-json` で止める)。
   IOS のノード (`iol-xe`・`ioll2-xe`・`iosv`・`iosvl2`・`csr1000v`・`cat8000v`) は **ラボの管理の網を通った SSH** で、読むだけの `show` を打って読みます

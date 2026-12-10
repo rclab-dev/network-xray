@@ -34,6 +34,10 @@
  *                          the tool waits while someone types and has a Pause button) - only when you ask for it
  *   --quiet-wait <s>       --console only: after anything you type on the console, wait this long before reading (default 60); a log that stays this long without a prompt gets one return
  *   -h, --help             this help
+ *   --setup                once, at the terminal: asks CML's address and user, keeps CML's certificate (you compare its
+ *                          fingerprint), makes a key for nx-jump (ssh-keygen; readable by you only) and writes these places to
+ *                          ~/.network-xray/cml.json - no password is kept. Later runs take them from there; the password is
+ *                          asked at the terminal when CML_PASSWORD is not set
  *   --check                check before you start, one line each with a number ([C1]..[C9]) and how to fix it: CML can be
  *                          reached, its certificate, the login, the lab (one with that title), started, its nodes up, nx-jump, your key.
  *                          Reads only; exit 0 when all pass
@@ -81,6 +85,7 @@ for (var i = 0; require.main === module && i < argv.length; i++) {   // options 
   else if (a === '--save-cert') opt.saveCert = argv[++i];   /* nx_cml_pin */
   else if (a === '--snapshot') opt.snapshot = argv[++i];   /* nx_cml_snapshot */
   else if (a === '--check') opt.check = true;   /* nx_cml_check */
+  else if (a === '--setup') opt.setup = true;   /* nx_cml_setup */
   else if (a === '--settle') opt.settle = Math.max(0, parseInt(argv[++i], 10));   /* nx_cml_snapshot */
   else if (a === '--snapshot-timeout') opt.snapTimeout = Math.max(30, parseInt(argv[++i], 10) || 900);   /* nx_cml_snapshot */
   else if (a === '--self-test') opt.selfTest = true;
@@ -1284,6 +1289,91 @@ function selfTest() {
   });
 }
 
+/* nx_cml_setup: the places --setup keeps (no secret in them) and the questions it asks */
+var SETUP_DIR = path.join(require('os').homedir(), '.network-xray'), SETUP_FILE = path.join(SETUP_DIR, 'cml.json');
+function loadSetup(file) {
+  try { var j = JSON.parse(fs.readFileSync(file || SETUP_FILE, 'utf8')); return j && typeof j === 'object' ? j : {}; } catch (e) { return {}; }
+}
+/* the environment wins; then what --setup wrote */
+function setupEnv(env, cfg) {
+  var out = {};
+  ['host', 'user', 'ca', 'key'].forEach(function (k) {
+    var e = { host: 'CML_HOST', user: 'CML_USER', ca: 'CML_CA_FILE', key: 'NX_JUMP_KEY' }[k];
+    if (!env[e] && cfg[k] && typeof cfg[k] === 'string') out[e] = cfg[k];
+  });
+  return out;
+}
+function cleanHost(h) { return String(h || '').trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, ''); }
+function ask(q, hidden) {
+  return new Promise(function (res) {
+    var rl = require('readline').createInterface({ input: process.stdin, output: process.stdout, terminal: true });
+    if (hidden) { rl._writeToOutput = function (t) { if (/\n|\r/.test(t) || t === q) rl.output.write(t); }; }
+    rl.question(q, function (a) { rl.close(); if (hidden) process.stdout.write('\n'); res(a); });
+  });
+}
+/* the certificate this PC sees for CML, as PEM, with its fingerprint (nothing is sent) */
+function peerCert(host) {
+  return new Promise(function (res, rej) {
+    var t = require('tls').connect({ host: host, port: 443, servername: /^[\d.]+$/.test(host) ? undefined : host, rejectUnauthorized: false, timeout: 15000 }, function () {
+      var c = t.getPeerCertificate(false); t.end();
+      if (!c || !c.raw) return rej(new Error('no certificate'));
+      res({ pem: '-----BEGIN CERTIFICATE-----\n' + c.raw.toString('base64').match(/.{1,64}/g).join('\n') + '\n-----END CERTIFICATE-----\n',
+        fp: c.fingerprint256, subject: c.subject, issuer: c.issuer });
+    });
+    t.on('error', rej); t.on('timeout', function () { t.destroy(new Error('no answer in 15 s')); });
+  });
+}
+function setupKey(keyFile, log) {
+  var cp = require('child_process');
+  if (fs.existsSync(keyFile) && fs.existsSync(keyFile + '.pub')) { log('key: ' + keyFile + ' (already there - kept)'); }
+  else {
+    fs.mkdirSync(path.dirname(keyFile), { recursive: true });
+    var r = cp.spawnSync('ssh-keygen', ['-t', 'ed25519', '-f', keyFile, '-N', '', '-C', 'network-xray nx-jump', '-q'], { stdio: 'inherit' });
+    if (r.status !== 0) throw new Error('ssh-keygen did not make the key (is OpenSSH installed?)');
+    log('key: made ' + keyFile + ' (and ' + keyFile + '.pub)');
+  }
+  if (process.platform === 'win32') {   // OpenSSH on Windows refuses a key others can read
+    var who = process.env.USERNAME;
+    if (who) cp.spawnSync('icacls', [keyFile, '/inheritance:r', '/grant:r', who + ':F'], { stdio: 'ignore' });
+  } else { try { fs.chmodSync(keyFile, 384); } catch (e) {} }
+}
+function runSetup() {
+  if (!process.stdin.isTTY) { console.error('!! --setup asks questions: run it at a terminal'); process.exit(2); }
+  var cfg = loadSetup(), log = console.log, host, user, cert;
+  log('network-xray, CML setup (once). Nothing secret is kept; the password is asked when you run cml-xray.');
+  return ask('CML address (like 192.0.2.10)' + (cfg.host ? ' [' + cfg.host + ']' : '') + ': ').then(function (a) {
+    host = cleanHost(a) || cfg.host;
+    if (!host || !SAFE_HOSTLIKE.test(host)) throw new Error('an address like 192.0.2.10 (no https://, no /)');
+    return ask('CML user (the one for the CML web page)' + (cfg.user ? ' [' + cfg.user + ']' : ' [admin]') + ': ');
+  }).then(function (a) {
+    user = a.trim() || cfg.user || 'admin';
+    return peerCert(host);
+  }).then(function (c) {
+    cert = c;
+    var who = function (o) { return o ? [o.CN, o.O].filter(Boolean).join(', ') : '?'; };
+    log('CML (' + host + ') shows this certificate:\n  SHA-256 ' + c.fp + '\n  for     ' + who(c.subject) + '\n  by      ' + who(c.issuer));
+    log('Compare it with CML if you can (or: "by" is CML, or a security product you run on this PC).');
+    return ask('Keep this certificate? (y/n) ');
+  }).then(function (a) {
+    if (!/^y/i.test(a.trim())) throw new Error('not kept - nothing was written');
+    fs.mkdirSync(SETUP_DIR, { recursive: true });
+    var ca = path.join(SETUP_DIR, 'cml-' + host.replace(/[^\w.-]/g, '_') + '.pem');
+    fs.writeFileSync(ca, cert.pem);
+    var key = cfg.key || path.join(require('os').homedir(), '.ssh', 'nx_jump');
+    setupKey(key, log);
+    fs.writeFileSync(SETUP_FILE, JSON.stringify({ host: host, user: user, ca: ca, key: key }, null, 2) + '\n');
+    log('wrote ' + SETUP_FILE + ' (address, user, certificate file, key file - no password)');
+    return ask('CML password for ' + user + ' (to try the login now; not kept): ', true).then(function (p) {
+      var api = apiClient(host, user, p, fs.readFileSync(ca), false);
+      return api.get('/labs').then(function (ids) { log('login: ok (' + (ids || []).length + ' labs)'); },
+        function (e) { log('login: ' + e.message + ' - the setup is kept; check the user / password'); });
+    });
+  }).then(function () {
+    log('next: start your lab in CML, then: node cml-xray.js --check --lab "<its title>"  and  node cml-xray.js --lab "<its title>"');
+  }, function (e) { console.error('!! ' + e.message); process.exitCode = 1; });
+}
+var SAFE_HOSTLIKE = /^[A-Za-z0-9.:\[\]-]{1,253}$/;
+
 /* nx_cml_check: the checks before a start, in order; a check after a failed one is not run. Each line: ok / fail, a number the
    guide's table uses, what was found and how to fix it. Reads only (API GETs and the key file). */
 var CHECK_FIX = {
@@ -1397,7 +1487,17 @@ function snapWatch(get, nodes, o, done) {   // get() -> the last states; done(er
 // ---- main ------------------------------------------------------------------------------------------------------------
 if (require.main === module && argv.indexOf('--self-test') >= 0) selfTest();
 else if (require.main === module) {
+  if (opt.setup) { runSetup(); return; }   /* nx_cml_setup */
+  Object.assign(process.env, setupEnv(process.env, loadSetup()));   /* nx_cml_setup: the places --setup kept, unless the environment says otherwise */
   var host = process.env.CML_HOST, user = process.env.CML_USER, pass = process.env.CML_PASSWORD;
+  if (!opt.saveCert && host && user && !pass && process.stdin.isTTY) {   /* nx_cml_setup: asked, then this same run again with it in the environment only */
+    ask('CML password for ' + user + '@' + host + ': ', true).then(function (p) {
+      var ch = require('child_process').spawn(process.execPath, process.argv.slice(1), { stdio: 'inherit', env: Object.assign({}, process.env, { CML_PASSWORD: p }) });
+      ['SIGINT', 'SIGTERM', 'SIGBREAK'].forEach(function (sig) { try { process.on(sig, function () {}); } catch (e) {} });   // the run below gets Ctrl+C and stops itself
+      ch.on('exit', function (c) { process.exit(c == null ? 1 : c); });
+    });
+    return;
+  }
   if (opt.saveCert) {   /* nx_cml_pin: what this PC sees (a security product that looks into HTTPS shows its own - that is the one to keep) */
     if (!host) { console.error('!! set CML_HOST'); process.exit(2); }
     var sa = pinnedAgent(null, [], host, function (c) {
@@ -1499,5 +1599,5 @@ else if (require.main === module) {
   }   // nx_cml_pin: not --save-cert
 }
 
-module.exports = { runCheck: runCheck, checkText: checkText, labStopWatch: labStopWatch, findLab: findLab, snapKey: snapKey, snapWatch: snapWatch, applyOutside: applyOutside, KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
+module.exports = { loadSetup: loadSetup, setupEnv: setupEnv, cleanHost: cleanHost, runCheck: runCheck, checkText: checkText, labStopWatch: labStopWatch, findLab: findLab, snapKey: snapKey, snapWatch: snapWatch, applyOutside: applyOutside, KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
   SshLine: SshLine, sshAskpass: sshAskpass, sshPlanner: sshPlanner, mgmtAddress: mgmtAddress, loadProblem: loadProblem, fillJumpKey: fillJumpKey, hostAllowed: hostAllowed, staticAllowed: staticAllowed, Collector: Collector, Console: Console, outsideFeatures: outsideFeatures };   /* nx_cml_ssh */   /* nx_cml_problem */
