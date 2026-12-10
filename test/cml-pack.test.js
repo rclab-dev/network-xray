@@ -84,6 +84,7 @@ test('mgmt: nx-jump / nx-mgmt / nx-lan, a management port in VRF MGMT on each ro
     var jump = d.nodes.find(function (n) { return n.label === 'nx-jump'; });
     assert.ok(/echo '<your public key>' > \/home\/nx\/\.ssh\/authorized_keys/.test(jump.configuration), 'no key of the author');
     assert.ok(/ip address add 172\.31\.255\.254\/24 dev eth1/.test(jump.configuration));
+    assert.ok(/udhcpc -i eth0 -b /.test(jump.configuration) && !/udhcpc[^\n#]* -q/.test(jump.configuration), 'the DHCP client stays on and renews (with -q the address runs out after hours)');
     assert.strictEqual(d.links.length, 1 + 2 + 2);
   });
   assert.strictEqual(r.solved.lab.title, 'my-ospf-solved', 'two labs in CML can be told apart');

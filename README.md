@@ -480,7 +480,7 @@ leave a host out or use a router's loopback in its place.
    ```sh
    hostname nx-jump
    ip link set dev eth1 up; ip address add 172.31.255.254/24 dev eth1
-   udhcpc -i eth0 -q -n -t 10 || true
+   udhcpc -i eth0 -b -t 10 || true      # stays on and renews the address (with -q it would run out after some hours)
    sed -i -E 's/^#?(PasswordAuthentication|KbdInteractiveAuthentication).*/\1 no/' /etc/ssh/sshd_config
    grep -q '^PasswordAuthentication no' /etc/ssh/sshd_config || echo 'PasswordAuthentication no' >> /etc/ssh/sshd_config
    sed -i -E 's/^#?AllowTcpForwarding.*/AllowTcpForwarding yes/' /etc/ssh/sshd_config      # the jump needs it; Alpine has it off
@@ -1621,7 +1621,7 @@ External Connector はどちらでも数えません。ルータがそれより�
    ```sh
    hostname nx-jump
    ip link set dev eth1 up; ip address add 172.31.255.254/24 dev eth1
-   udhcpc -i eth0 -q -n -t 10 || true
+   udhcpc -i eth0 -b -t 10 || true      # 動き続けて住所を借り直す (-q だと数時間で切れる)
    sed -i -E 's/^#?(PasswordAuthentication|KbdInteractiveAuthentication).*/\1 no/' /etc/ssh/sshd_config
    grep -q '^PasswordAuthentication no' /etc/ssh/sshd_config || echo 'PasswordAuthentication no' >> /etc/ssh/sshd_config
    sed -i -E 's/^#?AllowTcpForwarding.*/AllowTcpForwarding yes/' /etc/ssh/sshd_config      # 踏み台に要る (Alpine は既定で off)
