@@ -51,7 +51,7 @@ Nokia SR OS (`nokia_sros`) also ends up unread, but by a different route: its ki
 
 The comment at `isIos` in `clab-xray-collect.js` says the other Cisco kinds "come when checked".
 
-Versions actually tried (README "Tested with"): FRR 8.4 and 10.7.1, SR Linux 26.3.3 (and 26.7.2 as the device under test in netlab's BGP tests), IOL 17.18.02, containerlab 0.81/0.82, netlab 26.10, Node 18 and 24. The test evidence is narrower:
+Versions actually tried (README "Tested with"): FRR 8.4 and 10.7.1, SR Linux 26.3.3 (and 26.7.2 as the device under test in netlab's BGP tests), IOL 17.18 (CML 2.11), containerlab 0.81/0.82, netlab 26.10, Node 18 and 24. The test evidence is narrower:
 
 - **FRR:** real captures of the BGP best-path output from FRR 8.4 and 10.7 (`test/fixtures/bestpath-frr-real/`) and the example labs on FRR 8.4. `test/frr-json-versions.test.js` still uses hand-made fixtures shaped after FRR 8.4 / 9.1.3 / 10.7.1 source.
 - **SR Linux:** the stored capture is from v24 (`fixtures/srl-collect-sample/`).

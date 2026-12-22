@@ -20,7 +20,6 @@ Each folder has its own README (the problem, the nodes, how to start and stop it
 | [q3-ospf](q3-ospf/) / [q3-ospf-solved](q3-ospf-solved/) | OSPF | FRR | "OSPF neighbor won't come up?" | `./xray.sh examples/q3-ospf/q3.clab.yml` |
 | [q4-static](q4-static/) / [q4-static-solved](q4-static-solved/) | static | FRR | "I wrote the route, but it won't work?" | `./xray.sh examples/q4-static/q4.clab.yml` |
 | [q5-ospf](q5-ospf/) / [q5-ospf-solved](q5-ospf-solved/) | OSPF | FRR | "Hellos should be flowing, and yet…" | `./xray.sh examples/q5-ospf/q5.clab.yml` |
-| [q5-ospf-iol](q5-ospf-iol/) / [q5-ospf-iol-solved](q5-ospf-iol-solved/) | OSPF | Cisco IOL | "Hellos should be flowing, and yet…" | `./xray.sh examples/q5-ospf-iol/q5.clab.yml` |
 | [q6-ospf](q6-ospf/) / [q6-ospf-solved](q6-ospf-solved/) | OSPF | FRR | "There's a redundant path, so why no failover?" | `./xray.sh examples/q6-ospf/q6.clab.yml` |
 | [q7-ospf-static](q7-ospf-static/) / [q7-ospf-static-solved](q7-ospf-static-solved/) | OSPF + static | FRR | "There's a route, but the ping won't go through?" | `./xray.sh examples/q7-ospf-static/q7.clab.yml` |
 | [q8-ospf](q8-ospf/) / [q8-ospf-solved](q8-ospf-solved/) | OSPF | FRR | "Both sides are sending Hellos, and yet…" | `./xray.sh examples/q8-ospf/q8.clab.yml` |
@@ -31,14 +30,12 @@ Each folder has its own README (the problem, the nodes, how to start and stop it
 | [q13-bgp-static](q13-bgp-static/) / [q13-bgp-static-solved](q13-bgp-static-solved/) | BGP + static | FRR | "The BGP neighbor won't come up" | `./xray.sh examples/q13-bgp-static/q13.clab.yml` |
 | [q14-bgp](q14-bgp/) / [q14-bgp-solved](q14-bgp-solved/) | BGP | FRR | "The iBGP neighbor won't come up" | `./xray.sh examples/q14-bgp/q14.clab.yml` |
 | [q15-bgp-ospf-static](q15-bgp-ospf-static/) / [q15-bgp-ospf-static-solved](q15-bgp-ospf-static-solved/) | BGP + OSPF + static | FRR | "The route is in the BGP table, but packets don't arrive?" | `./xray.sh examples/q15-bgp-ospf-static/q15.clab.yml` |
-| [q15-bgp-ospf-static-iol](q15-bgp-ospf-static-iol/) / [q15-bgp-ospf-static-iol-solved](q15-bgp-ospf-static-iol-solved/) | BGP + OSPF + static | Cisco IOL | "The route is in the BGP table, but packets don't arrive?" | `./xray.sh examples/q15-bgp-ospf-static-iol/q15.clab.yml` |
 | [q16-bgp](q16-bgp/) / [q16-bgp-solved](q16-bgp-solved/) | BGP | FRR | "BGP came up, but the route doesn't arrive?" | `./xray.sh examples/q16-bgp/q16.clab.yml` |
 | [q17-ospf-static](q17-ospf-static/) / [q17-ospf-static-solved](q17-ospf-static-solved/) | OSPF + static | FRR | "I redistributed, but the route doesn't appear" | `./xray.sh examples/q17-ospf-static/q17.clab.yml` |
 | [q18-bgp](q18-bgp/) / [q18-bgp-solved](q18-bgp-solved/) | BGP | FRR | "Only some routes don't arrive" | `./xray.sh examples/q18-bgp/q18.clab.yml` |
 | [q19-bgp](q19-bgp/) / [q19-bgp-solved](q19-bgp-solved/) | BGP | FRR | "The BGP session suddenly dropped" | `./xray.sh examples/q19-bgp/q19.clab.yml` |
 | [q20-bgp](q20-bgp/) / [q20-bgp-solved](q20-bgp-solved/) | BGP | FRR | "The route I advertise never shows up on my peer" | `./xray.sh examples/q20-bgp/q20.clab.yml` |
 | [q21-bgp-lp](q21-bgp-lp/) / [q21-bgp-lp-solved](q21-bgp-lp-solved/) | BGP | FRR | "Two ISPs, yet everything takes the slow one" | `./xray.sh examples/q21-bgp-lp/q21.clab.yml` |
-| [q21-bgp-lp-iol](q21-bgp-lp-iol/) / [q21-bgp-lp-iol-solved](q21-bgp-lp-iol-solved/) | BGP | Cisco IOL | "Two ISPs, yet everything takes the slow one" | `./xray.sh examples/q21-bgp-lp-iol/q21.clab.yml` |
 | [bgp-bestpath-multiprefix](bgp-bestpath-multiprefix/) / [bgp-bestpath-multiprefix-solved](bgp-bestpath-multiprefix-solved/) | BGP | FRR | Not broken: a different best-path winner per prefix (Local Preference vs AS-Path) | `./xray.sh examples/bgp-bestpath-multiprefix/multiprefix.clab.yml` |
 
 The Cisco IOL (IOS-XE) labs need your own IOL image (see each folder's README). Each lab's routers and hosts are listed in its README.
@@ -72,7 +69,6 @@ Put a `problem.json` next to your `*.clab.yml` (the problem text, the route to f
 | [q3-ospf](q3-ospf/) / [q3-ospf-solved](q3-ospf-solved/) | OSPF | FRR | 「OSPFネイバーが確立しない？」 | `./xray.sh examples/q3-ospf/q3.clab.yml` |
 | [q4-static](q4-static/) / [q4-static-solved](q4-static-solved/) | static | FRR | 「ルートを書いたのに使えない？」 | `./xray.sh examples/q4-static/q4.clab.yml` |
 | [q5-ospf](q5-ospf/) / [q5-ospf-solved](q5-ospf-solved/) | OSPF | FRR | 「Helloは飛んでいるはずなのに…」 | `./xray.sh examples/q5-ospf/q5.clab.yml` |
-| [q5-ospf-iol](q5-ospf-iol/) / [q5-ospf-iol-solved](q5-ospf-iol-solved/) | OSPF | Cisco IOL | 「Helloは飛んでいるはずなのに…」 | `./xray.sh examples/q5-ospf-iol/q5.clab.yml` |
 | [q6-ospf](q6-ospf/) / [q6-ospf-solved](q6-ospf-solved/) | OSPF | FRR | 「冗長パスがあるのに迂回しない？」 | `./xray.sh examples/q6-ospf/q6.clab.yml` |
 | [q7-ospf-static](q7-ospf-static/) / [q7-ospf-static-solved](q7-ospf-static-solved/) | OSPF + static | FRR | 「経路があるのにpingが通らない？」 | `./xray.sh examples/q7-ospf-static/q7.clab.yml` |
 | [q8-ospf](q8-ospf/) / [q8-ospf-solved](q8-ospf-solved/) | OSPF | FRR | 「お互いHelloを送っているのに…」 | `./xray.sh examples/q8-ospf/q8.clab.yml` |
@@ -83,14 +79,12 @@ Put a `problem.json` next to your `*.clab.yml` (the problem text, the route to f
 | [q13-bgp-static](q13-bgp-static/) / [q13-bgp-static-solved](q13-bgp-static-solved/) | BGP + static | FRR | 「BGPネイバーが張れない」 | `./xray.sh examples/q13-bgp-static/q13.clab.yml` |
 | [q14-bgp](q14-bgp/) / [q14-bgp-solved](q14-bgp-solved/) | BGP | FRR | 「iBGPネイバーが張れない」 | `./xray.sh examples/q14-bgp/q14.clab.yml` |
 | [q15-bgp-ospf-static](q15-bgp-ospf-static/) / [q15-bgp-ospf-static-solved](q15-bgp-ospf-static-solved/) | BGP + OSPF + static | FRR | 「BGP テーブルに経路情報があるのに、パケットが届かない？」 | `./xray.sh examples/q15-bgp-ospf-static/q15.clab.yml` |
-| [q15-bgp-ospf-static-iol](q15-bgp-ospf-static-iol/) / [q15-bgp-ospf-static-iol-solved](q15-bgp-ospf-static-iol-solved/) | BGP + OSPF + static | Cisco IOL | 「BGP テーブルに経路情報があるのに、パケットが届かない？」 | `./xray.sh examples/q15-bgp-ospf-static-iol/q15.clab.yml` |
 | [q16-bgp](q16-bgp/) / [q16-bgp-solved](q16-bgp-solved/) | BGP | FRR | 「BGPは張れたのに経路が届かない？」 | `./xray.sh examples/q16-bgp/q16.clab.yml` |
 | [q17-ospf-static](q17-ospf-static/) / [q17-ospf-static-solved](q17-ospf-static-solved/) | OSPF + static | FRR | 「Redistributeしたのに経路が出ない」 | `./xray.sh examples/q17-ospf-static/q17.clab.yml` |
 | [q18-bgp](q18-bgp/) / [q18-bgp-solved](q18-bgp-solved/) | BGP | FRR | 「一部の経路だけ来ない」 | `./xray.sh examples/q18-bgp/q18.clab.yml` |
 | [q19-bgp](q19-bgp/) / [q19-bgp-solved](q19-bgp-solved/) | BGP | FRR | 「BGPセッションが突然切れた」 | `./xray.sh examples/q19-bgp/q19.clab.yml` |
 | [q20-bgp](q20-bgp/) / [q20-bgp-solved](q20-bgp-solved/) | BGP | FRR | 「送ったはずの経路が相手に載らない」 | `./xray.sh examples/q20-bgp/q20.clab.yml` |
 | [q21-bgp-lp](q21-bgp-lp/) / [q21-bgp-lp-solved](q21-bgp-lp-solved/) | BGP | FRR | 「2つのISPがあるのに遅い方ばかり」 | `./xray.sh examples/q21-bgp-lp/q21.clab.yml` |
-| [q21-bgp-lp-iol](q21-bgp-lp-iol/) / [q21-bgp-lp-iol-solved](q21-bgp-lp-iol-solved/) | BGP | Cisco IOL | 「2つのISPがあるのに遅い方ばかり」 | `./xray.sh examples/q21-bgp-lp-iol/q21.clab.yml` |
 | [bgp-bestpath-multiprefix](bgp-bestpath-multiprefix/) / [bgp-bestpath-multiprefix-solved](bgp-bestpath-multiprefix-solved/) | BGP | FRR | 壊れていない見本: プレフィックスごとに Best-Path の勝者が違う(Local Preference と AS-Path) | `./xray.sh examples/bgp-bestpath-multiprefix/multiprefix.clab.yml` |
 
 Cisco IOL (IOS-XE) のラボは IOL のイメージを自分で用意します(各フォルダの README を参照)。ルータ・ホストの一覧も各フォルダの README にあります。

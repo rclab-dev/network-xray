@@ -525,9 +525,9 @@ test('xray.sh --check: cisco_iol images named in the topology must exist locally
   r = await run(env, 'xray.sh', ['--check', yml2, String(await freePort())]);
   assert.strictEqual(r.code, 0, r.stdout + r.stderr);
 
-  // the shipped IOL examples: the kinds: image is found
+  // an image named under kinds: is found
   fs.rmSync(env.log, { force: true });
-  r = await run(env, 'xray.sh', ['--check', path.join(ROOT, 'examples', 'q5-ospf-iol', 'q5.clab.yml'), String(await freePort())]);
+  r = await run(env, 'xray.sh', ['--check', path.join(ROOT, 'test', 'fixtures', 'iol-topology', 'lab.clab.yml'), String(await freePort())]);
   assert.strictEqual(r.code, 0, r.stdout + r.stderr);
   assert.deepStrictEqual(calls(r, 'docker').filter(function (c) { return c[0] === 'image'; }), [['image', 'inspect', 'vrnetlab/cisco_iol:17.18.02']]);
 });

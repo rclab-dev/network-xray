@@ -105,7 +105,7 @@ The IPv6 BGP table is not read.
 | containerlab | 0.81.0 and 0.82.0 (host) · 0.83.0 (inside the image) |
 | FRR | 8.4 (the example labs, pinned) · 10.7.1 (netlab 26.10's default) |
 | SR Linux | 26.3.3 (read by network-xray, containerlab). 26.7.2 appeared only as the device under test in netlab's BGP tests; network-xray read its FRR neighbors, not the SR Linux itself |
-| Cisco IOL (IOS-XE) | 17.18.02 (containerlab `cisco_iol`, image built with vrnetlab) |
+| Cisco IOL (IOS-XE) | 17.18 (`iol-xe` in a CML 2.11 lab) |
 | netlab | 26.10 |
 | Node.js | 18 and 24 (for `xray.sh` / the collector without the image; the tests run on both, and CI and the image use 24) |
 
@@ -333,8 +333,7 @@ The containerlab Web app has the same action (the node's **Open Browser** in its
 
 network-xray reads **Cisco IOS-XE** routers in containerlab too: nodes of kind `cisco_iol` go to `clab-iosxe-collect.js`, which logs in
 over SSH, runs read-only `show` commands and builds the same state as for FRR — the same DeepDive, Best-Path and topology views, and a lab
-can mix FRR, SR Linux and IOL. Example labs: `examples/q5-ospf-iol`, `examples/q15-bgp-ospf-static-iol`, `examples/q21-bgp-lp-iol` (each with a
-`-solved` version).
+can mix FRR, SR Linux and IOL.
 
 - **No image is included.** network-xray does not ship the IOL binary or a built image — obtain IOL under your own Cisco license, build a container image with [vrnetlab](https://containerlab.dev/manual/kinds/cisco_iol/), and put its name on the `image:` line of your `kind: cisco_iol` nodes.
 - **Login:** containerlab's defaults (`admin` / `admin`); set `NX_IOS_USER` / `NX_IOS_PASSWORD` if yours differ. The password is handed to ssh through an askpass file, never on the command line.
@@ -344,7 +343,7 @@ can mix FRR, SR Linux and IOL. Example labs: `examples/q5-ospf-iol`, `examples/q
 - **When something cannot be read** (output cut by `--More--`, a command the image does not know, an empty answer, a line no parser understands) the state carries
   `parse_warnings` and the page shows how many — it does not guess.
 - **Differences from FRR you will see:** IOS's `show ip route` lists only the chosen routes, so the routing table has no "candidate" rows. A shut-down OSPF interface is drawn red, and the OSPF heading counts only the interfaces that are up.
-- In containerlab, only `cisco_iol` has been tested on a real lab; other IOS-XE kinds (`cisco_c8000v`, `cisco_csr1000v`, `cisco_cat9kv`) are not read yet. (In CML, `cml-xray.js` sends more IOS node types to the same reader — see [Cisco CML2](#cisco-cml2-cml-free-works).)
+- In containerlab, you can use an IOL image under your own license; we test with IOL on CML 2.11. Other IOS-XE kinds (`cisco_c8000v`, `cisco_csr1000v`, `cisco_cat9kv`) are not read yet. (In CML, `cml-xray.js` sends more IOS node types to the same reader — see [Cisco CML2](#cisco-cml2-cml-free-works).)
 
 ## Cisco CML2 (CML-Free works)
 
@@ -430,7 +429,7 @@ For a message you see in the terminal or on the page and what to do about it, se
 | My fix is gone after restarting the lab | A fix lives only inside the running containers. Redeploying the lab (`./xray.sh`, `containerlab deploy`) starts again from the broken config — and restarting only FRR inside a router can bring the original config back too, even after `write memory`. |
 | A lab advertises a BGP default route (e.g. netlab), but `0.0.0.0/0` is not selected | In labs where the management interface brings its own default route, that route may beat the BGP-learned default. X-Ray infers the path from the routing table the router reports; management routes may be hidden by `--exclude-mgmt`. |
 
-**Coming from Cisco IOS?** The example labs are FRR (Cisco IOL versions: `q5-ospf-iol`, `q15-bgp-ospf-static-iol`, `q21-bgp-lp-iol`). Common differences on FRR:
+**Coming from Cisco IOS?** The example labs are FRR. Common differences on FRR:
 
 | Cisco IOS | FRR |
 |---|---|
@@ -602,7 +601,7 @@ IPv6 の BGP の表は取得しません。
 | containerlab | 0.81.0 と 0.82.0 (ホスト)・0.83.0 (イメージ内) |
 | FRR | 8.4 (例題、固定)・10.7.1 (netlab 26.10 の既定) |
 | SR Linux | 26.3.3 (network-xray が状態を取得した・containerlab)。26.7.2 は netlab の BGP テストの対象として出ただけで、network-xray が状態を取得したのは隣の FRR です (SR Linux そのものの状態は取得していません) |
-| Cisco IOL (IOS-XE) | 17.18.02 (containerlab `cisco_iol`、vrnetlab で構築したイメージ) |
+| Cisco IOL (IOS-XE) | 17.18 (CML 2.11 のラボの `iol-xe`) |
 | netlab | 26.10 |
 | Node.js | 18 と 24 (`xray.sh` / イメージを使わない collector。試験は両方で流し、CI とイメージは 24) |
 
@@ -828,7 +827,6 @@ containerlab の Web app にも同じ操作 (explorer のノードの **Open Bro
 
 network-xray は containerlab の **Cisco IOS-XE** のルータの状態も取得します。kind が `cisco_iol` のノードは `clab-iosxe-collect.js` が SSH で入り、
 読み取り専用の `show` を打って、FRR と同じ state を作ります (同じ DeepDive・Best-Path・全体図。FRR・SR Linux・IOL を混ぜたラボも可)。
-例題: `examples/q5-ospf-iol`・`examples/q15-bgp-ospf-static-iol`・`examples/q21-bgp-lp-iol` (それぞれ `-solved` 版あり)。
 
 - **image は付いていません。** network-xray には IOL の本体も、作った image も入っていません。IOL は自分の Cisco のライセンスで手に入れ、
   [vrnetlab](https://containerlab.dev/manual/kinds/cisco_iol/) で image を作り、`kind: cisco_iol` のノードの `image:` の行にその名前を書いてください。
@@ -838,7 +836,7 @@ network-xray は containerlab の **Cisco IOS-XE** のルータの状態も取�
   bridge-domain の IF (`BDI`・`Ethernet0/2 (BDI500)` のように出る) の上の OSPF も取得します。**VRF はまだ取得しません** — global の経路表だけを取得するので、VRF の中の経路やネイバーは出ません。VRF のあるラボでは、その名前つきでそう出します (`show vrf` から・管理の VRF は数えません)。
 - **取得・解析できない場合** (`--More--` で出力が途切れた・そのイメージが対応していないコマンド・出力が空・どのパーサーでも解析できない行) は state に `parse_warnings` が付き、画面に数が出ます (推測しません)。
 - **FRR と違って見える所:** IOS の `show ip route` は選ばれた経路だけを出すので、経路表に「候補」の行は出ません。shutdown した OSPF の IF は赤で描き、OSPF の見出しは up の IF だけを数えます。
-- containerlab で実際のラボで試したのは `cisco_iol` だけです。ほかの IOS-XE の kind (`cisco_c8000v`・`cisco_csr1000v`・`cisco_cat9kv`) はまだ取得しません。(CML では `cml-xray.js` がもっと多くの IOS のノードを同じ取得の方法を使います — [Cisco CML2](#cisco-cml2-cml-free-でも) を参照。)
+- containerlab では、自分のライセンスで用意した IOL のイメージを使えます。動作は CML 2.11 の IOL で確かめています。ほかの IOS-XE の kind (`cisco_c8000v`・`cisco_csr1000v`・`cisco_cat9kv`) はまだ取得しません。(CML では `cml-xray.js` がもっと多くの IOS のノードを同じ取得の方法を使います — [Cisco CML2](#cisco-cml2-cml-free-でも) を参照。)
 
 ## Cisco CML2 (CML-Free でも)
 
@@ -933,7 +931,7 @@ node cml-xray.js --lab "<CML でのラボのタイトル>"
 | ラボを作り直したら直した設定が消えた | 直した設定は動いているコンテナの中だけに残る。ラボを作り直す(`./xray.sh`・`containerlab deploy`)と壊れた初期の設定から始まる。ルータの中で FRR だけを再起動しても、`write memory` の後でも初期の設定に戻ることがある。 |
 | BGP で既定経路を流すラボ(netlab など)で `0.0.0.0/0` が選ばれない | 管理インターフェースが独自の既定経路を持つラボでは、それが BGP で学習した既定経路より優先される場合があります。X-Ray はルータが報告する経路表からパスを推定します。`--exclude-mgmt` で管理用の経路が非表示になる場合もあります。 |
 
-**Cisco IOS に慣れている人へ:** 例題のルータは FRR です (Cisco IOL 版: `q5-ospf-iol`・`q15-bgp-ospf-static-iol`・`q21-bgp-lp-iol`)。FRR でよくある違い:
+**Cisco IOS に慣れている人へ:** 例題のルータは FRR です。FRR でよくある違い:
 
 | Cisco IOS | FRR |
 |---|---|

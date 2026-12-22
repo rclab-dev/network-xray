@@ -1,0 +1,11 @@
+name: iol-topology
+# read by test/xray-sh.test.js only (xray.sh --check): the image is named under kinds:
+topology:
+  kinds:
+    cisco_iol:
+      image: vrnetlab/cisco_iol:17.18.02
+  nodes:
+    r1: { kind: cisco_iol }
+    r2: { kind: cisco_iol }
+  links:
+    - endpoints: ["r1:Ethernet0/1", "r2:Ethernet0/1"]
