@@ -302,9 +302,10 @@ out; the collectors fill it from `show ip ospf interface` and, on Cisco IOS, `sh
 | `peer_iface` | string | The neighbour's name for its end of the link (added by `clab-xray-collect.js`). 隣側の IF 名。 |
 | `remote` | object | The neighbour's row for that end (same fields). 隣側の行(同じ欄)。 |
 | `mismatch` | string[] | Fields that must be equal for an adjacency and are not: `area` `mtu` `hello` `dead` `network_type` `auth`, plus `passive` when either end is passive. Fields one end did not report are not compared. 合わないと隣接できない欄で、合っていない物。片方が報告しない欄は比べない。 |
+| `peer_not_router` | boolean | `true` when the other end of the link is a device network-xray does not read as a router (a Linux host): the interface has no OSPF neighbour to wait for and is not counted as "no adjacency". Left out otherwise. 線の向こうがルータでない機器 (Linux のホスト) の時だけ `true`。待つ隣が無いので「隣接なし」と数えない。 |
 
-`peer_iface`, `remote` and `mismatch` need both ends' states, so `clab-xray-collect.js` adds them (a per-node collector
-cannot see the peer). `peer_iface` / `remote` / `mismatch` は両端の状態が要るので、`clab-xray-collect.js` が足します。
+`peer_iface`, `remote`, `mismatch` and `peer_not_router` need both ends' states, so `clab-xray-collect.js` adds them (a per-node collector
+cannot see the peer). `peer_iface` / `remote` / `mismatch` / `peer_not_router` は両端の状態が要るので、`clab-xray-collect.js` が足します。
 
 > **Multi-node form / 多ノード版** — for topologies with several peers (e.g. a triangle),
 > use per-node fields named `<nodeId>_<field>`: `r3_has_full`, `r2_hello`, `r3_established`, …

@@ -1,0 +1,21 @@
+{
+  "neighbors":{
+    "1.1.1.1":[
+      {
+        "nbrState":"Full\/Backup",
+        "nbrPriority":1,
+        "converged":"Full",
+        "role":"Backup",
+        "upTimeInMsec":8403,
+        "routerDeadIntervalTimerDueMsec":36656,
+        "upTime":"8.403s",
+        "deadTime":"36.656s",
+        "ifaceAddress":"10.0.12.1",
+        "ifaceName":"eth1:10.0.12.2",
+        "linkStateRetransmissionListCounter":0,
+        "linkStateRequestListCounter":0,
+        "databaseSummaryListCounter":0
+      }
+    ]
+  }
+}

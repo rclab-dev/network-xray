@@ -238,7 +238,7 @@ from a project's `.mcp.json`. Until you approve it, `claude mcp get network-xray
 Many clients also ask before each tool call, or the first
 time a tool is called. Every default tool is marked read-only (`readOnlyHint: true`, `destructiveHint: false`), and they
 only read the `path` you give them (the opt-in `collect` is marked `readOnlyHint: false`, `destructiveHint: false`). A file that does not hold network-xray state is refused with
-`not a network-xray state file`; the error never quotes the file.
+`not a network-xray state file`; the error never quotes the file. `test/mcp-description-hygiene.test.js` checks these marks, and that the server's instructions and the tool texts carry no orders to the model (such as "ignore the previous ..." or "always call ...") and no hidden characters.
 
 ## Ask
 

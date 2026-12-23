@@ -2,7 +2,7 @@
 
 # cml-xray FAQ (Cisco CML)
 
-Frequently asked questions about using X-Ray (`cml-xray.js`) with a lab in Cisco Modeling Labs (CML). This describes network-xray v1.9.3. Error messages appear in the headings exactly as cml-xray prints them, so search for the message you see (Ctrl+F). To look up a `--check` code ([C1]–[C9]), use the table below the contents.
+Frequently asked questions about using X-Ray (`cml-xray.js`) with a lab in Cisco Modeling Labs (CML). This describes network-xray v1.9.4. Error messages appear in the headings exactly as cml-xray prints them, so search for the message you see (Ctrl+F). To look up a `--check` code ([C1]–[C9]), use the table below the contents.
 
 To hand out your own CML lab, see [cml-pack](cml-pack.md), and the [Cisco CML2](../README.md#cisco-cml2-cml-free-works) section of the README.
 
@@ -89,7 +89,7 @@ Not affiliated with or endorsed by Cisco. CML and IOS are trademarks of Cisco.
 - It only sends `show` commands to routers and collects the output. It does not change their configuration. It only reads from the CML API (GET).
 - It only displays what it collects on your PC (`http://127.0.0.1:8710/`). It does not send it to an external service.
 - It does not save passwords. `--setup` only remembers the CML address, user, certificate file, and key file locations (`~/.network-xray/cml.json`).
-- It changes the lab in one place: it replaces `<your public key>` in the X-Ray jump host `nx-jump` configuration with your public key (and recreates only nx-jump at that point = Wipe → Start). Also, from v1.9.3, if no router has been read for three minutes after a first successful read and nx-jump does not answer on port 22, cml-xray restarts nx-jump only (at most once an hour; not with `--console` or `--jump`; → [35](#q35)). The routers are not changed.
+- It changes only the configuration of the X-Ray jump host `nx-jump`: it replaces `<your public key>` with your public key, and, from v1.9.4, when nx-jump gets no IP address (no DHCP on its network) it writes a free fixed address into the `NX_STATIC=""` line (→ [29](#q29)). Each time it recreates only nx-jump (Stop → Wipe → Start). Also, from v1.9.3, if no router has been read for three minutes after a first successful read and nx-jump does not answer on port 22, cml-xray restarts nx-jump only (at most once an hour; not with `--console` or `--jump`; → [35](#q35)). The routers are not changed.
 - The jump host `nx-jump` is a small Linux host that lets your PC reach the routers' management links (`Ethernet0/0`). It accepts your key, not a password. If you do not need it, use `lab-plain.yaml` (no jump host; cml-pack makes it).
 
 ### <a id="q2"></a>2. Which CML versions work? Is CML-Free enough? What are the PC requirements and cost?
@@ -128,11 +128,11 @@ Install the Node.js LTS release from nodejs.org and git from git-scm.com. After 
 
 ### <a id="q8"></a>8. I cannot use git or reach GitHub from my company PC
 
-You can instead download and extract “Source code (zip)” for the release (for example v1.9.3) from network-xray's Releases on GitHub. Check that it contains `cml-xray.js`. If that PC cannot reach GitHub, download the ZIP on a PC that can and transfer it.
+You can instead download and extract “Source code (zip)” for the release (for example v1.9.4) from network-xray's Releases on GitHub. Check that it contains `cml-xray.js`. If that PC cannot reach GitHub, download the ZIP on a PC that can and transfer it.
 
 ### <a id="q9"></a>9. Where is the X-Ray folder? How do I check the version?
 
-It is the folder you named under the location where you ran `git clone` (for example `network-xray-v193`). Run `git describe --tags` in that folder to see the version. A single `warning: refs/tags/… is not a commit!` line is harmless (the contents are the correct version).
+It is the folder you named under the location where you ran `git clone` (for example `network-xray`). Run `git describe --tags` in that folder to see the version. A single `warning: refs/tags/… is not a commit!` line is harmless (the contents are the correct version).
 
 ### <a id="q10"></a><a id="c9"></a>10. [C9] How to create the key (`nx_jump`) and what to do if it fails
 
@@ -144,7 +144,13 @@ It is the folder you named under the location where you ran `git clone` (for exa
 
 ### <a id="q11"></a>11. How does the syntax differ between Windows (PowerShell) and Mac / Linux?
 
-With `--setup`, you rarely need to enter environment variables.
+With `--setup`, you rarely need to enter environment variables. When you do:
+
+| | bash / zsh (Mac, Linux, WSL) | PowerShell (Windows) |
+|---|---|---|
+| Set a variable | `export CML_HOST=192.0.2.10` | `$env:CML_HOST='192.0.2.10'` |
+| Your home folder | `~/.ssh/nx_jump` | `$HOME\.ssh\nx_jump` |
+| Continue a command on the next line | `\` at the end of the line | `` ` `` at the end of the line |
 
 ### <a id="q12"></a>12. How do I enter `<…>` in a command?
 
@@ -166,7 +172,7 @@ A previously imported lab with the same name remains. In CML, Stop → Wipe → 
 
 ### <a id="q16"></a><a id="c4"></a>16. [C4] I see `no CML lab titled "…"`
 
-CML has no lab with that title. Check that you imported the lab and that the title matches (the name at the top when you open the lab in CML, with the same characters as `--lab "<lab title>"`). A list of lab titles in CML follows the message.
+CML has no lab with that title. Check that you imported the lab and that the title matches (the name at the top when you open the lab in CML, with the same characters as `--lab "<lab title>"`). A list of lab titles in CML follows the message (`(no labs)` when CML has none).
 
 ### <a id="q17"></a><a id="c6"></a>17. [C6] I see `the lab is not started`
 
@@ -218,13 +224,19 @@ Use `problem.json` in the problem folder (made by cml-pack). Enter the full path
 
 This is normal. It replaces `<your public key>` in the jump host configuration with your public key and recreates only the jump host (Wipe → Start; about 30 seconds; the routers keep running). It will not appear on subsequent runs.
 
-### <a id="q29"></a>29. I see `the jump host has no address yet`
+### <a id="q29"></a>29. I see `the jump host has no address yet` or `the jump host nx-jump is up but has no IP address`
 
 The jump host `nx-jump` is still starting or has not received an IP address from your local network (DHCP). Wait 30 seconds. If it persists, check the end of the nx-jump console in CML for a `NX-JUMP ip=…` line (→ [3](#q3)).
+
+**No DHCP on that network** (CML on a host-only network, a LAN without a DHCP server): nx-jump says `NX-JUMP ip=none`. cml-xray then gives it a free fixed address from the network CML itself is on (the top of its /24, .250 down to .241; each one is checked with `arping` first, and only nx-jump is changed) and restarts nx-jump only (about 1 minute). The console then says `NX-JUMP ip=<address> (static, no DHCP)`. This needs the `NX_STATIC=""` line in nx-jump's configuration (labs made from the v1.9.4 template or later). If that is not possible (CML is not on a private IPv4 network, that network is not a /24, an older nx-jump, or every address is in use):
+- put a free address on the network your PC can reach in the `NX_STATIC=""` line of nx-jump's configuration (for example `NX_STATIC="192.168.56.250/24"`), then Wipe and Start nx-jump in CML. cml-xray does not change a line you wrote. An older nx-jump without that line: put `ip link set dev eth0 up; ip address add 192.168.56.250/24 dev eth0` in place of the `udhcpc` line.
+- or pass `--jump <user@host>` with another jump host your PC can reach.
 
 ### <a id="q30"></a><a id="c9-jump"></a>30. [C9] I see `the jump host did not take your key`
 
 The key is wrong or the key file is readable by others (OpenSSH on Windows will not use it). Run `--setup` again; it also fixes the private key file permissions. This is [C9] in `--check`.
+
+`--setup` keeps a key that is already there, and cml-xray puts your key into nx-jump only while its configuration still says `<your public key>`. If you made a new key, put it in nx-jump yourself: in CML, stop nx-jump and Wipe it, and in its configuration put `<your public key>` back in the `echo '...' > /home/nx/.ssh/authorized_keys` line (cml-xray then puts the new key in) or paste the new public key there.
 
 ### <a id="q31"></a>31. I see `SSH did not log in …` / `the router does not answer over SSH`
 
@@ -286,7 +298,7 @@ Stop stops the nodes (their state remains). Wipe clears the nodes and restores t
 
 ### <a id="q43"></a>43. What remains on my PC and in CML afterward?
 
-PC: the X-Ray folder, `~/.network-xray/` (the address, user, and certificate from `--setup`), the key (`~/.ssh/nx_jump`), and the `cml-view` folder used for the display. Temporary files are removed when cml-xray stops. CML: the lab remains until you Delete it. You may remove all of these (start with `--setup` if you use it again).
+PC: the X-Ray folder, `~/.network-xray/` (the address, user, and certificate from `--setup`), the key (`~/.ssh/nx_jump`), and the `cml-view` folder used for the display (under the folder you started cml-xray in; `--out` changes it; `cml-pack snapshot` keeps its own under `<folder>/states/`). Temporary files are removed when cml-xray stops. CML: the lab remains until you Delete it. You may remove all of these (start with `--setup` if you use it again).
 
 ## G. When cml-pack stops (handing out your own lab)
 
@@ -322,4 +334,4 @@ The broken and the solved files are not the same lab (the nodes or links differ)
 
 ### <a id="q51"></a>51. Where can I get help or report a mistake?
 
-If you need help or find a mistake, open an issue on network-xray's GitHub (paste the exact message you saw, after removing passwords and your home address).
+If you need help or find a mistake, open an issue on network-xray's GitHub (paste the exact message you saw, after removing passwords, keys and your own network's IP addresses).

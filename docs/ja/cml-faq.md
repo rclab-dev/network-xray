@@ -2,7 +2,7 @@
 
 # CML で cml-xray を使う時の FAQ (よくある質問)
 
-Cisco Modeling Labs (CML) のラボで X-Ray (`cml-xray.js`) を使う時の よくある質問です。network-xray v1.9.3 の動きです。エラーメッセージは見出しにそのまま書いてあるので、出たメッセージで探してください (Ctrl+F)。`--check` の番号 ([C1]〜[C9]) から引く時は 目次の下の表を。
+Cisco Modeling Labs (CML) のラボで X-Ray (`cml-xray.js`) を使う時の よくある質問です。network-xray v1.9.4 の動きです。エラーメッセージは見出しにそのまま書いてあるので、出たメッセージで探してください (Ctrl+F)。`--check` の番号 ([C1]〜[C9]) から引く時は 目次の下の表を。
 
 自分の CML のラボを配る作り方は [cml-pack](cml-pack.md) を、README の [Cisco CML2](../../README.md#cisco-cml2-cml-free-でも) の節も見てください。
 
@@ -89,7 +89,7 @@ Cisco とは関係がありません (Cisco が認めた物でもありません
 - ルータには `show` コマンドを送って状態を取得するだけです。設定は変えません。CML の API も取得するだけ (GET) です。
 - 読んだ物は、自分の PC の画面 (`http://127.0.0.1:8710/`) に出すだけです。外のサービスには送りません。
 - パスワードは保存しません。`--setup` が保存するのは CML の IP アドレス・ユーザ・証明書のファイル・鍵のファイルの場所だけです (`~/.network-xray/cml.json`)。
-- ラボを変えるのは 1 か所だけ: X-Ray 用の中継ノード `nx-jump` (ジャンプホスト) の設定にある `<your public key>` を、あなたの公開鍵に置き換えます (その時 nx-jump だけを作り直します = Wipe → Start)。もう 1 つ、v1.9.3 以降の cml-xray は、一度取得できた後に 3 分間どのルータの状態も取得できず、nx-jump の 22 番ポートも応答しない時、nx-jump だけを自動で再起動します (1 時間に 1 回まで・`--console` / `--jump` の時はしません・→ [35](#q35))。ルータは変えません。
+- ラボで変えるのは X-Ray 用の中継ノード `nx-jump` (ジャンプホスト) の設定だけです: `<your public key>` をあなたの公開鍵に置き換えます。また v1.9.4 から、nx-jump が IP アドレスを取れない時 (そのネットワークに DHCP が無い時) は、`NX_STATIC=""` の行に空いている固定の IP アドレスを書きます (→ [29](#q29))。どちらの時も nx-jump だけを作り直します (Stop → Wipe → Start)。もう 1 つ、v1.9.3 以降の cml-xray は、一度取得できた後に 3 分間どのルータの状態も取得できず、nx-jump の 22 番ポートも応答しない時、nx-jump だけを自動で再起動します (1 時間に 1 回まで・`--console` / `--jump` の時はしません・→ [35](#q35))。ルータは変えません。
 - `nx-jump` は、PC からルータの管理用インターフェース (`Ethernet0/0`) に届くための小さな Linux ノードです。パスワードでは入れず、あなたの鍵だけで接続できます。要らなければ nx-jump の無いラボ (cml-pack が作る `lab-plain.yaml` 等) を使ってください。
 
 ### <a id="q2"></a>2. どの CML で動く? CML-Free で足りる? PC の要件と費用は?
@@ -128,11 +128,11 @@ Node.js は nodejs.org の LTS を、git は git-scm.com から入れます。�
 
 ### <a id="q8"></a>8. git が使えない・会社の PC で GitHub に届かない
 
-GitHub の network-xray の Releases から、版 (例 v1.9.3) の「Source code (zip)」を落として展開しても同じです。中に `cml-xray.js` があれば OK です。その PC から GitHub に届かない時は、届く PC で ZIP を落として持ち込んでください。
+GitHub の network-xray の Releases から、版 (例 v1.9.4) の「Source code (zip)」を落として展開しても同じです。中に `cml-xray.js` があれば OK です。その PC から GitHub に届かない時は、届く PC で ZIP を落として持ち込んでください。
 
 ### <a id="q9"></a>9. X-Ray のフォルダはどこ? バージョンの確かめ方は?
 
-`git clone` した時にいた場所の下の、名前を付けたフォルダです (例 `network-xray-v193`)。そのフォルダで `git describe --tags` がバージョンを表示します。`warning: refs/tags/… is not a commit!` の 1 行が出ても害はありません (中身は正しい版です)。
+`git clone` した時にいた場所の下の、名前を付けたフォルダです (例 `network-xray`)。そのフォルダで `git describe --tags` がバージョンを表示します。`warning: refs/tags/… is not a commit!` の 1 行が出ても害はありません (中身は正しい版です)。
 
 ### <a id="q10"></a><a id="c9"></a>10. [C9] 鍵 (`nx_jump`) の作り方と、失敗した時
 
@@ -144,7 +144,13 @@ GitHub の network-xray の Releases から、版 (例 v1.9.3) の「Source code
 
 ### <a id="q11"></a>11. Windows (PowerShell) と Mac / Linux での書き方の違いは?
 
-`--setup` を使えば、環境変数を設定する場面はほとんど無くなります。
+`--setup` を使えば、環境変数を設定する場面はほとんど無くなります。設定する時は:
+
+| | bash / zsh (Mac・Linux・WSL) | PowerShell (Windows) |
+|---|---|---|
+| 変数を設定する | `export CML_HOST=192.0.2.10` | `$env:CML_HOST='192.0.2.10'` |
+| ホームフォルダ | `~/.ssh/nx_jump` | `$HOME\.ssh\nx_jump` |
+| コマンドを次の行に続ける | 行の終わりに `\` | 行の終わりに `` ` `` |
 
 ### <a id="q12"></a>12. コマンドに出てくる `<…>` はどう打つ?
 
@@ -166,7 +172,7 @@ GitHub の network-xray の Releases から、版 (例 v1.9.3) の「Source code
 
 ### <a id="q16"></a><a id="c4"></a>16. [C4] `no CML lab titled "…"` と出る
 
-そのラボ名のラボが CML にありません。CML にラボを取り込んだか、ラボ名が合っているかを見てください (CML でラボを開いた時の一番上の名前。`--lab "<ラボ名>"` と同じ字で)。文の後ろに CML にあるラボ名の一覧が出ます。
+そのラボ名のラボが CML にありません。CML にラボを取り込んだか、ラボ名が合っているかを見てください (CML でラボを開いた時の一番上の名前。`--lab "<ラボ名>"` と同じ字で)。文の後ろに CML にあるラボ名の一覧が出ます (CML にラボが 1 つも無い時は `(no labs)`)。
 
 ### <a id="q17"></a><a id="c6"></a>17. [C6] `the lab is not started` と出る
 
@@ -218,13 +224,19 @@ CML の画面にログインする時のユーザとパスワードです (例 `
 
 正常です。nx-jump の設定の `<your public key>` をあなたの公開鍵に置き換え、nx-jump だけを作り直します (Wipe → Start) (約 30 秒・ルータは動いたまま)。2 回目からは出ません。
 
-### <a id="q29"></a>29. `the jump host has no address yet` と出る
+### <a id="q29"></a>29. `the jump host has no address yet` または `the jump host nx-jump is up but has no IP address` と出る
 
 `nx-jump` がまだ起動中か、ローカルネットワークから IP アドレス (DHCP) を取得できていません。30 秒待ってください。続く時は、CML で nx-jump のコンソールの最後に `NX-JUMP ip=…` の行があるか見てください (→ [3](#q3))。
+
+**そのネットワークに DHCP が無い時** (CML をホストオンリーのネットワークで動かしている・DHCP サーバの無い LAN 等): nx-jump は `NX-JUMP ip=none` と出します。cml-xray は、CML 自身と同じネットワークから空いている固定の IP アドレスを付け (その /24 の .250 から .241 へ・1 つずつ先に `arping` で使われていないか確かめる・変えるのは nx-jump だけ)、nx-jump だけを再起動します (1 分ほど)。コンソールには `NX-JUMP ip=<アドレス> (static, no DHCP)` と出ます。これには nx-jump の設定に `NX_STATIC=""` の行が要ります (v1.9.4 以降のテンプレートで作ったラボ)。それができない時 (CML がプライベートの IPv4 のネットワークに無い・そのネットワークが /24 でない・古い nx-jump・アドレスが全部使われている):
+- nx-jump の設定の `NX_STATIC=""` の行に、あなたの PC から届くネットワークの空いているアドレスを書く (例 `NX_STATIC="192.168.56.250/24"`)。その後 CML で nx-jump を Wipe して Start する。自分で書いた行は cml-xray は変えません。その行の無い古い nx-jump では、`udhcpc` の行の代わりに `ip link set dev eth0 up; ip address add 192.168.56.250/24 dev eth0` を書く。
+- または `--jump <ユーザ@ホスト>` で、PC から届く別の中継ノードを指定する。
 
 ### <a id="q30"></a><a id="c9-jump"></a>30. [C9] `the jump host did not take your key` と出る
 
 鍵が違うか、秘密鍵ファイルのアクセス権が広すぎます (自分以外も読める) (Windows では OpenSSH が使いません)。`--setup` をもう一度 (秘密鍵ファイルのアクセス権 (パーミッション) も自動で直します)。`--check` では [C9]。
+
+`--setup` は既にある鍵を残し、cml-xray が nx-jump に鍵を入れるのは nx-jump の設定が `<your public key>` のままの時だけです。鍵を作り直した時は自分で入れます: CML で nx-jump を Stop して Wipe し、設定の `echo '...' > /home/nx/.ssh/authorized_keys` の行を `<your public key>` に戻す (cml-xray が新しい鍵を入れます) か、新しい公開鍵を貼ります。
 
 ### <a id="q31"></a>31. `SSH did not log in …` / `the router does not answer over SSH` と出る
 
@@ -248,13 +260,13 @@ v1.9.3 以降で立てたラボは、cml-xray が `nx-jump` を追いかけ (IP 
 
 ### <a id="q36"></a>36. ルータの上に「読まない」と出る (未対応の設定がある)
 
-そのルータの設定に、X-Ray が対応していない設定 (HSRP / VRRP / NAT / ポートの L2 = switchport・LACP・STP) がある印です。cml-pack の見本のラボには無いので、自分で足した時に出ます。図はそれを除いた形です。
+そのルータの設定に、X-Ray が対応していない設定 (HSRP / VRRP / NAT / ポートの L2 = switchport・LACP・STP) がある印です。cml-pack のサンプルのラボには無いので、自分で足した時に出ます。図はそれを除いた形です。
 
 ## E. 解く・見る
 
 ### <a id="q37"></a>37. CML でルータのコンソールを開くには?
 
-CML でラボを開き、ルータを選んで「Console」を開きます。ログインは要りません (cml-pack の見本のラボのコンソールにはパスワードを付けていません)。
+CML でラボを開き、ルータを選んで「Console」を開きます。ログインは要りません (cml-pack のサンプルのラボのコンソールにはパスワードを付けていません)。
 
 ### <a id="q38"></a>38. コンソールで直した物は X-Ray に出る? X-Ray が勝手にコマンドを打つことは?
 
@@ -286,7 +298,7 @@ Stop = ノードを止める (状態は残る)。Wipe = ノードの中身を消
 
 ### <a id="q43"></a>43. 終わった後、PC や CML に何が残る?
 
-PC: X-Ray のフォルダ・`~/.network-xray/` (`--setup` の IP アドレス・ユーザ・証明書)・鍵 (`~/.ssh/nx_jump`)・画面のための `cml-view` のフォルダ。一時ファイルは cml-xray が止まる時に消します。CML: Delete するまでラボが残ります。どれも消して構いません (もう一度使う時は `--setup` から)。
+PC: X-Ray のフォルダ・`~/.network-xray/` (`--setup` の IP アドレス・ユーザ・証明書)・鍵 (`~/.ssh/nx_jump`)・画面のための `cml-view` のフォルダ (cml-xray を起動したフォルダの下・`--out` で変えられます・`cml-pack snapshot` の物は `<フォルダ>/states/` の下)。一時ファイルは cml-xray が止まる時に消します。CML: Delete するまでラボが残ります。どれも消して構いません (もう一度使う時は `--setup` から)。
 
 ## G. 自分のラボを配る (cml-pack) で止まった時
 
@@ -322,4 +334,4 @@ problem.json の JSON の書き方の誤りです。文字列は `"` で囲む�
 
 ### <a id="q51"></a>51. 困った時・間違いを見つけた時はどこに聞く?
 
-困った時・間違いを見つけた時は、network-xray の GitHub の issue へ (出た文をそのまま貼ってください。パスワードや家の IP アドレスは消してから)。
+困った時・間違いを見つけた時は、network-xray の GitHub の issue へ (出た文をそのまま貼ってください。パスワード・鍵・自分のネットワークの IP アドレスは消してから)。

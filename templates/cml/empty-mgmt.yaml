@@ -68,15 +68,18 @@ nodes:
     udhcpc -i eth0 -b -t 10 || true      # stays on and renews the address
     sed -i -E 's/^#?(PasswordAuthentication|KbdInteractiveAuthentication).*/\1 no/' /etc/ssh/sshd_config
     grep -q '^PasswordAuthentication no' /etc/ssh/sshd_config || echo 'PasswordAuthentication no' >> /etc/ssh/sshd_config
-    sed -i -E 's/^#?AllowTcpForwarding.*/AllowTcpForwarding yes/' /etc/ssh/sshd_config      # the jump needs it; Alpine has it off
+    sed -i -E 's/^#?AllowTcpForwarding.*/AllowTcpForwarding yes/' /etc/ssh/sshd_config      # SSH through nx-jump (ssh -W / ProxyJump) needs it; Alpine has it off
     grep -q '^AllowTcpForwarding yes' /etc/ssh/sshd_config || echo 'AllowTcpForwarding yes' >> /etc/ssh/sshd_config
     id nx >/dev/null 2>&1 || adduser -D nx      # made here: CML adds its own user (cisco) only after this script
     for u in root nx; do echo "$u:*" | chpasswd -e; done      # no password at all ("*", so a key still works)
     mkdir -p /home/nx/.ssh && echo '<your public key>' > /home/nx/.ssh/authorized_keys
     chown -R nx /home/nx/.ssh && chmod 700 /home/nx/.ssh && chmod 600 /home/nx/.ssh/authorized_keys
     rc-service sshd restart
-    echo "NX-JUMP ip=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1)" > /dev/ttyS0      # ttyS0: the line CML keeps in the console log
-    (a0=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1); while sleep 30; do a=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1); if [ -n "$a" ] && [ "$a" != "$a0" ]; then echo "NX-JUMP ip=$a" > /dev/ttyS0; a0=$a; fi; done) &      # a renewed lease can bring a new address (two DHCP servers on the LAN): say the new one
+    NX_STATIC=""      # no DHCP answer: fixed addresses to try, the first free one is taken (cml-xray fills them in from the network CML is on)
+    a=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1 | head -n 1); f=""
+    if [ -z "$a" ]; then ip link set dev eth0 up; for c in $NX_STATIC; do if arping -q -D -c 2 -I eth0 "${c%/*}"; then killall udhcpc 2>/dev/null; ip address add "$c" dev eth0 && { a="${c%/*}"; f=" (static, no DHCP)"; break; }; fi; done; fi      # arping -D: no machine answers for that address = free
+    echo "NX-JUMP ip=${a:-none}$f" > /dev/ttyS0      # ttyS0: the line CML keeps in the console log (none = no address yet)
+    (a0=$a; while sleep 30; do a=$(ip -4 -o addr show dev eth0 | awk '{print $4}' | cut -d/ -f1 | head -n 1); if [ "$a" != "$a0" ]; then echo "NX-JUMP ip=${a:-none}" > /dev/ttyS0; a0=$a; fi; done) &      # a renewed DHCP lease can bring a new address: say the new one
   interfaces:
   - id: "i0"
     label: "eth0"

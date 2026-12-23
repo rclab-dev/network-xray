@@ -175,7 +175,7 @@ both is fine next to a tells (a backup line); wrong = the fixed lab would never 
 
 提案の check は、最初の `path`・同じルータの `evidence`・BGP の best path の `backup` で、最大 3 つです (`--max <n>` で
 変えられます)。1 行目は、その check が壊れた版で成り立たず直した版で成り立てば `ok`、見分ける条件が無ければ `none` と
-わけを出します。`not used: N change(s)` は、見えたが使えなかった変化の数です。`--format json` の `skipped` に
+わけを出します。`not used: N changes of the fix` は、見えたが使えなかった変化の数です (わけが 1 つならそのわけも)。`--format json` の `skipped` に
 1 つずつのわけがあります。
 
 **`check run`**: `Solved:` は `solved`・`not solved`・`cannot judge`。HOLDS は `yes`・`no`・`?` (そのルータの状態が

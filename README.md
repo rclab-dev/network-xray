@@ -2,39 +2,50 @@
 
 <img src="docs/logo/logo.svg" width="96" alt="network-xray logo">
 
-network-xray explains why BGP chose a path and why an OSPF adjacency is not Full, from the live state of the routers in a containerlab, netlab or Cisco CML2 lab (FRR, Nokia SR Linux, Cisco IOS-XE). It only reads (`show` commands; `info from state` on SR Linux), changes no configuration and needs no agent on the routers. Click a router to open its **DeepDive**, the per-router panel.
+network-xray visualizes BGP and OSPF from the inside of each router and explains why BGP chose a path and why an OSPF adjacency is not Full, from the live state of the routers in a containerlab, netlab or Cisco CML2 lab (FRR, Nokia SR Linux, Cisco IOS-XE). It only reads (`show` commands; `info from state` on SR Linux), changes no configuration and needs no agent on the routers. Click a router to open its **DeepDive**, the per-router panel.
 
 - **Why is an OSPF adjacency not coming up?** It names the value that differs between the two ends, e.g. `r1 Ethernet0/1 ⇔ r2 Ethernet0/1: OSPF no adjacency — hello 10 ⇔ 5, dead 40 ⇔ 20`.
 - **Why did BGP pick this path?** It shows the candidates each router had, the winner and the reason (here, Local Preference).
-- **Which BGP session is down?** It lists each session that is not Established with its state, e.g. `r1 → 10.0.0.2 (AS 65002): BGP Active` (the state, not the cause).
+- **Which BGP session is down?** It lists each session that is not Established with its state, e.g. `r1 → 10.0.0.2 (AS 65002): BGP Active`, and the cause when the other routers' states already show it (e.g. the peer is in another AS than `remote-as` says).
+
+**Free (MIT) and light:** try the recorded demo in your browser with no routers and no setup; on your own lab it is one `docker run` line, with no agent on the routers (network-xray uses about 30 MB between reads).
 
 *English | [日本語](#日本語)*
 
-**Already have a lab?** See [containerlab quick start](#quick-start-run-a-lab-in-containerlab) or [Cisco CML2](#cisco-cml2-cml-free-works).
-
 <!-- nx_readme_entry (2026-10-20) -->
-**Fastest: the recorded demo (no routers, no setup).**
-
 ### ▶ [Open the recorded Best-Path Decision demo](https://rclab-dev.github.io/network-xray/demo/index-bgp-lp.html) — no routers needed
 
 [![BGP Best-Path Decision, recorded — 8.8.8.0/24 is heard from two upstreams; change the LocPref and the best path flips in place with no reload (via r3 at 100 ⇄ via r2 at 150) — X-Ray re-reads the real FRR state and redraws. Recorded from a real FRR/containerlab lab](docs/bgp-best-path-live.gif)](https://rclab-dev.github.io/network-xray/demo/index-bgp-lp.html)
 
-Recorded from a real FRR / containerlab lab and replayed in the browser.
+Recorded from a real FRR / containerlab lab and replayed in the browser. The same change as a [recorded 30-second video](https://rclab-dev.github.io/network-xray/docs/demo-30s.mp4) (1.4 MB).
+
+<!-- nx_readme_which_routers -->
+**Which routers it reads** (containerlab or netlab; Cisco in CML2):
+
+| Router (containerlab kind) | Read through | OSPF | BGP |
+|---|---|---|---|
+| FRR (`linux`, FRR images) | `docker exec … vtysh` | ✓ (OSPFv2; OSPFv3 too) | ✓ (IPv4) |
+| Nokia SR Linux (`nokia_srlinux`) | `docker exec … sr_cli` | ✓ | ✓ |
+| Cisco IOS / IOS-XE in a [Cisco CML2](#cisco-cml2-cml-free-works) lab | `cml-xray.js` (SSH `show`) | ✓ | ✓ |
+| Arista cEOS, Juniper, Linux hosts, … | — | drawn, not read ([FAQ](docs/faq.md#what-happens-with-a-vendor-it-does-not-read-arista-ceos-juniper-linux-hosts-)) | |
+
+The IPv6 BGP table is not read.
 
 <!-- nx_readme_three_ways (2026-10-28) -->
 **Three ways to try it** — start with 1; open 2 when you want to break and fix something yourself:
-1. **Just look — opens at once, no setup** — the recorded demo above, or the [recorded 30-second video](https://rclab-dev.github.io/network-xray/docs/demo-30s.mp4) (1.4 MB) of the best path moving after one Local Preference change. Or paste your own router's output: [`frr-paste.html`](https://rclab-dev.github.io/network-xray/frr-paste.html) (OSPF, routes) · [`bgp-paste.html`](https://rclab-dev.github.io/network-xray/bgp-paste.html) (BGP). It all runs in your browser.
+1. **Just look — opens at once, no setup** — the recorded demo above, or paste your own router's output: [`frr-paste.html`](https://rclab-dev.github.io/network-xray/frr-paste.html) (OSPF, routes) · [`bgp-paste.html`](https://rclab-dev.github.io/network-xray/bgp-paste.html) (BGP). It all runs in your browser.
 2. **Change a router — GitHub Codespaces, about 2–3 minutes** — a real 3-router FRR lab in your browser that you can change: [Live lab — GitHub Codespaces](#-live-lab--github-codespaces).
 3. <a id="docker-run"></a> **Your own running containerlab lab — one line** — run in the lab's folder, then open <http://localhost:8600/>:
    ```bash
    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$(pwd)":/lab:ro -p 127.0.0.1:8600:8600 ghcr.io/rclab-dev/network-xray:1 --topo /lab/<lab>.clab.yml
    ```
-   <a id="before-you-run-it"></a>
    **Before you run it:**
-   - **Memory:** about 20 MB per FRR router, plus about 30 MB for network-xray between reads; while it reads the routers (one reader per router), up to about 110 MB with 3 routers and 260 MB with 10. A container memory limit should be above that peak, e.g. `docker run --memory 300m` or `deploy.resources.limits.memory: 300m` in compose for up to 10 routers.
+   - **Memory:** about 20 MB per FRR router and about 30 MB for network-xray between reads, more while it reads ([the figures](#before-you-run-it)).
    - **Windows:** run it in WSL2 ([WSL2 guide](docs/windows-wsl2.md)).
    - **Routers it reads:** FRR, Nokia SR Linux, Cisco IOL ([the table](#when-to-use)).
    - **Your lab files:** your `.clab.yml` is not changed (the folder is mounted read-only).
+   - **From another PC:** keep `127.0.0.1` and forward the port over SSH: `ssh -L 8600:localhost:8600 <lab host>`, then open <http://localhost:8600/> on your PC. Or use `-p 8600:8600` and `http://<lab host IP>:8600/` (the page has no login: lab networks only).
+   - **First time with containerlab:** a two-router lab to try it on, what read-only means and what you give it, and the ports it listens on: [docs/containerlab.md](docs/containerlab.md).
    See [image pinning](#image-pinning) and [security notes](#security-notes).
 
 > [!CAUTION]
@@ -84,18 +95,6 @@ Needs a GitHub login · starts in about 2–3 minutes · runs a real 3-router FR
   - netlab `validate:` tests use the same per-prefix check as `netlab validate` (`show bgp ipv4 unicast <prefix> json`), where the winner is `bestpath.overall`.
   - SR Linux: `sr_cli 'info from state … | as json'`.
   - Cisco IOS-XE (containerlab kind `cisco_iol`), over SSH: plain-text `show` commands — see [Cisco IOS-XE (IOL)](#cisco-ios-xe-iol).
-
-<!-- nx_readme_which_routers -->
-**Which routers it reads:**
-
-| Router (containerlab kind) | Read through | OSPF | BGP |
-|---|---|---|---|
-| FRR (`linux`, FRR images) | `docker exec … vtysh` | ✓ (OSPFv2; OSPFv3 too) | ✓ (IPv4) |
-| Nokia SR Linux (`nokia_srlinux`) | `docker exec … sr_cli` | ✓ | ✓ |
-| Cisco IOS-XE IOL (`cisco_iol`) | SSH `show` | ✓ | ✓ |
-| Arista cEOS, Juniper, Linux hosts, … | — | drawn, not read ([FAQ](docs/faq.md#what-happens-with-a-vendor-it-does-not-read-arista-ceos-juniper-linux-hosts-)) | |
-
-The IPv6 BGP table is not read.
 
 <!-- nx_readme_checked_versions (2026-10-28) -->
 **Tested with** (only these versions have been tested; others may work):
@@ -224,6 +223,9 @@ replayed in the browser with no backend (steady → link down / router isolated 
 
 **Which way?** **First time? To try an example lab, use `xray.sh` below:** it deploys the lab and serves the page on port **8080**. To look at a lab that is **already running**, use the `docker run` line at the top (port **8600**) instead — `xray.sh` deploys the lab again (`containerlab deploy --reconfigure`), which wipes anything you changed by hand (or run `./xray.sh --attach <lab.clab.yml>`, which graphs the running lab without redeploying it). A problem downloaded from Releases runs with its own `run.sh` (port **50080**).
 
+<a id="before-you-run-it"></a>
+**Memory:** about 20 MB per FRR router, plus about 30 MB for network-xray between reads; while it reads the routers (one reader per router), up to about 110 MB with 3 routers and 260 MB with 10. A container memory limit should be above that peak, e.g. `docker run --memory 300m` or `deploy.resources.limits.memory: 300m` in compose for up to 10 routers.
+
 > **Before you start:** use a lab machine; see [security notes](#security-notes). `--interval <seconds>` reads the routers less often (default 1).
 
 ```bash
@@ -328,6 +330,17 @@ When the lab is up, run `sudo containerlab deploy -t xray.clab.yml`, then use **
 
 The containerlab Web app has the same action (the node's **Open Browser** in its explorer), and so does the extension when it is connected to a remote lab host, but they open the port on the name of the lab host they are connected to (`http://<lab host>:8600`), so with `127.0.0.1:8600:8600` the page opens only in a browser on the lab host itself. To open it from another machine, publish `8600:8600` instead ([security notes](#security-notes)).
 
+<a id="containerlab-web-sandbox"></a>
+### Use with the containerlab web sandbox
+
+The [containerlab web sandbox](https://containerlab.app/sandbox/) draws a topology in the browser, and an AI agent can make one through its WebMCP tools such as `create_lab` (see its [WebMCP guide](https://github.com/srl-labs/containerlab-app/blob/main/docs/guides/webmcp.md)). The sandbox does not deploy, so:
+
+1. Make the topology in the sandbox (by hand, or ask the agent).
+2. Download the `.clab.yml` and run `containerlab deploy -t <name>.clab.yml` on a Linux lab host.
+3. Point network-xray at that lab: the [docker run line above](#docker-run) or [`xray.clab.yml`](#open-it-from-the-containerlab-vs-code-extension) with `--topo <name>.clab.yml`.
+
+network-xray stays read-only here too ([what that means](#read-only)). Checked with containerlab 0.83.0 and two FRR routers made by `create_lab`.
+
 <!-- nx_readme_iosxe (2026-10-29 / 2026-10-30) -->
 ## Cisco IOS-XE (IOL)
 
@@ -398,7 +411,7 @@ The environment wins over what `--setup` kept.
 - **What it does:** reads the lab's nodes and links from the CML REST API and serves the same graph + DeepDive page as for containerlab. It also writes `xray-states.json` next to `xray-states.js` in `--out` (the same document as for containerlab, for Grafana or a script; `--no-json` turns it off). The IOS nodes are read over **SSH on the lab's management network** with read-only
   `show` commands (the same reader as IOL in containerlab) every 10 s (`--interval`). Tested on a real CML 2.11 lab: `iol-xe`. The same reader is used for `ioll2-xe`, `iosv`, `iosvl2`, `csr1000v` and `cat8000v`, which have not been tested on a real lab yet. Other nodes are drawn but not read.
 - **Default SSH mode:** nothing is typed on the CML consoles. Use them exactly as you would without network-xray. One SSH session per router stays open, so the router logs the login (`%SEC_LOGIN-5-LOGIN_SUCCESS` ...) once when cml-xray starts, not every round.
-- **Read only:** it sends `show` commands and API GETs. It never configures a router. It changes the lab only on nx-jump: to put your public key into it (above, while it still says `<your public key>`), and to restart it when it cannot be reached - no router read for 3 minutes and nothing answering on the jump host's port 22, after the routers had been read - at most once an hour, and not with `--jump` or `--console` (the routers keep running; the page and the terminal say so).
+- **Read only:** it sends `show` commands and API GETs. It never configures a router. It changes the lab only on nx-jump: to put your public key into it (above, while it still says `<your public key>`), to write a free fixed IP address into its `NX_STATIC=""` line when it gets no address (no DHCP on its network; from v1.9.4), and to restart it when it cannot be reached - no router read for 3 minutes and nothing answering on the jump host's port 22, after the routers had been read - at most once an hour, and not with `--jump` or `--console` (the routers keep running; the page and the terminal say so).
 - **Passwords** are taken from the environment only (never from the command line) and handed to ssh through a short-lived askpass helper.
 - **Certificates:** CML's certificate is issued by CML itself for the name `cml-controller`, so a normal check fails. `--save-cert <file>` saves the certificate CML shows (nothing else is sent; compare the fingerprint with CML if you can), and `CML_CA_FILE=<file>` then accepts that one certificate only (a real CA in `CML_CA_FILE` is checked as usual). `--insecure` skips the check (only on a network you trust). Some security software looks into HTTPS and shows its own certificate: cml-xray then says who issued what it sees. Configure that software to allow the connection to CML; use `--insecure` only as a last resort.
 - Port / address: `--port 8710`, `--listen 127.0.0.1` (this PC only; `0.0.0.0` to open it from another machine — by its IP address: the page answers to `localhost` and IP addresses only, and serves only its own files). See [security notes](#security-notes); the Pause button works from this PC only.
@@ -423,7 +436,7 @@ For a message you see in the terminal or on the page and what to do about it, se
 | The collector feels heavy on a large lab | Read the routers less often: `./xray.sh --interval 3 <lab.clab.yml>` (seconds; the default is 1). A slow or stopped router does not hold up the others: it keeps its last state (marked as not read on the default page, `xray-graph-nextui.html`) and is read again on the next round. The `docker run` / netlab container collects every 2 s by default; pass `--interval N` after `--topo …` to change it. `scripts/scale-bench.js` times the Node steps on synthetic labs of growing size. |
 | `docker pull` fails with "toomanyrequests" / rate limit | Docker Hub limits pulls without a login, counted per IP address — a classroom or office behind one connection can hit it when many people start at once. Run `docker login` first (a free Docker account raises the limit). |
 | `zebra is not running` / a router has no IP address or routes right after start | The example labs, `run.sh` (in a release folder) and `xray.sh` restart FRR by themselves when this happens (up to 3 times, also with a plain `containerlab deploy`). With packages from v1.0.0 / v1.0.1 or your own labs, restart it by hand: `docker exec clab-<lab>-<node> /usr/lib/frr/watchfrr.sh restart all`. Why: zebra sometimes crashes right after the container starts (in our tests a few in 100 router starts with FRR 8.4, sometimes without any message) and leaves the router without its IP addresses and routes. We have not traced the cause; it is not caused by anything you typed. |
-| A router shows nothing / routes do not appear | Give it 30–60 seconds (OSPF/BGP need time to come up). If it stays empty, check `docker ps` (the router is running) and `docker exec -it clab-<lab>-r1 vtysh -c 'show running-config'`. Then ask the router directly: `docker exec clab-<lab>-r1 vtysh -c 'show ip bgp summary json'` (or `show ip ospf neighbor json`) — if that is empty too, the router has nothing yet; if it answers but the page stays empty, look at the log (`docker logs <network-xray container> 2>&1 | tail -30`: it names the containers it reads, `clab-<lab>-*`) and open an issue with both. |
+| A router shows nothing / routes do not appear | Give it 30–60 seconds (OSPF/BGP need time to come up). If it stays empty, check `docker ps` (the router is running) and `docker exec -it clab-<lab>-r1 vtysh -c 'show running-config'`. Then ask the router directly: `docker exec clab-<lab>-r1 vtysh -c 'show ip bgp summary json'` (or `show ip ospf neighbor json`) — if that is empty too, the router has nothing yet; if it answers but the page stays empty, look at the log (`docker logs <network-xray container> 2>&1 \| tail -30`: it names the containers it reads, `clab-<lab>-*`) and open an issue with both. |
 | A previous lab is still running | `sudo containerlab inspect --all` lists the labs; `sudo containerlab destroy -t <lab.clab.yml> --cleanup` removes one. |
 | WSL2 | Docker Desktop with the WSL2 backend (or Docker inside the WSL2 distro) is fine. Run everything inside the Linux shell, not in PowerShell. |
 | My fix is gone after restarting the lab | A fix lives only inside the running containers. Redeploying the lab (`./xray.sh`, `containerlab deploy`) starts again from the broken config — and restarting only FRR inside a router can bring the original config back too, even after `write memory`. |
@@ -471,7 +484,7 @@ Open `index.html` for the gallery, or open a page directly:
 | **`bgp-paste.html`** | Paste your own `show bgp summary` + `show ip bgp` → it draws your eBGP neighbors, the session state, and the prefixes you learned; the cylinder shows the BGP processor + table. *Small eBGP, bring your own data.* |
 | **`clab-paste.html`** | Paste a **containerlab** `.clab.yml` → it maps your lab's nodes & links to an X-Ray diagram (OSPF state, fault, DeepDive). *Small FRR labs: 2–3 nodes (link / path / triangle).* |
 | **`srl-paste.html`** | Paste a **Nokia SR Linux** node's `info from state … \| as json` → it draws that node's OSPF/BGP DeepDive. *Same X-Ray view as FRR, from real `sr_cli` state.* |
-| **`xray-graph.html`** | A **containerlab `graph --template`** drop-in: render your *live* lab as a topology view with no fixed limit on nodes or links (speed depends on lab size), then click any node for its X-Ray DeepDive. *See [containerlab graph template](docs/embed.md#containerlab-graph-template) below.* |
+| **`xray-graph.html`** | A **containerlab `graph --template`** drop-in: render your *live* lab as a topology view with no fixed limit on nodes or links (speed depends on lab size), then click any node for its X-Ray DeepDive. *See [containerlab graph template](docs/embed.md#containerlab-graph-template) in docs/embed.md.* |
 | **`ccna-ospf.html`** | Step the OSPF neighbor states (Down→Full) without booting a router. DeepDive shows hello, LSDB sync, and the route appearing at Full. (Shows the neighbor states described in RFC 2328 §10.1, except Attempt, which is used only on NBMA networks. Each step is a fixed example, not a running state machine.) |
 | **`bgp-session.html`** | Step the eBGP FSM (Idle→Established) between two ASes. DeepDive shows the BGP processor and the session tunnel; at Established it learns `203.0.113.0/24`. (RFC 4271 §8.) |
 | **`noc-live.html`** | Demo: wire `startPolling()` to a state feed; the view redraws when it changes. |
@@ -505,34 +518,49 @@ The DeepDive shows a small "Powered by RCL" link in its bottom-right corner. You
 
 # 日本語
 
-network-xray は、BGP がなぜその経路を選んだか、OSPF の隣接がなぜ Full にならないかを、containerlab・netlab・Cisco CML2 のラボのルータ (FRR・Nokia SR Linux・Cisco IOS-XE) の今の状態から説明します。読み取り専用 (`show` コマンドで状態を取得するだけ) で、設定は変えず、ルータにエージェントも入れません。ルータをクリックすると、そのルータの欄 **DeepDive** が開きます。
+network-xray は、BGP と OSPF を各ルータの内側から可視化し、BGP がなぜその経路を選んだか、OSPF の隣接がなぜ Full にならないかを、containerlab・netlab・Cisco CML2 のラボのルータ (FRR・Nokia SR Linux・Cisco IOS-XE) の今の状態から説明します。読み取り専用 (`show` コマンドで状態を取得するだけ・SR Linux は `info from state`) で、設定は変えず、ルータにエージェントも入れません。ルータをクリックすると、そのルータの欄 **DeepDive** が開きます。
 
 - **OSPF の隣接が上がらないのはなぜ?** 両端で違う値を名指します。例 `r1 Ethernet0/1 ⇔ r2 Ethernet0/1: OSPF no adjacency — hello 10 ⇔ 5, dead 40 ⇔ 20`。
 - **BGP はなぜこの経路を選んだのか?** 各ルータの候補・勝った経路・その理由 (この例では Local Preference) を見せます。
-- **どの BGP のセッションが落ちている?** Established でないセッションを、その状態とともに並べます。例 `r1 → 10.0.0.2 (AS 65002): BGP Active` (状態であって、原因ではありません)。
+- **どの BGP のセッションが落ちている?** Established でないセッションを、その状態とともに並べます。例 `r1 → 10.0.0.2 (AS 65002): BGP Active`。ほかのルータの状態から分かる時は、原因も添えます (例: 相手の AS が `remote-as` と違う)。
+
+**無料 (MIT) で軽い:** 記録済みのデモはルータも準備も無しにブラウザで試せます。自分のラボでは `docker run` の 1 行で、ルータにエージェントは要りません (network-xray のメモリは取得の合間で 30 MB ほど)。
 
 *[English](#network-xray) | 日本語*
 
-**もうラボがある?** [containerlab のクイックスタート](#クイックスタート-containerlab-で例題を動かす) か [Cisco CML2](#cisco-cml2-cml-free-でも) へ。
-
 <!-- nx_readme_entry (2026-10-20) -->
-**いちばん速い試し方: 記録済みのデモ (ルータ不要・準備なし)。**
-
 ### ▶ [記録済み (recorded) Best-Path Decision デモを開く](https://rclab-dev.github.io/network-xray/demo/index-bgp-lp.html) — ルータ不要
 
 [![BGP Best-Path Decision の記録 — 8.8.8.0/24 を 2 つの上流から受け、LocPref を変えると再読み込みなしで最良経路がその場で切り替わる (r3 経由 100 ⇄ r2 経由 150)。X-Ray が本物の FRR の状態を取得し直して描き直す。本物の FRR/containerlab のラボで記録](docs/bgp-best-path-live.gif)](https://rclab-dev.github.io/network-xray/demo/index-bgp-lp.html)
 
-本物の FRR / containerlab のラボで記録した物を、ブラウザで再生します。
+本物の FRR / containerlab のラボで記録した物を、ブラウザで再生します。同じ変化を [記録済みの 30 秒動画](https://rclab-dev.github.io/network-xray/docs/demo-30s.mp4) (1.4 MB) でも見られます。
+
+<!-- nx_readme_which_routers -->
+**状態を取得できるルータ** (containerlab か netlab で。Cisco は CML2 で):
+
+| ルータ (containerlab の kind) | 取得の方法 | OSPF | BGP |
+|---|---|---|---|
+| FRR (`linux`・FRR のイメージ) | `docker exec … vtysh` | ✓ (OSPFv2・OSPFv3 も) | ✓ (IPv4) |
+| Nokia SR Linux (`nokia_srlinux`) | `docker exec … sr_cli` | ✓ | ✓ |
+| [Cisco CML2](#cisco-cml2-cml-free-でも) のラボの Cisco IOS / IOS-XE | `cml-xray.js` (SSH の `show`) | ✓ | ✓ |
+| Arista cEOS・Juniper・Linux のホスト ほか | — | 描くが状態は取得しない ([FAQ](docs/ja/faq.md)) | |
+
+IPv6 の BGP の表は取得しません。
 
 **試し方は 3 つ** — まず 1。自分で壊して直したくなったら 2:
-1. **見るだけ — すぐ開く・準備なし** — 上の記録済みのデモ、または [記録済みの 30 秒動画](https://rclab-dev.github.io/network-xray/docs/demo-30s.mp4) (1.4 MB・Local Preference を 1 つ変えると最良経路が変わる様子)。自分のルータの出力を貼るページもあります: [`frr-paste.html`](https://rclab-dev.github.io/network-xray/frr-paste.html) (OSPF・経路)・[`bgp-paste.html`](https://rclab-dev.github.io/network-xray/bgp-paste.html) (BGP)。どれもブラウザの中だけで動きます。
+1. **見るだけ — すぐ開く・準備なし** — 上の記録済みのデモ、または自分のルータの出力を貼るページ: [`frr-paste.html`](https://rclab-dev.github.io/network-xray/frr-paste.html) (OSPF・経路)・[`bgp-paste.html`](https://rclab-dev.github.io/network-xray/bgp-paste.html) (BGP)。どれもブラウザの中だけで動きます。
 2. **ルータを変えてみる — GitHub Codespaces・2〜3 分ほど** — 本物の 3 台の FRR のラボをブラウザで動かし、設定も変えられます: [ライブ (live) ラボ — GitHub Codespaces](#-ライブ-live-ラボ--github-codespaces)。
 3. <a id="docker-run-ja"></a> **自分の稼働中の containerlab ラボ — 1 行** — ラボのフォルダで実行し、<http://localhost:8600/> を開きます:
    ```bash
    docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$(pwd)":/lab:ro -p 127.0.0.1:8600:8600 ghcr.io/rclab-dev/network-xray:1 --topo /lab/<lab>.clab.yml
    ```
-   <a id="before-you-run-it-ja"></a>
-   **動かす前に:** メモリ — FRR のルータ 1 台 20 MB ほど + network-xray は取得の合間は 30 MB ほど・ルータの状態を取得する間 (ルータ 1 台に取得プロセス 1 つ) は 3 台で最大 110 MB ほど・10 台で 260 MB ほど (コンテナにメモリの上限を掛ける時はこのピークより上に。例: ルータ 10 台までなら `docker run --memory 300m`・compose なら `deploy.resources.limits.memory: 300m`)。Windows — WSL2 の中で ([WSL2 の手引き](docs/ja/windows-wsl2.md))。状態を取得できるルータ — FRR・Nokia SR Linux・Cisco IOL ([表](#いつ使うか))。`.clab.yml` は変えません (フォルダは読み取り専用でマウント)。
+   **動かす前に:**
+   - **メモリ:** FRR のルータ 1 台 20 MB ほど + network-xray は取得の合間で 30 MB ほど。取得する間はもっと使います ([数字](#before-you-run-it-ja))。
+   - **Windows:** WSL2 の中で動かします ([WSL2 の手引き](docs/ja/windows-wsl2.md))。
+   - **状態を取得できるルータ:** FRR・Nokia SR Linux・Cisco IOL ([表](#いつ使うか))。
+   - **ラボのファイル:** `.clab.yml` は変えません (フォルダは読み取り専用でマウント)。
+   - **ほかの PC から:** `127.0.0.1` のまま SSH でポートを転送します: `ssh -L 8600:localhost:8600 <ラボのホスト>` の後、自分の PC で <http://localhost:8600/> を開きます。`-p 8600:8600` にして `http://<ラボのホストの IP>:8600/` を開く道もあります (画面にログインは無いので、ラボのネットワークでだけ)。
+   - **初めて containerlab で使う時:** 試すための 2 台のラボ・「読むだけ」の意味と渡す物・待ち受けるポート: [docs/ja/containerlab.md](docs/ja/containerlab.md)。
    [イメージの固定](#image-pinning-ja) と [セキュリティの注意](#security-notes-ja) を参照してください。
 
 > [!CAUTION]
@@ -552,7 +580,7 @@ BGP の Router ID の重複 (OSPF で隣接が無く両端の router ID が同�
 
 - [SolvedKit](docs/ja/solvedkit.md) は、壊れたラボと直したラボの状態から答え合わせの条件を作ります。
 - [HandsOn Pack](docs/ja/problem-format.md) は、演習を配布するための問題の形式です。
-- 同じ状態を [MCP](docs/ja/mcp.md#よくある使い方) から使ったり、[Grafana](docs/ja/embed.md#grafana-に入れる) に埋め込んだりできます。
+- 同じ状態を [MCP](docs/ja/mcp.md#よくある使い方) から使ったり、[Grafana](docs/ja/embed.md#grafana-に入れる) に埋め込んだりできます。 [![rclab-dev/network-xray MCP server](https://glama.ai/mcp/servers/rclab-dev/network-xray/badges/score.svg)](https://glama.ai/mcp/servers/rclab-dev/network-xray) [![Listed on mcpservers.org](https://mcpservers.org/badge.svg)](https://mcpservers.org/servers/rclab-dev/network-xray)
 
 **ライブ (live) の例題ラボ** — clone して `./xray.sh examples/q21-bgp-lp/q21.clab.yml` を実行します (q21 = 例題 21 番・BGP の Local Preference のラボ。[クイックスタート](#クイックスタート-containerlab-で例題を動かす)。[セキュリティ](#security-notes-ja) を参照してください)。
 
@@ -581,18 +609,6 @@ GitHub のログインが要ります・起動は 2〜3 分・FRR のルータ 3
   - netlab の `validate:` の検査は `netlab validate` と同じ読み方: 宛先ごとの形 (`show bgp ipv4 unicast <宛先> json`) で、勝った経路は `bestpath.overall`。
   - SR Linux は `sr_cli 'info from state … | as json'`。
   - Cisco IOS-XE (containerlab の kind `cisco_iol`) は、SSH 経由でテキスト形式の `show` コマンド出力を取得します — [Cisco IOS-XE (IOL)](#cisco-ios-xe-iol-1) を見てください。
-
-<!-- nx_readme_which_routers -->
-**状態を取得できるルータ:**
-
-| ルータ (containerlab の kind) | 取得の方法 | OSPF | BGP |
-|---|---|---|---|
-| FRR (`linux`・FRR のイメージ) | `docker exec … vtysh` | ✓ (OSPFv2・OSPFv3 も) | ✓ (IPv4) |
-| Nokia SR Linux (`nokia_srlinux`) | `docker exec … sr_cli` | ✓ | ✓ |
-| Cisco IOS-XE IOL (`cisco_iol`) | SSH の `show` | ✓ | ✓ |
-| Arista cEOS・Juniper・Linux のホスト ほか | — | 描くが状態は取得しない ([FAQ](docs/ja/faq.md)) | |
-
-IPv6 の BGP の表は取得しません。
 
 **動作確認した版** (これらだけ確認済み。ほかの版も動く可能性があります):
 
@@ -639,14 +655,11 @@ issue や案を歓迎します。生の出力を添えて issue を開いてく�
    Arrows point from the side that asks; the answer flows back.
 ```
 
-- collector はルータの状態を取得するだけです (FRR と Cisco IOL は `show`・SR Linux は `info from state`)。画面の隣に `xray-states.js` と
-  `xray-states.sig.js` を書きます。画面は `containerlab graph` が配信する静的なファイルで、ブラウザは普通の HTTP GET で取ります。
-- WebSocket や push はありません。画面は小さな `.sig.js` を 1 秒ごと (簡単な方の `xray-graph.html` は 3 秒ごと) に読み、変わった時だけ
-  `xray-states.js` を読み直します。`scripts/xray-query.js` と MCP サーバは同じ状態のファイルを読むだけです。
-- collector はルータの状態を取得するだけで、変えません。ルータを変えうるのはラボを立てる時だけです (起動しなかった FRR を起動し直す・下の [読み取り専用](#read-only-ja))。image の時、状態のファイルはコンテナの中です
-  (host からは `curl http://localhost:8600/static/xray-states.js`)。<!-- nx-how-it-works2-20261107 -->
-  このファイルはページのための JavaScript (`window.LIVE_STATES = {…};`) です。JSON が欲しい時は `node scripts/xray-query.js state <ファイル>`
-  (出力は既定で JSON) か MCP のツールに渡してください。
+- collector はルータを変えません。状態を取得するだけです (FRR と Cisco IOL は `show`・SR Linux は `info from state`。Cisco IOL は `./xray.sh` でもイメージでも 10 秒ごと)。画面の隣に `xray-states.js` と `xray-states.sig.js` を書きます。
+- 画面は `containerlab graph` が配信する静的なファイルで、ブラウザは普通の HTTP GET で取ります。WebSocket や push はありません。画面は小さな `.sig.js` を 1 秒ごと (簡単な方の `xray-graph.html` は 3 秒ごと) に読み、変わった時だけ
+  `xray-states.js` を読み直します。
+- `./xray.sh` は collector と `containerlab graph` をラボのホストで動かします。イメージ (`docker run`・netlab のツール) は両方を 1 つのコンテナの中で動かし、`:8600` はラボのホストに公開するポートです (`-p 127.0.0.1:8600:8600`)。イメージの時、状態のファイルはコンテナの中です (ホストからは `curl http://localhost:8600/static/xray-states.js`)。<!-- nx-how-it-works2-20261107 --> このファイルはページのための JavaScript (`window.LIVE_STATES = {…};`) です。JSON が欲しい時は `node scripts/xray-query.js state <ファイル>` (出力は既定で JSON) か MCP のツールに渡してください。イメージは OSPF か BGP かを選ぶために、各ルータの running-config も 30 秒ごとに読みます (`show running-config` / `sr_cli 'info from running …'`・読み取りだけ。Cisco IOL は最後に取得した状態から読み、2 回目のログインはしません)。
+- ラボを見るだけならルータは読むだけで、変えません。変えうるのはラボを立てる時だけです (起動しなかった FRR を起動し直す): 下の [読み取り専用](#read-only-ja) を参照してください。
 
 <a id="read-only-ja"></a>
 ### 読み取り専用: その意味と例外
@@ -719,6 +732,9 @@ MCP の `why_path` も同じ区別を `reason_source` (`device` = ルータが�
 **必要なもの:** Linux (または Windows の **WSL2** ([WSL2 の手引き](docs/ja/windows-wsl2.md))・Linux の VM)・**Docker**・**[containerlab](https://containerlab.dev/install/)**・**Node.js 18 以上**・空きメモリ **2 GB ほど** ([メモリの目安](#before-you-run-it-ja))・自分のユーザで `sudo` なしに `docker` が使えること (`docker` グループ: [やり方](docs/ja/troubleshooting.md#docker-socket-permission))。
 
 **どちらで始めるか:** **初めてなら下の `xray.sh` を。** 例題のラボで試すなら下の `xray.sh` (ラボを立てて、画面はポート **8080**)。**もう動いている**ラボを見るなら、上の `docker run` の 1 行 (ポート **8600**) を使ってください — `xray.sh` はラボを作り直す (`containerlab deploy --reconfigure`) ので、手で変えた設定は消えます (`./xray.sh --attach <ラボ>.clab.yml` なら、動いているラボを作り直さずに繋げます)。Releases からダウンロードした 1 問は、その中の `run.sh` で動きます (ポート **50080**)。
+
+<a id="before-you-run-it-ja"></a>
+**メモリ:** FRR のルータ 1 台 20 MB ほど + network-xray は取得の合間は 30 MB ほど・ルータの状態を取得する間 (ルータ 1 台に取得プロセス 1 つ) は 3 台で最大 110 MB ほど・10 台で 260 MB ほど (コンテナにメモリの上限を掛ける時はこのピークより上に。例: ルータ 10 台までなら `docker run --memory 300m`・compose なら `deploy.resources.limits.memory: 300m`)。
 
 > **始める前に:** ラボ用のマシンで使ってください。[セキュリティの注意](#security-notes-ja) を参照してください。`--interval <秒>` でルータの状態を取得する間隔を延ばせます (既定 1)。
 
@@ -823,6 +839,17 @@ topology:
 
 containerlab の Web app にも同じ操作 (explorer のノードの **Open Browser**) があり、拡張も遠くのラボのホストに繋いでいる時は同じですが、繋いでいるラボのホストの名前でポートを開きます (`http://<ラボのホスト>:8600`)。`127.0.0.1:8600:8600` だと、ラボのホスト自身のブラウザでだけ開けます。ほかのマシンから開く時は `8600:8600` で公開してください ([セキュリティの注意](#security-notes-ja))。
 
+<a id="containerlab-web-sandbox-ja"></a>
+### containerlab の Web sandbox と使う
+
+[containerlab の Web sandbox](https://containerlab.app/sandbox/) はブラウザで topology を作れます。AI エージェントも `create_lab` などの WebMCP のツールで作れます ([WebMCP の手引き](https://github.com/srl-labs/containerlab-app/blob/main/docs/guides/webmcp.md))。sandbox 自体は deploy しないので:
+
+1. sandbox で topology を作る (手で、またはエージェントに頼む)。
+2. `.clab.yml` をダウンロードし、Linux のラボのホストで `containerlab deploy -t <name>.clab.yml` を実行する。
+3. そのラボに network-xray を向ける: [上の docker run の 1 行](#docker-run-ja) か、`--topo <name>.clab.yml` にした [`xray.clab.yml`](#containerlab-の-vs-code-拡張から開く)。
+
+ここでも network-xray は読み取り専用です ([その意味](#read-only-ja))。containerlab 0.83.0 と、`create_lab` で作った FRR のルータ 2 台で確かめました。
+
 ## Cisco IOS-XE (IOL)
 
 network-xray は containerlab の **Cisco IOS-XE** のルータの状態も取得します。kind が `cisco_iol` のノードは `clab-iosxe-collect.js` が SSH で入り、
@@ -894,7 +921,7 @@ node cml-xray.js --lab "<CML でのラボのタイトル>"
 - **既定の SSH の形:** CML のコンソールには何も打ちません。network-xray が無い時と同じに使えます。ルータ 1 台に SSH を 1 本
   つないだままにするので、ルータのログインのログ (`%SEC_LOGIN-5-LOGIN_SUCCESS` …) は cml-xray の起動の時に 1 回だけ出ます (毎回ではありません)。
 - **読み取り専用:** 送るのは `show` と API の GET だけ。ルータの設定は変えません。ラボで変えるのは nx-jump だけです: あなたの公開鍵を入れる時
-  (下の `<あなたの公開鍵>` のままの時だけ) と、nx-jump に届かない時 (3 分間どのルータの状態も取得できず、nx-jump の 22 番ポートに何も答えない) に再起動する時
+  (下の `<あなたの公開鍵>` のままの時だけ)、IP アドレスを取れない時 (そのネットワークに DHCP が無い時・v1.9.4 から) に `NX_STATIC=""` の行へ空いている固定の IP アドレスを書く時、nx-jump に届かない時 (3 分間どのルータの状態も取得できず、nx-jump の 22 番ポートに何も答えない) に再起動する時
   (一度状態を取得できた後だけ・1 時間に 1 回まで・`--jump` / `--console` の時はしない・ルータは動いたまま・ページと端末に出します)。
 - **パスワード**は環境変数からだけ読み (コマンドの引数には出しません)、ssh へは一時的な askpass で渡します。
 - **証明書:** CML の証明書は CML 自身が `cml-controller` という名前で出した物なので、ふつうの確かめは通りません。`--save-cert <ファイル>` で
@@ -925,7 +952,7 @@ node cml-xray.js --lab "<CML でのラボのタイトル>"
 | ノードの多いラボで collector が重い | ルータの状態を取得する間隔を空ける: `./xray.sh --interval 3 <ラボ>.clab.yml` (秒・既定は 1)。遅いルータや止まったルータがあっても、ほかのルータは待たされません (そのルータは前の状態のまま = 既定のページ `xray-graph-nextui.html` では取得できなかった印が付く・次の回にまた取得する)。`docker run` / netlab のコンテナは既定で 2 秒ごと。変える時は `--topo …` の後に `--interval N`。`scripts/scale-bench.js` で、大きさを変えた合成のラボで Node の処理の時間を測れます。 |
 | `docker pull` が "toomanyrequests" (回数の上限) で失敗する | Docker Hub はログインなしの pull に回数の上限があり、IP アドレスごとに数える — 教室や会社など、同じ回線から大勢が一斉に始めると当たることがある。先に `docker login` しておく (無料のアカウントで上限が上がる)。 |
 | 起動直後に `zebra is not running` / ルータに IP や経路が無い | 例題のラボ・`run.sh` (リリースのフォルダの中)・`xray.sh` は、この時に自分で FRR を再起動します (最大 3 回・`containerlab deploy` だけで立てた時も)。v1.0.0 / v1.0.1 のパッケージや自分で作ったラボでは、手で `docker exec clab-<ラボ名>-<ノード> /usr/lib/frr/watchfrr.sh restart all`。わけ: まれに (FRR 8.4 の試しでルータの起動 100 回に数回)、コンテナの起動直後に zebra が落ちて (何も出さずに落ちることもある)、ルータに IP アドレスや経路が入らないまま残ります。原因はまだ突き止めていません。操作の誤りではありません。 |
-| ルータの中が空 / 経路が出ない | 30〜60 秒待つ (OSPF/BGP は立ち上がりに時間がかかる)。空のままなら `docker ps` (ルータが動いているか) と `docker exec -it clab-<lab>-r1 vtysh -c 'show running-config'`。次に、ルータに直接聞く: `docker exec clab-<lab>-r1 vtysh -c 'show ip bgp summary json'` (または `show ip ospf neighbor json`)。それも空なら、ルータにはまだ何も無い。ルータは答えるのに画面が空のままなら、ログ (`docker logs <network-xray のコンテナ> 2>&1 | tail -30`: 状態を取得するコンテナ `clab-<lab>-*` の名前が出る) を見て、両方を付けて issue を開いてください。 |
+| ルータの中が空 / 経路が出ない | 30〜60 秒待つ (OSPF/BGP は立ち上がりに時間がかかる)。空のままなら `docker ps` (ルータが動いているか) と `docker exec -it clab-<lab>-r1 vtysh -c 'show running-config'`。次に、ルータに直接聞く: `docker exec clab-<lab>-r1 vtysh -c 'show ip bgp summary json'` (または `show ip ospf neighbor json`)。それも空なら、ルータにはまだ何も無い。ルータは答えるのに画面が空のままなら、ログ (`docker logs <network-xray のコンテナ> 2>&1 \| tail -30`: 状態を取得するコンテナ `clab-<lab>-*` の名前が出る) を見て、両方を付けて issue を開いてください。 |
 | 前のラボが残っている | `sudo containerlab inspect --all` で一覧、`sudo containerlab destroy -t <lab.clab.yml> --cleanup` で消す。 |
 | WSL2 | Docker Desktop (WSL2 バックエンド) か WSL2 の中の Docker で動く。PowerShell ではなく Linux のシェルで打つ。 |
 | ラボを作り直したら直した設定が消えた | 直した設定は動いているコンテナの中だけに残る。ラボを作り直す(`./xray.sh`・`containerlab deploy`)と壊れた初期の設定から始まる。ルータの中で FRR だけを再起動しても、`write memory` の後でも初期の設定に戻ることがある。 |

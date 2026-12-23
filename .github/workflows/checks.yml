@@ -20,6 +20,8 @@ jobs:
         with:
           node-version: '24'   # same major as docker/Dockerfile (node:24-alpine)
       - name: tests
+        env:
+          NX_SLOW_TESTS: '1'   # CI runs every test, also the slow ones a plain `node --test` leaves out
         run: node --test
       - name: parser and collector self-tests
         run: |

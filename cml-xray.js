@@ -200,7 +200,7 @@ function findLab(api, title, id, pick) {
   }).then(function (labs) {
     var hit = labs.filter(function (l) { return l.title === title; });
     if (hit.length === 1) return hit[0];
-    if (!hit.length) throw new Error('[C4] no CML lab titled ' + JSON.stringify(title) + ' - labs: ' + labs.map(function (l) { return JSON.stringify(l.title); }).join(', '));
+    if (!hit.length) throw new Error('[C4] no CML lab titled ' + JSON.stringify(title) + ' - labs: ' + (labs.length ? labs.map(function (l) { return JSON.stringify(l.title); }).join(', ') : '(no labs)'));
     /* nx_cml_pick: two labs with one title - newest first, with when each was made; a person at the terminal picks one by its
        number, a script still stops (the ids are in the message for --lab-id) */
     hit.sort(function (a, b) { return String(b.created).localeCompare(String(a.created)); });
@@ -390,6 +390,8 @@ var JUMP_WORDS = {
     badpub: ['🔑 nx-jump has no key yet', 'The .pub next to NX_JUMP_KEY is not one public key line. nx-jump was left as it is.'],
     stopped: ['🔑 Your key is in nx-jump', 'nx-jump is stopped: start it in CML, and the routers are read once it is up.'],
     error: ['🔑 Your key could not be put into nx-jump', 'Paste your public key into nx-jump in CML. Reason: '],
+    static: ['🌐 No DHCP answer: giving the jump host (nx-jump) a free fixed address', 'From the network CML is on, checked first that no machine uses it (only inside nx-jump). About 1 minute; the routers keep running.'],
+    noaddr: ['🌐 The jump host (nx-jump) is up but has no IP address', 'No DHCP server answered on its eth0 (nx-lan), and no free fixed address could be taken. Connect nx-lan to a network with DHCP, give eth0 a fixed address in the nx-jump configuration (docs/cml.md), or start cml-xray with --jump <user@host>. Reading starts once it has an address.'],
     revived: ['🔁 The jump host (nx-jump) could not be reached, so cml-xray restarted it', 'No router could be read for 3 minutes. The routers keep running; they are read again once nx-jump is up (about 1 minute). At most once an hour.'] },
   ja: { putting: ['🔑 中継ノード (nx-jump) にあなたの公開鍵を入れて、作り直しています…', '30 秒ほど。ルータは動いたままです。nx-jump が立ち上がったら状態の取得を始めます。'],
     nokey: ['🔑 中継ノード (nx-jump) にまだ鍵がありません', '設定が <your public key> のままです。NX_JUMP_KEY=<秘密鍵のファイル> (隣に .pub) を設定して cml-xray を起動し直すか、CML で nx-jump に公開鍵を貼ってください。'],
@@ -397,6 +399,8 @@ var JUMP_WORDS = {
     badpub: ['🔑 中継ノード (nx-jump) にまだ鍵がありません', 'NX_JUMP_KEY の隣の .pub が公開鍵の 1 行ではありません。nx-jump はそのままにしました。'],
     stopped: ['🔑 中継ノード (nx-jump) に鍵を入れました', 'nx-jump は止まっています。CML で起動すると、立ち上がった後にルータの状態を取得します。'],
     error: ['🔑 中継ノード (nx-jump) に鍵を入れられませんでした', 'CML で nx-jump に公開鍵を貼ってください。理由: '],
+    static: ['🌐 DHCP の応答が無いので、中継ノード (nx-jump) に空いている固定の IP アドレスを付けています', 'CML と同じネットワークから、使われていないことを先に確かめて付けます (nx-jump の中だけ)。1 分ほど。ルータは動いたままです。'],
+    noaddr: ['🌐 中継ノード (nx-jump) は起動していますが、IP アドレスがありません', 'eth0 (nx-lan) で DHCP サーバが応答せず、空いている固定の IP アドレスも付けられませんでした。nx-lan を DHCP のあるネットワークにつなぐか、nx-jump の設定で eth0 に固定の IP アドレスを書く (docs/ja/cml.md) か、cml-xray を --jump <ユーザ@ホスト> で起動してください。アドレスが付いたら状態の取得を始めます。'],
     revived: ['🔁 中継ノード (nx-jump) に届かないので、cml-xray が再起動しました', '3 分間どのルータの状態も取得できませんでした。ルータは動いたままです。nx-jump が立ち上がったら (1 分ほど) また取得します。再起動は 1 時間に 1 回までです。'] }
 };
 var JUMP_JS = '<script>(function(){var W=' + JSON.stringify(JUMP_WORDS).replace(/</g, '\\u003c') + ',box=null;' +
@@ -737,7 +741,7 @@ function sshPlanner(api, lab, view, opt) {
     if (!jm || !SAFE_ADDR.test(jm[2]) || (jm[1] && !SAFE_NAME.test(jm[1]))) { console.error('!! --jump <user@host>: ' + JSON.stringify(opt.jump)); return null; }
     fixedJump = { user: jm[1] || jUser, host: jm[2], key: jKey };
   }
-  var cfgCache = {}, jump = null, jumpAt = 0, jumpP = null;
+  var cfgCache = {}, jump = null, jumpAt = 0, jumpP = null, noAddr = false;
   function cfgOf(n) {
     var v = view(); if (v.cfgs && v.cfgs[n] != null) return Promise.resolve(v.cfgs[n]);
     if (cfgCache[n] != null) return Promise.resolve(cfgCache[n]);
@@ -764,15 +768,20 @@ function sshPlanner(api, lab, view, opt) {
       if (Date.now() - jumpAt < (jump ? 300000 : 30000)) return jumpP || Promise.resolve(jump);   // the routers of one round share one look
       jumpAt = Date.now();
       return (jumpP = api.get('/labs/' + encodeURIComponent(lab.id) + '/nodes/' + encodeURIComponent(id) + '/consoles/0/log?lines=500').then(function (log) {
-        var all = String(log || '').match(/NX-JUMP ip=([0-9A-Fa-f:.]+)/g), last = all && /ip=(\S+)/.exec(all[all.length - 1])[1];
-        if (last && SAFE_ADDR.test(last)) {
+        var all = String(log || '').match(/NX-JUMP ip=[^\r\n]*/g), line = all && all[all.length - 1], last = line && /^NX-JUMP ip=(\S*)/.exec(line)[1];   /* nx_jump_noaddr: the newest line wins */
+        var fixed = !!line && /\(static/.test(line);   /* nx_jump_static: an address nx-jump took itself (no DHCP answer) */
+        if (!all) noAddr = false;   // no NX-JUMP line yet (just started again): still booting, not "no address"
+        if (all && (!last || /^none$/i.test(last))) { if (jump) console.log('jump host nx-jump: it has no IP address on eth0 now (no DHCP answer)'); jump = null; noAddr = true; }
+        else if (last && SAFE_ADDR.test(last)) {
+          noAddr = false;
           if (jump && jump.host !== last) console.log('jump host nx-jump moved: ' + jump.host + ' -> ' + last + ' (its address on the LAN changed; reading through the new one)');   /* nx_cml_jump_moved */
-          else if (!jump) console.log('jump host nx-jump: ' + last);
+          else if (!jump) console.log('jump host nx-jump: ' + last + (fixed ? ' (a fixed address it took itself - no DHCP answer on eth0)' : ''));
           jump = { user: jUser, host: last, key: jKey };
         }
         jumpP = null; return jump;
       }, function () { jumpP = null; return jump; }));
     },
+    noAddr: function () { return !fixedJump && noAddr; },   /* nx_jump_noaddr: nx-jump said ip=none - it is up, DHCP did not answer */
     failed: function () { if (!fixedJump) jumpAt = 0; }   // an SSH failure: look at the jump host's address again next round (DHCP may have moved it)
   };
 }
@@ -868,7 +877,15 @@ Collector.prototype.readNodeSsh = function (n) {   /* nx_cml_ssh */
     if (!plan.ip) { var e = new Error(plan.why); e.nomgmt = true; throw e; }
     return s.jumpHost();
   }).then(function (j) {
+    if (!j && s.noAddr && s.noAddr()) {   /* nx_jump_noaddr */
+      var busyStatic = s.onNoAddr ? s.onNoAddr() : false;   // nx_jump_static: true while nx-jump is given a fixed address and restarted
+      if (!busyStatic && (!self.jumpNote || self.jumpNote.state !== 'noaddr')) self.setJumpNote('noaddr', '');
+      var na = new Error(busyStatic ? 'the jump host nx-jump has no IP address (no DHCP answer) - giving it a free fixed address from the network CML is on (about 1 minute)'
+        : 'the jump host nx-jump is up but has no IP address: no DHCP answer on its eth0 (nx-lan). Connect nx-lan to a network with DHCP, give eth0 a fixed address in the nx-jump configuration, or pass --jump <user@host>');
+      na.nomgmt = true; throw na;
+    }
     if (!j) { var w = new Error('the jump host has no address yet (no "NX-JUMP ip=" line on the nx-jump console - is it started?)'); w.nomgmt = true; throw w; }
+    if (self.jumpNote && (self.jumpNote.state === 'noaddr' || self.jumpNote.state === 'static')) self.jumpNote = null;   // an address came: the note goes
     var line = self.cons[n];
     if (line && (line.ip !== plan.ip || line.jump.host !== j.host || line.jump.user !== j.user)) { line.stop(); line = null; }   // the address moved: a new session
     if (!line) line = self.cons[n] = new SshLine(n, plan.ip, j, s);
@@ -1315,6 +1332,66 @@ function selfTest() {
   });
 }
 
+/* nx_jump_static (v1.9.4): no DHCP answer on nx-jump's eth0 (CML on a host-only network, a LAN without DHCP...). nx-jump's
+   script tries the addresses in its NX_STATIC="" line one by one - arping -D first (a machine that keeps quiet to ping still answers
+   ARP) - and takes the first free one (only inside nx-jump). cml-xray fills that line: the top of the /24 CML itself is on (.250
+   down to .241, not CML's own), then stops, wipes and starts nx-jump (CML takes a new configuration only from a wiped node).
+   Once per run. Not when CML is not on an IPv4 private network, or nx-jump's configuration has no NX_STATIC line (an older one). */
+function staticCandidates(cmlAddr) {
+  var m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(String(cmlAddr || ''));
+  if (!m) return [];
+  var a = +m[1], b = +m[2], priv = a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168);
+  if (!priv) return [];
+  var out = [];
+  for (var d = 250; d >= 241; d--) if (d !== +m[4]) out.push(m[1] + '.' + m[2] + '.' + m[3] + '.' + d + '/24');
+  return out;
+}
+/* a line cml-xray filled itself: 9 or 10 addresses of one /24, from .250 down to .241 (a line written by hand is not changed) */
+function filledByUs(had) {
+  var a = String(had || '').trim().split(/\s+/), net = '', last = 251;
+  if (a.length < 9 || a.length > 10) return false;
+  for (var i = 0; i < a.length; i++) {
+    var m = /^(\d+\.\d+\.\d+)\.(\d+)\/24$/.exec(a[i]); if (!m) return false;
+    if (net && m[1] !== net) return false; net = m[1];
+    var d = +m[2]; if (d >= last || d < 241) return false; last = d;
+  }
+  return true;
+}
+function jumpStatic(api, lab, jumpId, cmlHost, o) {
+  o = o || {};
+  var step = o.onStep || function () {}, log = o.log || console.log, warn = o.warn || console.error, wait = o.pollMs == null ? 2000 : o.pollMs;
+  var base = '/labs/' + encodeURIComponent(lab.id) + '/nodes/' + encodeURIComponent(jumpId), RE = /^(\s*)NX_STATIC="[^"\n]*"/m, touched = false;
+  var cfgText = function (n) { var c = n && n.configuration; return Array.isArray(c) ? c.map(function (x) { return x && x.content || ''; }).join('\n') : String(c || ''); };
+  var until = function (want, tries) {
+    return api.get(base).then(function (n) { if (want.indexOf(n.state) >= 0) return n; if (tries <= 0) throw new Error('nx-jump did not reach ' + want.join(' / ') + ' (it is ' + n.state + ')'); return new Promise(function (r) { setTimeout(r, wait); }).then(function () { return until(want, tries - 1); }); });
+  };
+  var lookup = o.lookup || function (h) { return new Promise(function (res) { require('dns').lookup(h, { family: 4 }, function (e, a) { res(e ? '' : a); }); }); };
+  return lookup(cleanHost(cmlHost).replace(/:\d+$/, '')).then(function (addr) {
+    var c = staticCandidates(addr);
+    if (!c.length) { warn('!! nx-jump has no IP address (no DHCP answer), and CML (' + (addr || cmlHost) + ') is not on a private IPv4 network to pick a free address from - give nx-jump\'s eth0 a fixed address by hand (docs/cml.md)'); return 'no network'; }
+    return api.get(base).then(function (n) {
+      var t = cfgText(n), m = RE.exec(t);
+      if (!m) { warn('!! nx-jump has no IP address (no DHCP answer); its configuration has no NX_STATIC="" line (made before v1.9.4) - give its eth0 a fixed address by hand (docs/cml.md), or take nx-jump from the current template'); return 'no line'; }
+      var had = /NX_STATIC="([^"\n]*)"/.exec(m[0])[1].trim();
+      if (had && (had === c.join(' ') || !filledByUs(had))) { warn('!! nx-jump has no IP address: no DHCP answer, and every address in its NX_STATIC line answered ARP (in use) - give its eth0 a free address by hand (docs/cml.md)'); return 'all used'; }
+      if (had) log('nx-jump: its NX_STATIC line is for another network (' + had.split(/\s+/)[0] + ' ...) - filling it again from the network CML is on now');
+      var line = 'NX_STATIC="' + c.join(' ') + '"', cf = n.configuration;
+      var body = { configuration: Array.isArray(cf) ? cf.map(function (x) { return Object.assign({}, x, { content: String(x && x.content || '').replace(RE, function (all, sp) { return sp + line; }) }); }) : String(cf || '').replace(RE, function (all, sp) { return sp + line; }) };
+      log('nx-jump: no DHCP answer on its eth0 - it will take the first free one of ' + c[0].replace(/\/24$/, '') + ' ... ' + c[c.length - 1].replace(/\/24$/, '') + ' (/24, the network CML ' + addr + ' is on; checked with arping first; set only inside nx-jump). Restarting nx-jump only (about 1 minute; the routers keep running)');
+      step('static');
+      var was = n.state; touched = true;
+      return (was === 'STOPPED' || was === 'DEFINED_ON_CORE' ? Promise.resolve() : api.put(base + '/state/stop')).then(function () { return until(['STOPPED', 'DEFINED_ON_CORE'], 30); })
+        .then(function () { return api.put(base + '/wipe_disks'); }).then(function () { return until(['DEFINED_ON_CORE'], 30); })
+        .then(function () { return api.patch(base, body); })
+        .then(function () { return api.put(base + '/state/start'); })
+        .then(function () { log('nx-jump: started again with the fixed addresses to try'); return 'restarted'; });
+    });
+  }).catch(function (e) {
+    warn('!! nx-jump: could not give it a fixed address (' + e.message + ')'); step('noaddr');
+    if (!touched) return 'error';
+    return api.put(base + '/state/start').then(function () { log('nx-jump: started again as it was'); }, function () { warn('!! nx-jump: could not start it again - start nx-jump in CML'); }).then(function () { return 'error'; });   // it was stopped (and maybe wiped): not left down
+  });
+}
 /* nx_cml_jump_revive (2026-12-06): a jump host that has gone away (it lost its address on the LAN after some hours) is restarted:
    when no router has been read for 3 minutes after they had been, and the jump host does not answer on port 22, nx-jump alone is
    stopped and started through the API (the routers are not touched) - at most once an hour. The same way as putting the key in. */
@@ -1330,6 +1407,7 @@ function jumpReviveWatch(o) {
     if (now() - lastRevive < gap) return Promise.resolve('waiting an hour');
     busy = true;
     return o.reachable().then(function (ok) {
+      if (ok === 'noaddr') { busy = false; return 'no address'; }   /* nx_jump_noaddr: a restart does not bring a DHCP answer */
       if (ok) { busy = false; return 'jump answers'; }
       lastRevive = now();
       return o.revive().then(function () { busy = false; return 'revived'; }, function (e) { busy = false; if (o.log) o.log('!! nx-jump could not be restarted: ' + e.message); return 'failed'; });
@@ -1668,10 +1746,24 @@ else if (require.main === module) {
     console.log('reading ' + ios.join(', ') + (opt.console ? ' over the CML console' : ' over SSH on the management network') + ' every ' + opt.interval + ' s (show commands only)');
     var jid = !opt.console && !opt.jump && view.mgmt && view.mgmt.jumpId;   /* nx_cml_jumpkey: the key first, then the first read (the jump host's address comes after its restart) */
     (jid ? fillJumpKey(api, lab, jid, process.env.NX_JUMP_KEY || '', { onStep: function (s, m) { col.setJumpNote(s, m); } }) : Promise.resolve()).then(function () { col.loop(); });
+    if (jid) {   /* nx_jump_static: once per run; busy (true) until nx-jump is back with the addresses to try */
+      var stTried = false, stBusy = false, stFirst = 0, stLast = 0;
+      cfgC.ssh.onNoAddr = function () {
+        if (stTried) return stBusy;
+        var t = Date.now(); if (t - stLast > 60000) stFirst = t; stLast = t;   // a new spell without an address (an address came back in between)
+        if (t - stFirst < 90000) return true;   // a short gap in DHCP (a lease being renewed) is not acted on: ip=none for 90 s first
+        stTried = stBusy = true;
+        jumpStatic(api, lab, jid, host, { onStep: function (s2, m2) { col.setJumpNote(s2, m2); } }).then(function (r) {
+          if (r !== 'restarted') col.setJumpNote('noaddr', '');
+          setTimeout(function () { stBusy = false; cfgC.ssh.failed(); }, r === 'restarted' ? 60000 : 0);   // its boot, the 10 DHCP tries and the arping
+        });
+        return true;
+      };
+    }
     if (jid) jumpReviveWatch({   /* nx_cml_jump_revive */
       routers: function () { return col.paused ? [] : ios; },   // paused: nothing is read on purpose
       lastRead: function (n) { var t = col.lastAt && col.lastAt[n]; return t ? Date.parse(t) : 0; },
-      reachable: function () { cfgC.ssh.failed(); return cfgC.ssh.jumpHost().then(function (j) { return j ? tcpAnswers(j.host, 22, 5000) : false; }); },   // the newest NX-JUMP ip= first: a moved jump host is followed, not restarted
+      reachable: function () { cfgC.ssh.failed(); return cfgC.ssh.jumpHost().then(function (j) { return j ? tcpAnswers(j.host, 22, 5000) : (cfgC.ssh.noAddr() ? 'noaddr' : false); }); },   // the newest NX-JUMP ip= first: a moved jump host is followed, not restarted
       revive: function () {
         console.log('nx-jump: no router has been read for 3 minutes and the jump host does not answer - restarting nx-jump (the routers keep running)');
         col.setJumpNote('revived', '');
@@ -1683,5 +1775,5 @@ else if (require.main === module) {
   }   // nx_cml_pin: not --save-cert
 }
 
-module.exports = { ask: ask, JUMP_JS: JUMP_JS, jumpReviveWatch: jumpReviveWatch, restartNode: restartNode, tcpAnswers: tcpAnswers, loadSetup: loadSetup, setupEnv: setupEnv, cleanHost: cleanHost, runCheck: runCheck, checkText: checkText, labStopWatch: labStopWatch, findLab: findLab, snapKey: snapKey, snapWatch: snapWatch, applyOutside: applyOutside, KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
+module.exports = { ask: ask, JUMP_JS: JUMP_JS, jumpReviveWatch: jumpReviveWatch, jumpStatic: jumpStatic, filledByUs: filledByUs, staticCandidates: staticCandidates, restartNode: restartNode, tcpAnswers: tcpAnswers, loadSetup: loadSetup, setupEnv: setupEnv, cleanHost: cleanHost, runCheck: runCheck, checkText: checkText, labStopWatch: labStopWatch, findLab: findLab, snapKey: snapKey, snapWatch: snapWatch, applyOutside: applyOutside, KIND: KIND, IOS_DEFS: IOS_DEFS, toClabData: toClabData, renderPage: renderPage,
   SshLine: SshLine, sshAskpass: sshAskpass, sshPlanner: sshPlanner, mgmtAddress: mgmtAddress, loadProblem: loadProblem, fillJumpKey: fillJumpKey, hostAllowed: hostAllowed, staticAllowed: staticAllowed, Collector: Collector, Console: Console, outsideFeatures: outsideFeatures };   /* nx_cml_ssh */   /* nx_cml_problem */

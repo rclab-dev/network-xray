@@ -2,6 +2,8 @@
 // fixture router states (with problem.json and graph-level rows) and the scripts/scale-bench.js labs.
 // The expected text is built here from the merged states, the same way the file has always been laid out.
 // Run: node --test        (from the repo root; Node >= 18, no dependencies)
+// The scale-bench labs start one Node per router (10 routers: about half a minute; 50 and 200: minutes) and the fixtures
+// other than iosxe-ecmp repeat the same path: they run only with NX_SLOW_TESTS=1.
 'use strict';
 var test = require('node:test');
 var assert = require('node:assert');
@@ -15,6 +17,7 @@ var ROOT = path.join(__dirname, '..');
 var BENCH = require(path.join(ROOT, 'scripts', 'scale-bench.js'));
 var COLLECT = require(path.join(ROOT, 'clab-collect.js'));
 var DIRS = [];
+var SLOW = process.env.NX_SLOW_TESTS === '1';   // the scale-bench labs and the other fixtures are only checked when asked
 process.on('exit', function () { DIRS.forEach(function (d) { fs.rmSync(d, { recursive: true, force: true }); }); });
 
 // stub per-node collector: copies <NX_STUB_DIR>/<node>.json to --out
@@ -112,7 +115,7 @@ function fixtureLab(name) {
 
 ['iosxe-ecmp', 'iosxe-q15', 'iosxe-unnumbered'].forEach(function (fx) {
   ['ospf', 'bgp'].forEach(function (proto) {
-    test('xray-states.js bytes, fixture ' + fx + ' ' + proto + ': one-shot and --watch', async function () {
+    test('xray-states.js bytes, fixture ' + fx + ' ' + proto + ': one-shot and --watch' + (fx !== 'iosxe-ecmp' ? ' (NX_SLOW_TESTS=1)' : ''), { skip: fx !== 'iosxe-ecmp' && !SLOW }, async function () {
       var lab = fixtureLab(fx), w = writeLab(lab);
       var states = mergeLikeCollector(lab.files, lab.nodes, adjOf(lab), proto);
       var tiers = {}; lab.nodes.forEach(function (n) { tiers[n] = lab.levels[n] - 1; });
@@ -147,7 +150,7 @@ function benchLab(n, proto) {
 
 [10, 50, 200].forEach(function (n) {
   ['ospf', 'bgp'].forEach(function (proto) {
-    test('xray-states.js bytes, scale-bench lab ' + n + ' routers ' + proto + ': one-shot and --watch', { timeout: 600000 }, async function () {
+    test('xray-states.js bytes, scale-bench lab ' + n + ' routers ' + proto + ': one-shot and --watch (NX_SLOW_TESTS=1)', { timeout: 600000, skip: !SLOW }, async function () {
       var lab = benchLab(n, proto), w = writeLab(lab);
       var states = mergeLikeCollector(lab.files, lab.nodes, adjOf(lab), proto);
       // the bench's own merge step makes the same LIVE_STATES text
@@ -158,5 +161,14 @@ function benchLab(n, proto) {
       assert.strictEqual(runOnce(w, proto, ['--serial']), expectedText(states, {}));
       assert.strictEqual(await runWatch(w, proto, ['--serial']), expectedText(states, { live: true }));
     });
+  });
+});
+
+// quick: the bench's merge step and the collector's merge give the same text, without starting a router (the full runs above are slow)
+['ospf', 'bgp'].forEach(function (proto) {
+  test('scale-bench lab 10 routers ' + proto + ': the bench merge makes the same LIVE_STATES text (in-process)', function () {
+    var lab = benchLab(10, proto);
+    var states = mergeLikeCollector(lab.files, lab.nodes, adjOf(lab), proto);
+    assert.strictEqual(BENCH.runBench(10, { proto: proto, iterations: 1 }).text, expectedText(states, {}));
   });
 });

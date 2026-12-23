@@ -481,12 +481,14 @@ function viewHtml() {
    with one sub-directory per topology holding copies of them - a lab page served from the repo keeps its own
    xray-states.js, and the path returned for one lab is not overwritten by a collect of another lab */
 var topoDirs = {};
+// the collectors and the parsers clab-collect.js requires next to itself (test/collector-copies.test.js checks the list)
+var COLLECTOR_FILES = ['clab-collect.js', 'clab-srl-collect.js', 'clab-iosxe-collect.js', 'policy-parse.js'];
 function ownCollectDir(topo) {
   if (!collectDir || !fs.existsSync(collectDir)) { collectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'network-xray-mcp-')); topoDirs = {}; }
   if (!topoDirs[topo]) {
     var d = path.join(collectDir, 'lab' + (Object.keys(topoDirs).length + 1));
     fs.mkdirSync(d, { mode: 0o700 });
-    ['clab-collect.js', 'clab-srl-collect.js', 'clab-iosxe-collect.js'].forEach(function (f) {
+    COLLECTOR_FILES.forEach(function (f) {
       if (fs.existsSync(path.join(ROOT, f))) fs.copyFileSync(path.join(ROOT, f), path.join(d, f));
     });
     topoDirs[topo] = d;

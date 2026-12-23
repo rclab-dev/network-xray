@@ -1,6 +1,8 @@
 // xray-query-cli.test.js - scripts/xray-query.js as a command: every subcommand in both output formats, on FRR, SR Linux
 // and IOS-XE state, an empty state and an unknown router; the --format table text must carry the same facts as the JSON.
 // Run: node --test        (from the repo root; Node >= 18, no dependencies)
+// The four tests that start the command a dozen times or more (every input in both formats) run only with NX_SLOW_TESTS=1;
+// the quick set still starts it for state, why and the options here and in test/xray-query.test.js.
 'use strict';
 var test = require('node:test');
 var assert = require('node:assert');
@@ -10,6 +12,7 @@ var path = require('path');
 var cp = require('child_process');
 
 var ROOT = path.join(__dirname, '..');
+var SLOW = process.env.NX_SLOW_TESTS === '1';   // the long table / JSON comparisons are only checked when asked
 var QUERY = path.join(ROOT, 'scripts', 'xray-query.js');
 var Q15 = path.join(ROOT, 'test', 'fixtures', 'iosxe-q15');
 var ECMP = path.join(ROOT, 'test', 'fixtures', 'iosxe-ecmp');
@@ -157,7 +160,7 @@ function assertWhyTableMatchesJson(args) {
 }
 
 // ---- state ----
-test('state: FRR, SR Linux and IOS-XE inputs; table and JSON give the same facts', function () {
+test('state: FRR, SR Linux and IOS-XE inputs; table and JSON give the same facts (NX_SLOW_TESTS=1)', { skip: !SLOW }, function () {
   var dir = tmp();
   writeState(dir, 'r1', srlOspfState());
   [FRR_R1, frrBgpDir(), Q15, ECMP, dir, mixedLab()].forEach(assertStateTableMatchesJson);
@@ -234,7 +237,7 @@ test('state: no state at all is an error in both formats (exit 2)', function () 
 });
 
 // ---- why ----
-test('why: IOS-XE, FRR and SR Linux best paths; table and JSON give the same facts', function () {
+test('why: IOS-XE, FRR and SR Linux best paths; table and JSON give the same facts (NX_SLOW_TESTS=1)', { skip: !SLOW }, function () {
   var srlDir = writeState(tmp(), 'r1', srlBgpState());
   [[Q15, 'r1', '8.8.8.0/24'], [Q15, 'r3', '8.8.8.0'], [frrBgpDir(), 'r1', '203.0.113.0/24'],
     [srlDir, 'r1', '8.8.8.0/24'], [mixedLab(), 'srl1', '8.8.8.0/24'], [mixedLab(), 'xe1', '8.8.8.0/24']].forEach(assertWhyTableMatchesJson);
@@ -262,7 +265,7 @@ test('why: no path marked best -> best null in JSON, "best: none" in the table',
   assert.match(r.json.note, /none of the 1 path/);
 });
 
-test('why: unknown router, unknown prefix and empty state are errors in both formats', function () {
+test('why: unknown router, unknown prefix and empty state are errors in both formats (NX_SLOW_TESTS=1)', { skip: !SLOW }, function () {
   var empty = writeState(tmp(), 'r1', { target_node: 'r1', interfaces: {} });
   var cases = [
     { args: [Q15, 'r9', '8.8.8.0/24'], re: /^unknown node: r9 \(known: r1, r2, r3\)$/ },
@@ -301,7 +304,7 @@ test('options: a bad or missing --format value is a JSON error with exit 2', fun
   });
 });
 
-test('usage errors are the same in both formats', function () {
+test('usage errors are the same in both formats (NX_SLOW_TESTS=1)', { skip: !SLOW }, function () {
   [['state'], ['why', Q15, 'r1'], ['bogus', Q15], []].forEach(function (args) {
     var j = json(args), t = exec(args.concat(['--format', 'table']));
     assert.strictEqual(j.code, 2, JSON.stringify(args));
@@ -309,4 +312,15 @@ test('usage errors are the same in both formats', function () {
     assert.strictEqual(t.code, 2);
     assert.strictEqual(t.err, 'error: ' + j.out.error + '\n');
   });
+});
+
+// quick: one error in both formats (the full list above is slow)
+test('why: an unknown router is the same error in both formats (exit 2)', function () {
+  var j = json(['why', Q15, 'r9', '8.8.8.0/24']);
+  assert.strictEqual(j.code, 2);
+  assert.match(j.out.error, /^unknown node: r9 \(known: r1, r2, r3\)$/);
+  var t = exec(['why', Q15, 'r9', '8.8.8.0/24', '--format', 'table']);
+  assert.strictEqual(t.code, 2);
+  assert.strictEqual(t.out, '');
+  assert.strictEqual(t.err, 'error: ' + j.out.error + '\n');
 });

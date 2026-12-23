@@ -32,7 +32,7 @@ if (_bad) { console.error('check-i18n.js: unknown option: ' + _bad + "\nTry 'nod
 var PAGES = ['xray-graph.html', 'xray-graph-nextui.html', 'decision-bracket.html'];
 var DICT = 'xray-i18n.js';
 var ENGINE = ['xray-core.js', 'xray-api.js', 'clab-xray-bridge.js', 'xray-skin.js', 'xray-unified.js',
-  'xray-node-panel.js', 'xray-topo-overlay.js'];
+  'xray-node-panel.js', 'xray-topo-overlay.js', 'xray-diff.js'];
 
 var JA = /[ぁ-んァ-ヿ㐀-鿿]/;   // hiragana, katakana, kanji (not the ①★ symbols the English text also uses)
 var errors = [], warnings = [];
@@ -164,7 +164,7 @@ function textParts(s) {
   }).filter(function (t) { return JA.test(t); });
 }
 
-var allEngine = '';
+var allEngine = '', engineMisses = [];   // judged after part 3: a literal inside a checked { en, ja } pair is that pair's text, not dictionary text
 ENGINE.forEach(function (f) {
   var src;
   try { src = read(f); } catch (e) { return; }
@@ -174,7 +174,7 @@ ENGINE.forEach(function (f) {
     if (LANG_COND.test(code) || /\bconsole\.\w+\s*\(/.test(code)) return;
     textParts(s).forEach(function (t) {
       var out = translate(t);
-      if (JA.test(out)) err(f, lineAt(src, pos), 'no English entry in ' + DICT + ' for ' + JSON.stringify(t));
+      if (JA.test(out)) engineMisses.push({ f: f, pos: pos, line: lineAt(src, pos), t: t });
     });
   });
 });
@@ -282,7 +282,7 @@ function literalEnds(src, map, at) {
   }
   return true;
 }
-var pairCount = 0, skipped = [];
+var pairCount = 0, skipped = [], pairRanges = {};
 PAGES.concat(ENGINE).forEach(function (f) {
   var src;
   try { src = read(f); } catch (e) { return; }
@@ -303,6 +303,7 @@ PAGES.concat(ENGINE).forEach(function (f) {
     if (!hasEn) err(f, ln, '{ ja: … } has no en text');
     else if (!hasJa) err(f, ln, '{ en: … } has no ja text');
     else comparePair(f, ln, '{en, ja}', v.en, v.ja);
+    (pairRanges[f] = pairRanges[f] || []).push([o.pos, o.pos + o.text.length]);
   }
   // lang === 'en' ? 'a' : 'b'   /   ja ? 'a' : 'b'   (both branches plain literals, each one complete)
   var LIT = '(\'(?:[^\'\\\\\n]|\\\\.)*\'|"(?:[^"\\\\\n]|\\\\.)*")';
@@ -318,6 +319,11 @@ PAGES.concat(ENGINE).forEach(function (f) {
     if (!a.trim() || !b.trim()) err(f, ln2, 'language choice has an empty side: ' + JSON.stringify(a) + ' : ' + JSON.stringify(b));
     else if (!samePlaceholders(a, b)) err(f, ln2, 'language choice placeholders differ: ' + phList(a) + ' / ' + phList(b));
   }
+});
+
+engineMisses.forEach(function (x) {
+  var inPair = (pairRanges[x.f] || []).some(function (r) { return x.pos >= r[0] && x.pos < r[1]; });
+  if (!inPair) err(x.f, x.line, 'no English entry in ' + DICT + ' for ' + JSON.stringify(x.t));
 });
 
 /* ---------- report ---------- */

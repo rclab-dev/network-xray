@@ -151,7 +151,9 @@ function ospfPeer(st, iface, r) {
   var l = (Array.isArray(st.peer_links) ? st.peer_links : []).filter(function (x) { return x && x.iface === iface && x.peer; })[0];
   return l ? l.peer : '';
 }
-function ospfFacing(st, iface, r) { return !!(r && r.passive !== true && ospfPeer(st, iface, r)); }
+/* nx_host_link: an interface towards a device that is not a router (peer_not_router, set where the two ends are paired) has no
+   neighbour to wait for = not counted */
+function ospfFacing(st, iface, r) { return !!(r && r.passive !== true && r.peer_not_router !== true && ospfPeer(st, iface, r)); }
 function ospfExpected(states) {
   var out = { expected: 0, full: 0 };
   Object.keys(states).forEach(function (n) {
@@ -214,10 +216,62 @@ function nhWrong(states, names) {
   });
   return out;
 }
+/* nx_unread_wrong (2026-12-16): a router that cannot be read (stopped, no answer, failed) is itself a problem to say - its
+   sessions drop out of the lists, so without this line an answer of only wrong + counts read "nothing is wrong" */
+var UNREAD_WRONG = { stopped: 'the container is not running', timeout: 'no answer in time (what is shown is its last state)',
+  error: 'reading it failed', device: 'this kind of device is not read' };
+function unreadWrong(n, st) {
+  var w = String(st.nx_unread), row = { kind: w === 'device' ? 'warn' : 'down', protocol: 'node', node: n, unread: w };
+  row.text = n + ': cannot be read - ' + (UNREAD_WRONG[w] || w) + (w === 'timeout' ? '' : '; its interfaces and sessions are not known');
+  return row;
+}
+/* nx_wrong_cause: the cause next to a "no adjacency" / "not Established" line when the other states already say it.
+   - OSPF: the other end runs no OSPF at all (ospf_configured false), or has no OSPF on the interface the link ends on. Not said
+     when that router could not be read, or its OSPF parts were not read (nx_unread_parts).
+   - BGP: the router that owns the peer address is in another AS than `remote-as` says; or no router in the data has that
+     address (a mistyped neighbor address). The second is said only when more than one router is in the data and all of them
+     were read, and only for an address in the subnet of one of the router's own links: `interfaces` does not list every
+     loopback, so an address farther away may exist. Never for a peer that is not an address (unnumbered peers). */
+function ospfPeerNoOspf(states, peer, peerIface) {
+  var ps = peer && Object.prototype.hasOwnProperty.call(states, peer) ? states[peer] : null;
+  if (!ps || ps.nx_unread) return '';
+  var u = unreadParts(ps) || {};
+  if (u.ospf_ifaces || u.ospf_neighbors) return '';
+  if (ps.ospf_configured === false) return peer + ' runs no OSPF';
+  var po = ospfIfRows(ps);
+  if (peerIface && Object.keys(po).length && !po[peerIface]) return peer + ' has no OSPF on ' + peerIface;
+  return '';
+}
+function routersByAddress(states, self, ip) {
+  var a = String(ip || '').split('/')[0];
+  return Object.keys(states).filter(function (m) {
+    if (m === self) return false;
+    var ifs = states[m] && states[m].interfaces;
+    return !!ifs && typeof ifs === 'object' && Object.keys(ifs).some(function (i) { var x = ifs[i]; return !!x && String(x.ip || '').split('/')[0] === a; });
+  });
+}
+function bgpPeerCause(states, n, x) {
+  var ip = x && x.ip ? String(x.ip).split('/')[0] : '';
+  if (!ip || !parseAddr(ip)) return null;
+  var owners = routersByAddress(states, n, ip);
+  if (owners.length === 1) {
+    var las = states[owners[0]].bgp_local_as;
+    if (las != null && las !== '' && x.remote_as != null && Number(x.remote_as) !== 0 && String(las) !== String(x.remote_as))
+      return { router: owners[0], local_as: las, text: owners[0] + ' is AS ' + las + ' (remote-as differs)' };
+    return null;
+  }
+  var all = Object.keys(states), mine = (states[n] && states[n].interfaces) || {};
+  if (!owners.length && all.length > 1 && !all.some(function (m) { return states[m].nx_unread; }) &&
+      Object.keys(mine).some(function (i) { return mine[i] && mine[i].ip && covers(mine[i].ip, parseAddr(ip)); }))
+    return { text: 'no router in the data has the address ' + ip };
+  return null;
+}
 function wrongListBase(states, names) {
   var out = [], seen = Object.create(null);
   names.forEach(function (n) {
     var st = states[n], ifs = st.interfaces && typeof st.interfaces === 'object' ? st.interfaces : {}, down = Object.create(null);
+    if (st.nx_unread) out.push(unreadWrong(n, st));   /* nx_unread_wrong */
+    var ospfSaid = Object.create(null);   /* nx_nbr_nolink: interfaces whose OSPF state is already said from both ends */
     Object.keys(ifs).sort().forEach(function (i) {
       if (/^lo/i.test(i) || !ifs[i] || ifs[i].up !== false) return;
       down[i] = true;
@@ -227,6 +281,7 @@ function wrongListBase(states, names) {
     Object.keys(o).sort().forEach(function (i) {
       var r = o[i];
       if (!ospfFacing(st, i, r) || down[i]) return;
+      ospfSaid[i] = true;
       var peer = ospfPeer(st, i, r);
       var mm = Array.isArray(r.mismatch) ? r.mismatch : [], full = ospfFullOn(st, i);
       if (!mm.length && full) return;
@@ -243,16 +298,31 @@ function wrongListBase(states, names) {
       /* nx_dup_rid: no adjacency and both ends have the same OSPF router ID = that is why (said on the line) */
       var _rid = !full && st.ospf_router_id && states[peer] && states[peer].ospf_router_id === st.ospf_router_id ? String(st.ospf_router_id) : '';
       if (_rid) row.same_router_id = _rid;
+      /* nx_wrong_cause: no adjacency and the other end runs no OSPF (there) = that is why */
+      var _noOspf = !full ? ospfPeerNoOspf(states, peer, r.peer_iface) : '';
+      if (_noOspf) row.peer_no_ospf = _noOspf;
       row.text = ends + ': OSPF ' + (mm.length && full ? 'Full, but ' + pairs + (mm.length > 1 ? ' differ' : ' differs')
-        : 'no adjacency' + (nst ? ' (' + nst.split('/')[0] + ')' : '') + (pairs ? ' \u2014 ' + pairs : '') + (_rid ? ' \u2014 the same router ID ' + _rid + ' on both' : ''));
+        : 'no adjacency' + (nst ? ' (' + nst.split('/')[0] + ')' : '') + (pairs ? ' \u2014 ' + pairs : '') + (_rid ? ' \u2014 the same router ID ' + _rid + ' on both' : '') +
+          (_noOspf ? ' \u2014 ' + _noOspf : ''));
       out.push(row);
+    });
+    /* nx_nbr_nolink: when the other end of an interface is not known (no link in the topology), a neighbour in the router's own
+       table that is not Full is still a problem to say. 2-Way is normal between two DROthers, so it is not listed. */
+    (Array.isArray(st.ospf_neighbors) ? st.ospf_neighbors : []).forEach(function (x) {
+      if (!x || !x.iface || ospfSaid[x.iface] || down[x.iface] || /^(full|2-?way)/i.test(x.state || '')) return;
+      out.push({ kind: 'down', protocol: 'ospf', node: n, iface: x.iface, neighbor_id: x.router_id || '', state: x.state || '',
+        text: n + ' ' + x.iface + ': OSPF neighbor ' + (x.router_id || x.address || '?') + ' is ' + String(x.state || '?').split('/')[0] + ', not Full (the other end is not known)' });
     });
     (Array.isArray(st.bgp_neighbors) ? st.bgp_neighbors : []).forEach(function (x) {
       if (!x || /^established$/i.test(x.state || '')) return;
       var row = { kind: 'down', protocol: 'bgp', node: n, peer_ip: x.ip || '', state: x.state || '' };
-      if (x.remote_as != null) row.remote_as = x.remote_as;
+      var asKnown = x.remote_as != null && Number(x.remote_as) !== 0;   /* nx_as0: AS 0 = not known yet (a session that is coming up) */
+      if (asKnown) row.remote_as = x.remote_as;
       if (x.vrf) row.vrf = x.vrf;
-      row.text = n + ' \u2192 ' + (x.ip || '?') + (x.remote_as != null ? ' (AS ' + x.remote_as + ')' : '') + ': BGP ' + (x.state || 'not established');
+      var cause = bgpPeerCause(states, n, x);   /* nx_wrong_cause */
+      if (cause && cause.router) { row.peer_router = cause.router; row.peer_local_as = cause.local_as; }
+      row.text = n + ' \u2192 ' + (x.ip || '?') + (asKnown ? ' (AS ' + x.remote_as + ')' : '') + ': BGP ' + (x.state || 'not established') +
+        (cause ? ' \u2014 ' + cause.text : '');
       out.push(row);
     });
   });
@@ -304,6 +374,22 @@ function notRead(states, names, parts) {
 }
 function withNotRead(o, list) { if (o && typeof o === 'object' && !Array.isArray(o) && list.length) o.not_read = list; return o; }
 
+/* nx_unread_wrong: the BGP sessions of a router that cannot be read (and has no last state) are not in its own list - counted
+   here from the other ends that face it, so bgp_total is what should be there and they count as not Established */
+function bgpUnreadEnds(states, names) {
+  var k = 0;
+  names.forEach(function (u) {
+    var su = states[u]; if (!su.nx_unread || (Array.isArray(su.bgp_neighbors) && su.bgp_neighbors.length)) return;
+    names.forEach(function (m) {
+      if (m === u) return;
+      var sm = states[m], links = (sm.peer_links || []).filter(function (r) { return r && r.peer === u; });
+      (Array.isArray(sm.bgp_neighbors) ? sm.bgp_neighbors : []).forEach(function (x) {
+        if (x && links.some(function (r) { return (x.iface && x.iface === r.iface) || (r.peer_ip && x.ip === r.peer_ip); })) k++;
+      });
+    });
+  });
+  return k;
+}
 function summarize(states) {
   var names = Object.keys(states).sort();
   var nodes = names.map(function (n) {
@@ -371,7 +457,7 @@ function summarize(states) {
       // an adjacency that never came up is not in the neighbour table, so ospf_full / ospf_total alone can read "all Full":
       // these count the OSPF interfaces that face a neighbour (not passive) and those of them with a Full neighbour
       ospf_ifaces_expected: exp.expected, ospf_ifaces_full: exp.full, ospf_ifaces_without_adjacency: exp.expected - exp.full,
-      bgp_established: bgp.filter(function (x) { return x.established; }).length, bgp_total: bgp.length
+      bgp_established: bgp.filter(function (x) { return x.established; }).length, bgp_total: bgp.length + bgpUnreadEnds(states, names)
     }
   }, notRead(states, names));   /* nx_unread_parts: the counts above are of what was read */
   if (sel.truncated) out.selected_routes_truncated = sel.truncated;
@@ -781,6 +867,7 @@ function ospfInterfaces(states, node) {
       var x = o[i], r = { interface: i };
       if (x.peer) r.peer = x.peer;
       if (x.peer_iface) r.peer_interface = x.peer_iface;
+      if (x.peer_not_router === true) r.peer_not_router = true;   /* nx_host_link */
       OSPF_IF_FIELDS.forEach(function (f) { r[f] = x[f] == null ? null : x[f]; });
       if (x.vrf) r.vrf = x.vrf;
       r.neighbor_state = ospfIfNbrState(states[n], i);
@@ -1289,7 +1376,10 @@ function checkTable(argv, res, color) {
     (sg.warnings || []).forEach(function (w) { out.push(textLine('  warning: ' + w)); });
     if (sg.candidates.length) out = out.concat(renderTable([{ head: 'USE', key: 'use' }, { head: 'KIND', key: 'kind' }, { head: 'TELLS APART', key: 't' }, { head: 'CONDITION', key: 'cond' }],
       sg.candidates.map(function (c) { return { use: c.in_check ? '*' : '', kind: c.kind, t: c.tells ? 'yes' : 'no', cond: condText(c.cond) + (c.binds_method ? ' (names how)' : '') }; }), color, '  '));
-    if (sg.skipped.length) out.push('', textLine('not used: ' + sg.skipped.length + ' change(s) - see --format json (skipped)'));
+    if (sg.skipped.length) {
+      out.push('', textLine('not used: ' + sg.skipped.length + (sg.skipped.length === 1 ? ' change' : ' changes') + ' of the fix (--format json: "skipped")'));
+      if (sg.skipped.every(function (k) { return k.why === sg.skipped[0].why; }) && sg.skipped[0].why) out.push(textLine('  why: ' + sg.skipped[0].why));
+    }
     if (argv[1] === 'init' && res.status === 'ok') out.push('', textLine(res.written ? 'written: ' + res.written : 'use --out <problem.json> to write it, or --format json'), textLine('still to fill in by hand: ' + res.todo.join('; ')));
     out.push('', textLine('* = in the proposed check; TELLS APART yes = fails on broken, holds on solved (no = holds on both)'));
     return out.join('\n') + '\n';

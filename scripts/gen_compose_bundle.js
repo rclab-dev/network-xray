@@ -186,8 +186,8 @@ html = html.replace(/<\/body>/i, toggle + '</body>');
 wr(path.join(OUT, 'web', 'index.html'), html);
 // skin.html = the DeepDive Skin popover's "Open full editor" target (base + 'skin.html'); ship it so
 // that link isn't a 404. decision-bracket.html = the BGP Decision "See all" Tier3 target (self-contained).
-// Both engine verbatim; their JS deps (xray-core/api/i18n/skin) are already in web/.
-['xray-core.js', 'xray-api.js', 'clab-xray-bridge.js', 'xray-skin.js', 'xray-i18n.js', 'skin.html', 'decision-bracket.html'].forEach(function (f) {
+// Both engine verbatim; their JS deps (xray-core/diff/api/i18n/skin) are already in web/.
+['xray-core.js', 'xray-diff.js', 'xray-api.js', 'clab-xray-bridge.js', 'xray-skin.js', 'xray-i18n.js', 'skin.html', 'decision-bracket.html'].forEach(function (f) {
   if (fs.existsSync(path.join(NX, f))) fs.copyFileSync(path.join(NX, f), path.join(OUT, 'web', f));
 });
 wr(path.join(OUT, 'web', 'xray-states.js'), 'window.LIVE_STATES = {};\n');

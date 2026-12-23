@@ -185,6 +185,36 @@ test('the command line: mgmt writes broken.yaml, solved.yaml, cml-pack.json; a s
   assert.ok(/cml-pack\.js mgmt <broken\.yaml> <solved\.yaml> --out <folder>/.test(help.stdout));
 });
 
+test('the command line: mgmt stops when an output file is a link to an input (hard link, symbolic link); a name that differs only in case is another file on Linux', function () {
+  var cp = require('child_process');
+  var script = path.join(__dirname, '..', 'scripts', 'cml-pack.js');
+  var run = function (b, s, out) { return cp.spawnSync(process.execPath, [script, 'mgmt', b, s, '--out', out], { encoding: 'utf8' }); };
+  var lab = fs.mkdtempSync(path.join(os.tmpdir(), 'cml-pack-link-'));
+  var b = path.join(lab, 'mine-broken.yaml'), s = path.join(lab, 'mine-solved.yaml');
+  fs.writeFileSync(b, labYaml()); fs.writeFileSync(s, labYaml({ hello: 10 }));
+  var before = fs.readFileSync(b, 'utf8');
+  var hard = fs.mkdtempSync(path.join(os.tmpdir(), 'cml-pack-hard-'));
+  fs.linkSync(b, path.join(hard, 'broken-plain.yaml'));
+  var r = run(b, s, hard);
+  assert.strictEqual(r.status, 2, r.stdout);
+  assert.ok(/would write broken-plain\.yaml over your input file/.test(r.stderr), r.stderr);
+  assert.strictEqual(fs.readFileSync(b, 'utf8'), before, 'the input is untouched');
+  var soft = fs.mkdtempSync(path.join(os.tmpdir(), 'cml-pack-soft-')), linked = true;
+  try { fs.symlinkSync(b, path.join(soft, 'broken.yaml')); } catch (e) { linked = false; }   // Windows without the right to make links
+  if (linked) {
+    r = run(b, s, soft);
+    assert.strictEqual(r.status, 2, r.stdout);
+    assert.ok(/would write broken\.yaml over your input file/.test(r.stderr), r.stderr);
+    assert.strictEqual(fs.readFileSync(b, 'utf8'), before, 'the input is untouched');
+  }
+  if (process.platform === 'linux') {
+    var cased = fs.mkdtempSync(path.join(os.tmpdir(), 'cml-pack-case-'));
+    fs.writeFileSync(path.join(cased, 'Broken.yaml'), labYaml()); fs.writeFileSync(path.join(cased, 'Solved.yaml'), labYaml({ hello: 10 }));
+    r = run(path.join(cased, 'Broken.yaml'), path.join(cased, 'Solved.yaml'), cased);
+    assert.strictEqual(r.status, 0, 'Broken.yaml and broken.yaml are two files on Linux: ' + r.stderr);
+  }
+});
+
 test('snapshot: the cml-xray line - the state file in <folder>/states, the right lab, a free port, the password not on it', function () {
   var p = tmpPair(labYaml(), labYaml({ hello: 10 }));
   var out = path.join(p.dir, 'pack');
@@ -364,13 +394,13 @@ test('the handout README: --setup first, PowerShell too, the nx_jump key; a Japa
   var meta = { titles: { broken: 'lab1' }, count: '2' };
   var en = pack.readme({ title_en: 'T', problem_en: 'P', title_ja: '題', problem_ja: '問題文' }, meta, false, 'en');
   assert.ok(/^\[日本語\]\(README\.ja\.md\)/.test(en));
-  assert.ok(/node cml-xray\.js --setup\n# each time: it asks for the CML password\nnode cml-xray\.js --lab "lab1" --problem/.test(en), '--setup, then the run');
+  assert.ok(/node cml-xray\.js --setup\n# each time: it asks for the CML password\nnode cml-xray\.js --lab "lab1" --problem "<this folder>\/problem\.json"\n# if it does not start, this says what to fix: node cml-xray\.js --check --lab "lab1"\n/.test(en), '--setup, then the run (the path in quotes), then --check if it does not start');
   assert.ok(/```powershell\n# PowerShell\n\$env:CML_HOST=/.test(en) && /\$env:NX_JUMP_KEY="\$HOME\\\.ssh\\nx_jump"/.test(en), 'PowerShell with the nx_jump key');
   assert.ok(/export NX_JUMP_KEY=~\/\.ssh\/nx_jump/.test(en) && !/id_ed25519/.test(en));
   var ja = pack.readme({ title_en: 'T', problem_en: 'P', title_ja: '題', problem_ja: '問題文' }, meta, false, 'ja');
   assert.ok(/^\[English\]\(README\.md\)\n\n# 題\n\n問題文\n/.test(ja));
   assert.ok(/## CML だけで解く/.test(ja) && /CML のパスワードを聞かれます/.test(ja));
-  assert.ok(!/this folder|# once|the key --setup makes/.test(ja) && /--problem <このフォルダ>\/problem\.json/.test(ja) && /# 1 回だけ/.test(ja), 'no English notes left in the Japanese README');
+  assert.ok(!/this folder|# once|the key --setup makes/.test(ja) && /--problem "<このフォルダ>\/problem\.json"/.test(ja) && /# 起動しない時は、直す所を言います: node cml-xray\.js --check/.test(ja) && /# 1 回だけ/.test(ja), 'no English notes left in the Japanese README');
   var w = packWithStates(), probFile = path.join(w.out, 'problem.json');
   w.cp.spawnSync(process.execPath, [w.script, 'check', w.out]);
   var prob = JSON.parse(fs.readFileSync(probFile, 'utf8'));

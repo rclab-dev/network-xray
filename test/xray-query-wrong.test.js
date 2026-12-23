@@ -49,7 +49,7 @@ test('bgp_neighbors and lab_state: a session that is not Established comes first
   const st = q.loadStates(REMOTE_AS);
   const b = q.bgpNeighbors(st);
   assert.equal(Object.keys(b)[0], 'wrong');
-  assert.deepEqual(b.wrong.map((w) => w.text), ['r1 → 10.0.12.2 (AS 65009): BGP Idle', 'r2 → 10.0.12.1 (AS 65001): BGP Idle']);
+  assert.deepEqual(b.wrong.map((w) => w.text), ['r1 → 10.0.12.2 (AS 65009): BGP Idle — r2 is AS 65002 (remote-as differs)', 'r2 → 10.0.12.1 (AS 65001): BGP Idle']);
   assert.deepEqual(q.summarize(st).wrong.map((w) => w.protocol), ['bgp', 'bgp']);
   assert.deepEqual(q.bgpNeighbors(st, 'r3').wrong, []);
 });

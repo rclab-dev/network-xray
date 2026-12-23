@@ -6,7 +6,8 @@
  *   node scripts/cml-pack.js mgmt <broken.yaml> <solved.yaml> --out <folder>
  *       Adds the management network network-xray reads the routers through (nx-jump, nx-mgmt, nx-lan and a
  *       management port in its own VRF on each router) to both lab files. Files only: CML is not touched.
- *       Writes <folder>/broken.yaml, <folder>/solved.yaml (import these into CML) and <folder>/cml-pack.json.
+ *       Writes <folder>/broken.yaml, <folder>/solved.yaml (import these into CML), <folder>/broken-plain.yaml,
+ *       <folder>/solved-plain.yaml (your two files as they were) and <folder>/cml-pack.json.
  *
  *   node scripts/cml-pack.js snapshot <folder> --as broken|solved --lab "<the lab's title in CML>"
  *       Start the lab in CML first. Runs cml-xray until every router is read and its routes stay the same, then keeps
@@ -162,15 +163,18 @@ function jumpConfig(net) {
     'udhcpc -i eth0 -b -t 10 || true      # stays on and renews the address',
     "sed -i -E 's/^#?(PasswordAuthentication|KbdInteractiveAuthentication).*/\\1 no/' /etc/ssh/sshd_config",
     "grep -q '^PasswordAuthentication no' /etc/ssh/sshd_config || echo 'PasswordAuthentication no' >> /etc/ssh/sshd_config",
-    "sed -i -E 's/^#?AllowTcpForwarding.*/AllowTcpForwarding yes/' /etc/ssh/sshd_config      # the jump needs it; Alpine has it off",
+    "sed -i -E 's/^#?AllowTcpForwarding.*/AllowTcpForwarding yes/' /etc/ssh/sshd_config      # SSH through nx-jump (ssh -W / ProxyJump) needs it; Alpine has it off",
     "grep -q '^AllowTcpForwarding yes' /etc/ssh/sshd_config || echo 'AllowTcpForwarding yes' >> /etc/ssh/sshd_config",
     'id ' + JUMP_USER + ' >/dev/null 2>&1 || adduser -D ' + JUMP_USER + '      # made here: CML adds its own user (cisco) only after this script',
     'for u in root ' + JUMP_USER + '; do echo "$u:*" | chpasswd -e; done      # no password at all ("*", so a key still works)',
     'mkdir -p /home/' + JUMP_USER + "/.ssh && echo '<your public key>' > /home/" + JUMP_USER + '/.ssh/authorized_keys',
     'chown -R ' + JUMP_USER + ' /home/' + JUMP_USER + '/.ssh && chmod 700 /home/' + JUMP_USER + '/.ssh && chmod 600 /home/' + JUMP_USER + '/.ssh/authorized_keys',
     'rc-service sshd restart',
-    'echo "NX-JUMP ip=$(ip -4 -o addr show dev eth0 | awk \'{print $4}\' | cut -d/ -f1)" > /dev/ttyS0      # ttyS0: the line CML keeps in the console log',
-    '(a0=$(ip -4 -o addr show dev eth0 | awk \'{print $4}\' | cut -d/ -f1); while sleep 30; do a=$(ip -4 -o addr show dev eth0 | awk \'{print $4}\' | cut -d/ -f1); if [ -n "$a" ] && [ "$a" != "$a0" ]; then echo "NX-JUMP ip=$a" > /dev/ttyS0; a0=$a; fi; done) &      # a renewed lease can bring a new address (two DHCP servers on the LAN): say the new one'
+    'NX_STATIC=""      # no DHCP answer: fixed addresses to try, the first free one is taken (cml-xray fills them in from the network CML is on)',
+    'a=$(ip -4 -o addr show dev eth0 | awk \'{print $4}\' | cut -d/ -f1 | head -n 1); f=""',
+    'if [ -z "$a" ]; then ip link set dev eth0 up; for c in $NX_STATIC; do if arping -q -D -c 2 -I eth0 "${c%/*}"; then killall udhcpc 2>/dev/null; ip address add "$c" dev eth0 && { a="${c%/*}"; f=" (static, no DHCP)"; break; }; fi; done; fi      # arping -D: no machine answers for that address = free',
+    'echo "NX-JUMP ip=${a:-none}$f" > /dev/ttyS0      # ttyS0: the line CML keeps in the console log (none = no address yet)',
+    '(a0=$a; while sleep 30; do a=$(ip -4 -o addr show dev eth0 | awk \'{print $4}\' | cut -d/ -f1 | head -n 1); if [ "$a" != "$a0" ]; then echo "NX-JUMP ip=${a:-none}" > /dev/ttyS0; a0=$a; fi; done) &      # a renewed DHCP lease can bring a new address: say the new one'
   ].join('\n');
 }
 
@@ -419,9 +423,13 @@ function main(argv) {
   if (cmd === 'mgmt') {
     if (opt.args.length !== 2 || !opt.out) die('usage: node scripts/cml-pack.js mgmt <broken.yaml> <solved.yaml> --out <folder>');
     /* the files mgmt writes must not be the files it reads (--out the same folder, inputs named broken.yaml: the lab as it was would be lost) */
-    const ins = opt.args.map(a => path.resolve(a).toLowerCase());
+    /* compared by the real path (a link to the same file is the same file); upper and lower case are one name only where the file system says so (Windows, macOS) */
+    const same = p => { let r = path.resolve(p); try { r = fs.realpathSync(r); } catch (e) { /* not written yet */ } return process.platform === 'win32' || process.platform === 'darwin' ? r.toLowerCase() : r; };
+    const id = p => { try { const s = fs.statSync(p); return s.ino ? s.dev + ':' + s.ino : null; } catch (e) { return null; } };   // a hard link has another path but the same file
+    const ins = opt.args.map(same), inIds = opt.args.map(id).filter(Boolean);
     ['broken.yaml', 'solved.yaml', 'broken-plain.yaml', 'solved-plain.yaml', 'cml-pack.json'].forEach(n => {
-      if (ins.indexOf(path.resolve(opt.out, n).toLowerCase()) >= 0) die('--out ' + opt.out + ' would write ' + n + ' over your input file - use another --out folder (or rename your file)');
+      const o = path.resolve(opt.out, n), oid = id(o);
+      if (ins.indexOf(same(o)) >= 0 || (oid && inIds.indexOf(oid) >= 0)) die('--out ' + opt.out + ' would write ' + n + ' over your input file - use another --out folder (or rename your file)');
     });
     const r = mgmt(opt.args[0], opt.args[1], opt);
     fs.mkdirSync(opt.out, { recursive: true });
@@ -437,6 +445,7 @@ function main(argv) {
     console.log('the fix changed: ' + (r.meta.fix.length ? r.meta.fix.map(f => { const k = Math.max(f.removed.length, f.added.length); return f.node + ' (' + k + (k === 1 ? ' line changed)' : ' lines changed)'); }).join(', ') : 'no configuration line - is the fix outside the routers?'));
     r.meta.warnings.forEach(w => console.log('note: ' + w));
     console.log('next: import broken.yaml into CML, Start it, then: node scripts/cml-pack.js snapshot ' + opt.out + ' --as broken --lab "' + (r.meta.titles.broken || '<its title>') + '"');
+    console.log('      (once, if you have not yet: node cml-xray.js --setup - the CML address, its certificate and your key)');
     return 0;
   }
   if (cmd === 'snapshot') {
@@ -585,11 +594,12 @@ function readme(prob, meta, withSolved, lang) {
     solved: '`solved/lab.yaml` is the solved lab (the answer).', foot: 'Made with network-xray\'s cml-pack. Not affiliated with or endorsed by Cisco. Cisco, CML and IOS are trademarks of Cisco Systems, Inc. No CML or IOS image is included.',
     user: '<the lab user>', pass: '<its password>', host: '<your CML address, like 192.0.2.10 - no https:// and no />', cuser: '<your CML user, like admin>', cpass: '<its password>'
   };
-  const run = 'node cml-xray.js --lab "' + t + '" --problem ' + (ja ? '<このフォルダ>' : '<this folder>') + '/problem.json';
+  const run = 'node cml-xray.js --lab "' + t + '" --problem "' + (ja ? '<このフォルダ>' : '<this folder>') + '/problem.json"';
+  const chk = 'node cml-xray.js --check --lab "' + t + '"';
   const L = [];
   if (lang === 'en' || lang === 'ja') L.push(W.other, '');
   L.push('# ' + title, '', text, '', W.plain, '', W.p1, W.p2, '', W.xr, '', W.ph, '', W.x1, W.x2, '',
-    '```bash', W.once, 'node cml-xray.js --setup', W.each, run, '```', '');
+    '```bash', W.once, 'node cml-xray.js --setup', W.each, run, (ja ? '# 起動しない時は、直す所を言います: ' : '# if it does not start, this says what to fix: ') + chk, '```', '');
   if (kept) L.push(W.login, '', '```bash', '# bash / zsh', 'export NX_IOS_USER=' + W.user + ' NX_IOS_PASSWORD=\'' + W.pass + '\'   # this lab keeps its own login (' + kept + ')',
     '# PowerShell', '$env:NX_IOS_USER=\'' + W.user + '\'; $env:NX_IOS_PASSWORD=\'' + W.pass + '\'', '```', '');
   L.push('<details><summary>' + W.env + '</summary>', '', '```bash', '# bash / zsh',
@@ -605,7 +615,7 @@ function readme(prob, meta, withSolved, lang) {
 }
 
 
-module.exports = { routerNote: routerNote, snapshotEnv: snapshotEnv, build: build, readme: readme, snapshotArgs: snapshotArgs, mgmt: mgmt, configDiff: configDiff, canonIf: canonIf };
+module.exports = { jumpConfig: jumpConfig, routerNote: routerNote, snapshotEnv: snapshotEnv, build: build, readme: readme, snapshotArgs: snapshotArgs, mgmt: mgmt, configDiff: configDiff, canonIf: canonIf };
 
 if (require.main === module) {
   const fail = e => { if (e && e.stop) { console.error('!! ' + e.message); process.exitCode = 2; } else throw e; };

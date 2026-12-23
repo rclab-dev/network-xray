@@ -51,7 +51,7 @@ function answers(states, query) {
     var oi = query.ospfInterfaces(states), seen = {};
     (oi.routers || []).forEach(function (rt) {
       (rt.interfaces || []).forEach(function (f) {
-        if (!f.peer) return;
+        if (!f.peer || f.peer_not_router) return;   /* nx_host_link: a link to a host is not an OSPF adjacency */
         var k1 = rt.router + ':' + f.interface, k2 = f.peer + ':' + (f.peer_interface || ''), id = k1 < k2 ? k1 + '-' + k2 : k2 + '-' + k1;
         if (seen[id]) return;
         seen[id] = true;

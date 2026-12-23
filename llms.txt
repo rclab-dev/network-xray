@@ -98,6 +98,7 @@
 
 ## Tests (Node 18+, no dependencies, no package.json; run from the repo root)
 - `node --test` runs `test/*.test.js` (fixtures in `test/fixtures/`).
+- The slow tests (the scale-bench labs, the iosxe-q15 / iosxe-unnumbered fixtures of states-write, the real-time watch runs with a slow router, the --settle rounds, the long CLI table / JSON comparisons, --help and the unknown-option check of every entry point, every check-i18n case, the 60 s SSH timeout) are skipped unless `NX_SLOW_TESTS=1` is set; CI sets it, so CI runs every test. Before a release, run every test: `NX_SLOW_TESTS=1 node --test`.
 - Self-tests: `node bgp-parse.js`, `node clab-collect.js --self-test`, `node clab-srl-collect.js --self-test`, `node clab-iosxe-collect.js --self-test`, `node frr-collect.js --self-test`, `node scripts/hello-kf-selftest.js`.
 
 ## Limits and cautions

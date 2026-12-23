@@ -1,6 +1,7 @@
 // collector-states-json.test.js — clab-xray-collect.js writes xray-states.json next to xray-states.js: the same states,
 // as plain versioned JSON (schema 1) with Node-graph nodes / edges from the topology's links; --no-json leaves it out.
 // Run: node --test        (from the repo root; Node >= 18, no dependencies)
+// The --settle tests wait out rounds of 1 s (up to 3 s each run): they run only with NX_SLOW_TESTS=1.
 'use strict';
 var test = require('node:test');
 var assert = require('node:assert');
@@ -10,6 +11,7 @@ var path = require('path');
 var cp = require('child_process');
 
 var ROOT = path.join(__dirname, '..');
+var SLOW = process.env.NX_SLOW_TESTS === '1';   // the --settle runs are only checked when asked
 
 // a stub per-node collector: writes a state whose eth1 is down on r2 only
 var STUB = "var a=process.argv,o=a[a.indexOf('--out')+1],n=a[a.indexOf('--node')+1];" +
@@ -93,7 +95,7 @@ test('one router without a position -> no fixedx / fixedy at all (the Node graph
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
 
-test('--settle stops after two equal rounds or times out on changing states', function () {
+test('--settle stops after two equal rounds or times out on changing states (NX_SLOW_TESTS=1)', { skip: !SLOW }, function () {
   var one = 'name: sj\ntopology:\n  nodes:\n    r1: { kind: linux }\n';
   var counter = "var fs=require('fs'),a=process.argv,o=a[a.indexOf('--out')+1],f=require('path').join(process.env.TMPDIR,'count'),n=fs.existsSync(f)?+fs.readFileSync(f,'utf8'):0;fs.writeFileSync(f,String(++n));";
   var stable = counter + "fs.writeFileSync(o,JSON.stringify({success:true,target_node:'r1'}));";
@@ -110,7 +112,7 @@ test('--settle stops after two equal rounds or times out on changing states', fu
   } finally { fs.rmSync(a.dir, { recursive: true, force: true }); fs.rmSync(b.dir, { recursive: true, force: true }); }
 });
 
-test('--settle reports the router that changed after timing out', function () {
+test('--settle reports the router that changed after timing out (NX_SLOW_TESTS=1)', { skip: !SLOW }, function () {
   var one = 'name: sj\ntopology:\n  nodes:\n    r1: { kind: linux }\n';
   var changing = "var fs=require('fs'),a=process.argv,o=a[a.indexOf('--out')+1],f=require('path').join(process.env.TMPDIR,'count'),n=fs.existsSync(f)?+fs.readFileSync(f,'utf8'):0;fs.writeFileSync(f,String(++n));fs.writeFileSync(o,JSON.stringify({success:true,target_node:'r1',round:n}));";
   var r = collectOnce(['--settle', '3', '--interval', '1'], one, changing);
@@ -120,11 +122,30 @@ test('--settle reports the router that changed after timing out', function () {
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });
 
-test('--settle: routers that cannot be read never count as settled (the same empty round twice is not a lab at rest)', function () {
+test('--settle: routers that cannot be read never count as settled (the same empty round twice is not a lab at rest) (NX_SLOW_TESTS=1)', { skip: !SLOW }, function () {
   var one = 'name: sj\ntopology:\n  nodes:\n    r1: { kind: linux }\n';
   var r = collectOnce(['--settle', '3', '--interval', '1'], one, 'process.exit(1);');
   try {
     assert.strictEqual(r.result.status, 3, r.result.stderr);
     assert.match(r.result.stderr, /did not settle/);
+  } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+// quick: the --settle checks a plain `node --test` still runs (no 1 s rounds)
+test('--settle cannot be used with --watch (exit 2, no router read)', function () {
+  var r = collectOnce(['--watch', '--settle']);
+  try {
+    assert.strictEqual(r.result.status, 2, r.result.stderr);
+    assert.match(r.result.stderr, /--settle cannot be used with --watch/);
+    assert.ok(!fs.existsSync(path.join(r.out, 'xray-states.js')));
+  } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
+});
+
+test('--settle 0 reads once; a router that cannot be read is not settled (exit 3)', function () {
+  var one = 'name: sj\ntopology:\n  nodes:\n    r1: { kind: linux }\n';
+  var r = collectOnce(['--settle', '0', '--interval', '1'], one, 'process.exit(1);');
+  try {
+    assert.strictEqual(r.result.status, 3, r.result.stderr);
+    assert.match(r.result.stderr, /did not settle in 0 s/);
   } finally { fs.rmSync(r.dir, { recursive: true, force: true }); }
 });

@@ -13,3 +13,5 @@ xray-states.sig.js
 xray-states*.tmp
 problem.json
 .xray.lock
+# tools for working on network-xray itself (benchmarks), not needed in the image
+scripts/dev

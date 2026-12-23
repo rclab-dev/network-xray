@@ -299,7 +299,7 @@ ExStart から先は緑 (ExStart / Exchange / Loading = 点線・Full = 実線)�
 
 画面には `The container is not running: nothing to read.` と出ます。しばらく応答しなくなったルータでは
 `  r1 cannot be read: no answer - showing its last good state as stale` と出て、画面では古い状態に
-最後に取得できた時刻の印が付きます。
+最後に取得できたタイムスタンプが付きます。
 
 **原因。** collector は毎秒ラボの状態を取得し (`--interval` で変えられる・Cisco IOL はもっと間を空ける)、状態が変わった時だけリポジトリのフォルダの `xray-states.js` を書き直します。
 collector が動いている間にラボを消した (またはコンテナが止まった) 時は、読む物がもう残っていません。

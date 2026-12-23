@@ -37,7 +37,8 @@ var ROOT = path.resolve(__dirname, '..');
 var ME = 'capture-frames.js';
 var SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
 var PROTOS = ['ospf', 'bgp', 'static'];
-var COLLECTOR_SCRIPTS = ['clab-collect.js', 'clab-srl-collect.js', 'clab-iosxe-collect.js'];
+// the collectors and the parsers clab-collect.js requires next to itself (test/collector-copies.test.js checks the list)
+var COLLECTOR_SCRIPTS = ['clab-collect.js', 'clab-srl-collect.js', 'clab-iosxe-collect.js', 'policy-parse.js'];
 var IGNORE_KEYS = ['nx_stale_since', 'up_down'];   // change on every read, not part of the state: a router's stale time /
                                                     // a BGP session's up / down timer (bgp_neighbors[].up_down "00:02:09")
 

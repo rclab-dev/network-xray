@@ -48,7 +48,7 @@ Paths below use these abbreviations:
 | p.ifaces prefix | Connected R.route on same outgoing interface; else IOS reader's historical /24 default | real |
 | p.routes prefix, protocol, selected | R.route (or prefix key), source_protocol, active | real |
 | p.routes subtype | Empty string for captured connected/local routes | real |
-| p.routes nexthops[].iface | R.next_hop.outgoing_interface.<iface>.outgoing_interface | real |
+| p.routes nexthops[].iface | `R.next_hop.outgoing_interface.<iface>.outgoing_interface` | real |
 | p.routes nexthops[].ip, connected, active | null; protocol connected/local -> true; R.active | real |
 | p.routes distance, metric | R.route_preference, metric | guess |
 | p.routes nexthops[] for routed paths | R.next_hop.next_hop_list.*.{next_hop,outgoing_interface}; connected:false, fib:true | guess |

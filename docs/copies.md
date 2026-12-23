@@ -3,7 +3,7 @@
 Some files live in more than one place:
 
 - The docker compose bundles under `demo/compose-*/` are the output of `scripts/gen_compose_bundle.js`. It copies the
-  engine files from the repo root into `web/` (`xray-core.js`, `xray-api.js`, `clab-xray-bridge.js`, `xray-skin.js`,
+  engine files from the repo root into `web/` (`xray-core.js`, `xray-diff.js`, `xray-api.js`, `clab-xray-bridge.js`, `xray-skin.js`,
   `xray-i18n.js`, `skin.html`, `decision-bracket.html`) and the collector scripts into `collector/` (`clab-collect.js`,
   `clab-xray-collect.js`, `policy-parse.js`), and `scripts/compose-server.js` into `server/server.js`. The generated files
   (`Dockerfile`, `vtysh.conf`, …) are the same in both bundles.

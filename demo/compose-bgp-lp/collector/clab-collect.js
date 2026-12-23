@@ -59,7 +59,13 @@ function _vtyBase(container){ return _VTY_SOCK ? ['vtysh', ['--vty_socket', _VTY
 function _stripVtyWarn(o){ if(!o) return o; var i = o.indexOf('{'); return i > 0 ? o.slice(i) : o; }
 var path = (typeof require === 'function') ? require('path') : null;
 /* nx_policy_why: the BGP / OSPF policy lines of the running-config (neighbors, network, redistribute, prefix-list, route-map) */
-var policyParse = (typeof require === 'function') ? (function () { try { return require('./policy-parse.js'); } catch (e) { return null; } })() : null;
+var policyParse = (typeof require === 'function') ? (function () {
+  try { return require('./policy-parse.js'); }
+  catch (e) {   // a copy of this file without policy-parse.js next to it reads no policy lines: say so once (the routes are still read)
+    try { if (typeof process !== 'undefined' && process.stderr) process.stderr.write('clab-collect: policy-parse.js not found next to clab-collect.js - the BGP / OSPF policy lines are not read (' + ((e && e.code) || e) + ')\n'); } catch (_w) {}
+    return null;
+  }
+})() : null;
 /* nx_policy_optin: route-map / prefix-list names and prefixes are configuration text, which the state does not hold by default.
    policy_config is read and kept only when the user asks: XRAY_POLICY_CONFIG=1, or --policy-config (clab-collect.js /
    clab-xray-collect.js, which pass it on). Passwords, keys, descriptions and community values are never read into it. */
@@ -420,10 +426,13 @@ function _ospfRole(v) {
    the names as each router prints them. For every ospf_ifaces row on a topology link: peer_iface (the peer's name for its end),
    remote (the peer's row) and mismatch (the fields that must be equal for an adjacency and are not: area, MTU, hello, dead,
    network type, authentication; plus passive when either end is passive). A field either end did not report is not
-   compared. Used by clab-xray-collect.js (and scripts/scale-bench.js), where every node's state is at hand. */
+   compared. Used by clab-xray-collect.js (and scripts/scale-bench.js), where every node's state is at hand.
+   nx_host_link (v1.9.4): when the other end is a device network-xray does not read as a router (a Linux host: its state is
+   nx_unread "device"), the row gets peer_not_router: true - an OSPF interface towards a host has no neighbour to wait for, so
+   it is not counted as "no adjacency" (lab_state, the page and xray-states.json read this one mark). */
 var OSPF_MUST_MATCH = ['area', 'mtu', 'hello', 'dead', 'network_type', 'auth'];
-function _ospfAreaKey(a) {
-  var s = String(a); if (!/\./.test(s)) return String(+s);
+function _ospfAreaKey(a) {   /* nx_ospf_area_kind (v1.9.4): FRR writes a stub / NSSA area as "0.0.0.1 [Stub]" / "0.0.0.2 [NSSA]" - the kind is not part of the area */
+  var s = String(a).replace(/\s*\[[^\]]*\]\s*$/, '').trim(); if (!/\./.test(s)) return String(+s);
   var p = s.split('.'); return String((((+p[0] << 24) >>> 0) + (+p[1] << 16) + (+p[2] << 8) + (+p[3])) >>> 0);
 }
 function pairOspfIfaces(states, adj) {
@@ -431,8 +440,9 @@ function pairOspfIfaces(states, adj) {
     var st = states[cn]; if (!st || !st.ospf_ifaces) return;
     (adj[cn] || []).forEach(function (link) {
       var row = st.ospf_ifaces[link.iface]; if (!row || typeof row !== 'object') return;
-      delete row.peer_iface; delete row.remote; delete row.mismatch;
+      delete row.peer_iface; delete row.remote; delete row.mismatch; delete row.peer_not_router;
       row.peer = link.peer; row.peer_iface = link.peerIface;
+      if (states[link.peer] && states[link.peer].nx_unread === 'device') row.peer_not_router = true;   /* nx_host_link */
       var ps = states[link.peer], rrow = ps && !ps.nx_unread && ps.ospf_ifaces && ps.ospf_ifaces[link.peerIface];
       if (!rrow || typeof rrow !== 'object') return;
       var remote = {};
@@ -509,8 +519,11 @@ function buildState(opts) {
       var peerName = null;
       // find the directly-connected iface whose subnet contains b.ip, map via clab link
       // nx_collect_peer_map: never match the loopback's own connected /32 (a session to a remote lo is not on lo)
-      var connRoute = routes.filter(function (r) { return r.protocol === 'connected' && !(r.nexthops[0] && /^lo/i.test(r.nexthops[0].iface)); })
-        .filter(function (r) { return _sameSubnet(r.prefix, b.ip); })[0];
+      var _connAll = routes.filter(function (r) { return r.protocol === 'connected' && !(r.nexthops[0] && /^lo/i.test(r.nexthops[0].iface)); })
+        .filter(function (r) { return _sameSubnet(r.prefix, b.ip); });
+      /* nx_bgp_peer_vrf (v1.9.4): VRF-lite labs reuse a link subnet in each VRF - the session's own VRF first (a red session to r3
+         was put on the default VRF's link to r2); no route of its VRF (the routes read without `vrf all`) = any VRF, as before */
+      var connRoute = _connAll.filter(function (r) { return (r.vrf || '') === (b.vrf || ''); })[0] || _connAll[0];
       if (connRoute && connRoute.nexthops[0]) peerName = ifaceToPeer[connRoute.nexthops[0].iface];
       // not on a connected link (iBGP over lo / multihop): the peer's own hostname from the FRR summary (= the clab node name;
       // a non-adjacent peer, e.g. an RR client two hops away, simply has no link). Without a hostname: the old order-based guess.
@@ -522,6 +535,9 @@ function buildState(opts) {
         && !routes.some(function (r) { return r.protocol === 'connected' && r.nexthops[0] && r.nexthops[0].iface === f; }); });
       var _ifOn = _ifCand.length === 1 ? _ifCand[0] : '';
       if (!peerName && _ifOn) peerName = ifaceToPeer[_ifOn];
+      /* nx_bgp_unnumbered_iface (v1.9.4): an unnumbered neighbor is keyed by its interface (`neighbor eth2 interface`) - it is on that link,
+         up or not (before it is up there is no hostname, and the n-th --adj peer was taken) */
+      if (!connRoute && !_ifOn && b.ip && Object.prototype.hasOwnProperty.call(ifaceToPeer, b.ip)) { _ifOn = b.ip; if (!peerName) peerName = ifaceToPeer[b.ip]; }
       // the hostname as the clab node name: an adjacent node's own spelling when it matches ignoring case, else the short name (no domain)
       if (!peerName && !connRoute && !_ifOn && b.hostname) {
         var _hs = String(b.hostname).split('.')[0];
@@ -915,8 +931,12 @@ function buildState(opts) {
     // default (protocol 'kernel', not 'static'). resolved iff FRR installed it (selected + nexthop
     // active) AND the out-iface is up -> FORWARD; unresolved (Q1 iface down / Q4 unreachable
     // next-hop) -> NONE/DROP, but the TARGET is still surfaced so the panel shows the real goal.
+    /* nx_static_vrf (v1.9.4): routes are read from every VRF. When the running config has a static route in the default VRF, the
+       statics of other VRFs are not this router's route (a working default in VRF red made a broken default-VRF static look fine).
+       Only VRF statics configured (or no config read) = as before. */
+    var _csDef = (opts.configStatics || []).filter(function (r) { return !r.vrf; });
     var _statics = routes.filter(function (r) {
-      return r.protocol === 'static' && r.nexthops && r.nexthops[0];
+      return r.protocol === 'static' && r.nexthops && r.nexthops[0] && (!_csDef.length || !r.vrf);
     });
     var _sdef = _statics.filter(function (r) { return r.prefix === '0.0.0.0/0'; })[0];
     var _sspec = _statics.filter(function (r) { return r.prefix !== '0.0.0.0/0'; })
@@ -940,9 +960,10 @@ function buildState(opts) {
       // No static in the RIB (fully-unresolved fault: FRR drops unresolvable statics). Surface the
       // TARGET from the configured static so the panel reads 'Route to <dest>: NONE / DROP' with the
       // real scenario destination -- resolution stays false (not installed = not reachable).
-      var _cs = opts.configStatics.filter(function (r) { return r.prefix !== '0.0.0.0/0'; })
+      var _csList = _csDef.length ? _csDef : opts.configStatics;
+      var _cs = _csList.filter(function (r) { return r.prefix !== '0.0.0.0/0'; })
         .sort(function (a, b) { return (parseInt(b.prefix.split('/')[1], 10) || 0) - (parseInt(a.prefix.split('/')[1], 10) || 0); })[0]
-        || opts.configStatics[0];
+        || _csList[0];
       if (_cs) {
         var _csTarget = (_cs.prefix === '0.0.0.0/0') ? (opts.target || '8.8.8.8') : _cs.prefix.split('/')[0];
         s.route_resolution = { target: _csTarget, resolved: false, protocol: 'static',
@@ -1365,7 +1386,7 @@ function collectLive(opts) {
   if (proto === 'bgp') {
     for (var _bt = 0; _bt < 4; _bt++) {
       var _sum = parseBgpSummary(raw.bgpSummary);
-      var _rts = parseBgpRoutes(raw.bgp);
+      var _rts = parseBgpRoutes(raw.bgp).filter(function (r) { return r.nextHop && !/^(0\.0\.0\.0|::)$/.test(r.nextHop); });   /* nx_bgp_retry_own (v1.9.4): own routes (next hop 0.0.0.0 / ::) are no reason to read again */
       var _anyEst = _sum.list.some(function (b) { return b.established; });
       if (_anyEst || !_rts.length) break;
       var _bpr = _vtyshBatch(container, _BGP_PAIR);
@@ -1376,7 +1397,9 @@ function collectLive(opts) {
   // Configured static routes (running-config) = TARGET source when a fault leaves the route fully
   // unresolved (FRR omits unresolvable statics from show ip route), so init/solved agree on the
   // scenario destination (Q4 2.2.2.2) instead of the 8.8.8.8 default.
-  var _cfgStatics = _cfgTxt.split(String.fromCharCode(10)).map(function(l){ var m=l.trim().match(/^ip route (\S+) (\S+)/); return m?{prefix:m[1],nexthop:m[2]}:null; }).filter(Boolean);
+  var _cfgVrf = '';   /* nx_static_vrf: `ip route` inside a `vrf X` ... `exit-vrf` block is that VRF's */
+  var _cfgStatics = _cfgTxt.split(String.fromCharCode(10)).map(function(l){ var t=l.trim(), v=t.match(/^vrf (\S+)$/); if (v) { _cfgVrf = v[1]; return null; } if (t === 'exit-vrf') { _cfgVrf = ''; return null; }
+    var m=t.match(/^ip route (\S+) (\S+)/); if (!m) return null; var o={prefix:m[1],nexthop:m[2]}; var iv=t.match(/\svrf (\S+)/); if (iv && iv[1] !== 'default') o.vrf=iv[1]; else if (_cfgVrf && _cfgVrf !== 'default') o.vrf=_cfgVrf; return o; }).filter(Boolean);
   var _cfgLines = _cfgTxt.split(String.fromCharCode(10)).map(function (l) { return l.trim(); });
   /* nx_ospf6: OSPFv3 is read only on a router that has `router ospf6` (one extra vtysh run, none on IPv4-only labs) */
   var _ospf6On = _cfgLines.some(function (l) { return /^router ospf6\b/.test(l); });
@@ -1408,7 +1431,14 @@ function _bgpAsOf(lines) {
 }
 function _bgpCfgWithNeighbor(lines) {
   if (!lines.some(function (l) { return l.indexOf('router bgp') === 0; })) return false;
-  return lines.some(function (l) { return /^neighbor\s+\S+\s+(interface\s+)?(remote-as|peer-group)\b/.test(l); });
+  /* nx_bgp_nbr_v6only (v1.9.4): `interface v6only` is an unnumbered neighbor too; the lines of a peer-group itself (`neighbor PG peer-group`,
+     `neighbor PG remote-as ...`) are a template, not a neighbor - a member (`neighbor X peer-group PG`) is one. */
+  var groups = {};
+  lines.forEach(function (l) { var g = /^neighbor\s+(\S+)\s+peer-group\s*$/.exec(l); if (g) groups[g[1]] = true; });
+  return lines.some(function (l) {
+    var m = /^neighbor\s+(\S+)\s+(interface\s+(v6only\s+)?)?(remote-as|peer-group)\b/.exec(l);
+    return !!m && !groups[m[1]];
+  });
 }
 function _safe(fn) { try { return fn(); } catch (e) { if (e && e.nxUnread) throw e; return null; } }   /* nx_unread: a router that cannot be read is not 'empty' */
 
@@ -1420,7 +1450,8 @@ function _argMap(argv) {
 }
 function _parseAdj(s) {     // "eth0:r2,eth1:r3" -> [{iface:'eth0',peer:'r2'},...]
   if (!s || s === true) return [];
-  return String(s).split(',').map(function (p) { var kv = p.split(':'); return { iface: kv[0], peer: kv[1] }; });
+  return String(s).split(',').map(function (p) { return p.trim(); }).filter(Boolean)   // nx_adj_space (v1.9.4): "eth1:r2, eth2:r3" works too
+    .map(function (p) { var kv = p.split(':'); return { iface: kv[0].trim(), peer: kv[1] && kv[1].trim() }; });
 }
 
 // ---- bundled self-test fixtures (real FRR 8.x json shapes) ----------------------------------
@@ -1577,6 +1608,9 @@ function selfTestOspf6Vrf() {
   _assert(_bgpCfgWithNeighbor(['router bgp 65000 vrf d1', 'neighbor 10.1.0.9 remote-as 65100']) === true, 'neighbor in a VRF block -> true');
   _assert(_bgpCfgWithNeighbor(['router bgp 65000', 'neighbor eth1 interface remote-as external']) === true, 'interface neighbor -> true');
   _assert(_bgpCfgWithNeighbor(['router ospf']) === false, 'no router bgp -> false');
+  _assert(_bgpCfgWithNeighbor(['router bgp 65000', 'neighbor eth1 interface v6only remote-as external']) === true, 'v6only interface neighbor -> true');
+  _assert(_bgpCfgWithNeighbor(['router bgp 65000', 'neighbor PG peer-group', 'neighbor PG remote-as external']) === false, 'peer-group template only -> false');
+  _assert(_bgpCfgWithNeighbor(['router bgp 65000', 'neighbor PG peer-group', 'neighbor PG remote-as external', 'neighbor 10.1.0.2 peer-group PG']) === true, 'peer-group member -> true');
 
   console.log('self-test: nx_passive_state - passive is a state (normal color), never the red fault flag, in every lab');
   var _ps = collectFromJson({ node: 'r1', id: 'q10', proto: 'ospf', adjacency: [{ iface: 'eth1', peer: 'r2' }], ospfConfigured: true,
@@ -1827,6 +1861,6 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = { pairOspfIfaces: pairOspfIfaces, parseOspfNeighbors: parseOspfNeighbors, parseOspfInterfaces: parseOspfInterfaces,
     parseInterfaces: parseInterfaces, parseRoutes: parseRoutes, parseBgpSummary: parseBgpSummary,
     parseBgpRoutes: parseBgpRoutes, buildState: buildState, collectFromJson: collectFromJson, collectLive: collectLive,
-    _sameSubnet: _sameSubnet, parseOspfRouterId: parseOspfRouterId, parseOspfOwnStubs: parseOspfOwnStubs,
+    _sameSubnet: _sameSubnet, _parseAdj: _parseAdj, parseOspfRouterId: parseOspfRouterId, parseOspfOwnStubs: parseOspfOwnStubs,
     parseOspfDatabaseSummary: parseOspfDatabaseSummary, parseOspfRoutes: parseOspfRoutes, parseOspfRouterLsas: parseOspfRouterLsas };
 }

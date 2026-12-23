@@ -181,8 +181,8 @@ is still there). The lab is solved only when both hold. The tables below show th
 
 The proposed check is the first `path`, the `evidence` on the same router, and the `backup` of a BGP best path, at most
 three conditions (`--max <n>` to change it). The first line says `ok` when that check fails on broken and holds on
-solved, or `none` with the reason when no condition tells the two apart. `not used: N change(s)` counts changes it saw
-but could not use; `--format json` lists them under `skipped` with the reason for each.
+solved, or `none` with the reason when no condition tells the two apart. `not used: N changes of the fix` counts changes it saw
+but could not use, with the reason when they share one; `--format json` lists them under `skipped` with the reason for each.
 
 **`check run`**: `Solved:` is `solved`, `not solved` or `cannot judge`; HOLDS is `yes`, `no` or `?` (that router cannot
 be read in the state).

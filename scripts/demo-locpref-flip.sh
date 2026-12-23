@@ -25,7 +25,7 @@ LAB=$(sed -n 's/^name:[[:space:]]*//p' "$TOPO" | head -1)
 R1="clab-$LAB-r1"
 KEEP=0; [ "${1:-}" = "--keep" ] && KEEP=1
 OUT=$(mktemp -d)   # the collector writes xray-states.js next to its per-node collectors; keep the repository's copy untouched
-cp clab-collect.js clab-srl-collect.js clab-iosxe-collect.js "$OUT/" || exit 1
+cp clab-collect.js clab-srl-collect.js clab-iosxe-collect.js policy-parse.js "$OUT/" || exit 1
 
 step() { printf '\n== %s\n' "$*"; }
 paths() { docker exec "$R1" vtysh -c 'show ip bgp 8.8.8.0/24 json' 2>/dev/null | node -e '

@@ -516,3 +516,11 @@ test('suggest --for change: the BGP paths the change leaves alone (best and back
   assert.ok(!keeps.some(k => k.includes('9.9.9.0')), 'a path the change moved is not kept');
   assert.ok(ch.verify.ok);
 });
+
+test('cli: check suggest --format table says why changes of the fix were not used', (t) => {
+  const L = tmpLab(t);
+  const tm = (h) => ({ r1: { target_node: 'r1', ospf_ifaces: { eth1: { hello: h, dead: h * 4 } } } });
+  const r = q(['check', 'suggest', L.write('t10.json', tm(10)), L.write('t5.json', tm(5)), '--format', 'table']);
+  assert.strictEqual(r.code, 1);
+  assert.match(r.out, /not used: \d+ changes? of the fix \(--format json: "skipped"\)\n {2}why: a configured value/);
+});

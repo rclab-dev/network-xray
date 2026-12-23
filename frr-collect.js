@@ -205,7 +205,8 @@ function _argMap(argv) {
 }
 function _parseAdj(s) {       // "eth0:r2,eth1:r3" -> [{iface:'eth0',peer:'r2'},...]
   if (!s || s === true) return [];
-  return String(s).split(',').map(function (p) { var kv = p.split(':'); return { iface: kv[0], peer: kv[1] }; });
+  return String(s).split(',').map(function (p) { return p.trim(); }).filter(Boolean)   // nx_adj_space (v1.9.4): "eth1:r2, eth2:r3" works too
+    .map(function (p) { var kv = p.split(':'); return { iface: kv[0].trim(), peer: kv[1] && kv[1].trim() }; });
 }
 
 // ---- self-test ------------------------------------------------------------------------------
@@ -304,6 +305,6 @@ if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     buildExecCmd: buildExecCmd, execVtyshJson: execVtyshJson,
     readShowFromDir: readShowFromDir, resolveProto: resolveProto, parseOspfDatabase: parseOspfDatabase,
-    collectViaExec: collectViaExec, collectFromDir: collectFromDir
+    collectViaExec: collectViaExec, collectFromDir: collectFromDir, _parseAdj: _parseAdj
   };
 }

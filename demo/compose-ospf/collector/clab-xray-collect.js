@@ -322,12 +322,15 @@ function vendorOf(n) {
   for (var i = 0; i < VENDORS.length; i++) if (VENDORS[i].match(kindOf[n] || '')) return VENDORS[i];
 }
 var collect = path.join(outDir, 'clab-collect.js');
+/* nx_outdir_hint: the second argument is the network-xray folder (the per-node collectors are read from it and xray-states.json
+   is written there), not an empty output folder - say so when a collector is missing */
+var OUTDIR_HINT = '   the second argument is the network-xray folder (where clab-collect.js is); xray-states.json is written there too';
 var _used = {};
 nodes.forEach(function (n) { var v = vendorOf(n); _used[v.name] = v; });
 var _usedRows = Object.keys(_used).map(function (k) { return _used[k]; });
-if (_usedRows.some(function (v) { return v.needsFrr; }) && !fs.existsSync(collect)) { console.error('!! clab-collect.js not found in ' + outDir); process.exit(1); }
+if (_usedRows.some(function (v) { return v.needsFrr; }) && !fs.existsSync(collect)) { console.error('!! clab-collect.js not found in ' + outDir + '\n' + OUTDIR_HINT); process.exit(1); }
 _usedRows.forEach(function (v) {
-  if (v.script !== 'clab-collect.js' && !fs.existsSync(path.join(outDir, v.script))) { console.error('!! ' + v.script + ' not found in ' + outDir + ' (needed for ' + v.what + ')'); process.exit(1); }
+  if (v.script !== 'clab-collect.js' && !fs.existsSync(path.join(outDir, v.script))) { console.error('!! ' + v.script + ' not found in ' + outDir + ' (needed for ' + v.what + ')\n' + OUTDIR_HINT); process.exit(1); }
 });
 /* nx_prefix_any: node -> container name, from the labels containerlab puts on every container (any prefix:), asked again
    at most every 15 s; a node with no container (yet) gets containerlab's name rule. Two containers for one node (the same

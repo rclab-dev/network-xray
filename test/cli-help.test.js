@@ -1,6 +1,7 @@
 // cli-help.test.js — every command-line entry point answers --help (usage on stdout, exit 0) and refuses an
 // unknown option with one line naming it plus a hint to use --help (stderr, non-zero exit).
 // Run: node --test        (from the repo root; Node >= 18, no dependencies; the shell scripts need bash)
+// A plain `node --test` checks five of them (a collector, scripts, a shell script); every entry point runs with NX_SLOW_TESTS=1.
 'use strict';
 var test = require('node:test');
 var assert = require('node:assert');
@@ -20,6 +21,8 @@ var NODE_ENTRIES = [
   'demo/build-replay.js', 'demo/build-replay-bgp.js'
 ];
 var SHELL_ENTRIES = ['xray.sh', 'demo.sh', 'docker/entrypoint.sh'];
+var SLOW = process.env.NX_SLOW_TESTS === '1';   // the other entry points are only checked when asked
+var QUICK = ['clab-xray-collect.js', 'scripts/xray-query.js', 'xray.sh', 'demo/build-replay.js', 'scripts/gen_compose_bundle.js'];   // the last two are not started by any other quick test
 
 // PATH is emptied for the node scripts so nothing (docker, ssh, containerlab) could be started by mistake
 function run(entry, args) {
@@ -32,9 +35,10 @@ function run(entry, args) {
 }
 
 NODE_ENTRIES.concat(SHELL_ENTRIES).forEach(function (entry) {
-  var skip = /\.sh$/.test(entry) && !BASH ? 'bash is needed' : false;
+  var slow = QUICK.indexOf(entry) < 0, tag = slow ? ' (NX_SLOW_TESTS=1)' : '';
+  var skip = /\.sh$/.test(entry) && !BASH ? 'bash is needed' : slow && !SLOW;
 
-  test(entry + ' --help prints usage and exits 0', { skip: skip }, function () {
+  test(entry + ' --help prints usage and exits 0' + tag, { skip: skip }, function () {
     ['--help', '-h'].forEach(function (flag) {
       var r = run(entry, [flag]);
       assert.strictEqual(r.code, 0, flag + ': ' + r.stderr);
@@ -43,7 +47,7 @@ NODE_ENTRIES.concat(SHELL_ENTRIES).forEach(function (entry) {
     });
   });
 
-  test(entry + ' refuses an unknown option with a hint', { skip: skip }, function () {
+  test(entry + ' refuses an unknown option with a hint' + tag, { skip: skip }, function () {
     var r = run(entry, ['--no-such-option']);
     assert.notStrictEqual(r.code, 0);
     assert.notStrictEqual(r.code, null, 'finished in time');

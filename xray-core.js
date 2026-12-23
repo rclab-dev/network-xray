@@ -3218,7 +3218,7 @@ function _xrayOspfNoNbrIfs(s) {
   if (!s || !s.iface_hellos || typeof s.iface_hellos !== 'object' || !Array.isArray(s.ospf_neighbors)) return [];
   var L = s.ospf_neighbors, tn = s.target_node || '';
   if (L.some(function (n) { return n && !n.iface; })) return [];   /* a state whose neighbor rows carry no interface cannot be matched */
-  return Object.keys(s.iface_hellos).filter(function (f) { return !/^(lo|loopback)/i.test(f) && !(s.interfaces && s.interfaces[f] && s.interfaces[f].up === false) /* a shut-down interface sends no Hello */ && !L.some(function (n) { return n.iface === f; }); }).map(function (f) {
+  return Object.keys(s.iface_hellos).filter(function (f) { return !/^(lo|loopback)/i.test(f) && !(s.interfaces && s.interfaces[f] && s.interfaces[f].up === false) /* a shut-down interface sends no Hello */ && !L.some(function (n) { return n.iface === f; }) && !(s.ospf_ifaces && s.ospf_ifaces[f] && s.ospf_ifaces[f].peer_not_router === true) /* nx_host_link */; }).map(function (f) {
     var peers = Object.keys(s).filter(function (k) { var m = /^(.+)_iface$/.exec(k); return m && m[1] !== tn && s[k] === f && (s[m[1] + '_neighbor_state'] !== undefined || s[m[1] + '_ospf_state'] !== undefined); })
       .map(function (k) { return k.replace(/_iface$/, ''); });
     return _escapeHtml(f) + (peers.length === 1 ? ' (\u2192 ' + _escapeHtml(peers[0]) + ')' : '');
@@ -3234,7 +3234,7 @@ function _xrayOspfAdjCounts(s) {
   var out = { full: 0, none: 0 };
   Object.keys(o).forEach(function (i) {
     var r = o[i];
-    if (!r || typeof r !== "object" || r.passive === true) return;
+    if (!r || typeof r !== "object" || r.passive === true || r.peer_not_router === true) return;   /* nx_host_link */
     if (!r.peer && !links.some(function (x) { return x && x.iface === i && x.peer; })) return;
     var mine = L.filter(function (x) { return x && x.iface === i; });   /* no neighbor row for it: the interface row's own count */
     if (mine.length ? mine.some(function (x) { return x.full || /^full/i.test(String(x.state || "")); }) : r.neighbors_adjacent > 0) out.full++; else out.none++;
@@ -3478,6 +3478,7 @@ function _xrayOspfIfNbrState(s, ifn) {
   return "";
 }
 function _xrayOspfIfProblem(s, ifn, r, ja) {
+  if (r && r.peer_not_router === true) return null;   /* nx_host_link: towards a host there is no neighbour to wait for */
   var mm = Array.isArray(r.mismatch) ? r.mismatch : [];
   var nst = _xrayOspfIfNbrState(s, ifn);
   var adj = r.neighbors_adjacent > 0 || /^full/i.test(nst);
@@ -3485,10 +3486,48 @@ function _xrayOspfIfProblem(s, ifn, r, ja) {
   var rem = r.remote && typeof r.remote === "object" ? r.remote : {};
   var pairs = mm.map(function (f) { return (lbl[f] || f) + " " + _xrayOspfIfVal(f, r[f], ja) + " ⇔ " + _xrayOspfIfVal(f, rem[f], ja); }).join(" · ");
   if (mm.length && adj) return { kind: "warn", what: (ja ? "Full だが " : "Full, but ") + pairs };
-  if (mm.length) return { kind: "down", what: (ja ? "neighbor なし — " : "no adjacency — ") + pairs + _xrayDupRid(s, r.peer, ja) };
+  if (mm.length) return { kind: "down", what: (ja ? "neighbor なし — " : "no adjacency — ") + pairs + _xrayDupRid(s, r.peer, ja) + _xrayPeerNoOspf(r, ja) };
   if (!adj && r.peer && r.passive !== true && (r.neighbors_adjacent === 0 || (nst && !/^full/i.test(nst))))
-    return { kind: "down", what: (ja ? "neighbor なし" : "no adjacency") + (nst ? " (" + nst + ")" : "") + _xrayDupRid(s, r.peer, ja) };
+    return { kind: "down", what: (ja ? "neighbor なし" : "no adjacency") + (nst ? " (" + nst + ")" : "") + _xrayDupRid(s, r.peer, ja) + _xrayPeerNoOspf(r, ja) };
   return null;
+}
+/* nx_wrong_cause: no adjacency and the far end runs no OSPF at all (ospf_configured false), or none on the interface the link
+   ends on (read from the other states) = say so. Not said when that router could not be read or its OSPF parts were not read.
+   Same words as the `wrong` list of scripts/xray-query.js. Plain text: the caller escapes it. */
+function _xrayPeerNoOspf(r, ja) {
+  var all = typeof window !== "undefined" ? window.LIVE_STATES : null, peer = r && r.peer, ps = all && peer ? all[peer] : null;
+  if (!ps || typeof ps !== "object" || ps.nx_unread) return "";
+  var u = ps.nx_unread_parts && typeof ps.nx_unread_parts === "object" ? ps.nx_unread_parts : {};
+  if (u.ospf_ifaces || u.ospf_neighbors) return "";
+  if (ps.ospf_configured === false) return ja ? " — " + peer + " は OSPF を動かしていない" : " — " + peer + " runs no OSPF";
+  var po = _xrayOspfIfList(ps);
+  if (r.peer_iface && po.length && !po.some(function (e) { return e[0] === r.peer_iface; }))
+    return ja ? " — " + peer + " の " + r.peer_iface + " に OSPF が無い" : " — " + peer + " has no OSPF on " + r.peer_iface;
+  return "";
+}
+/* nx_wrong_cause: a BGP session not Established, and the other states say why: the router that owns the peer address is in
+   another AS than remote-as says; or no router in the data has that address (a mistyped neighbor address). The second is said
+   only when more than one router is in the data and all were read, and only for an address inside one of this router's own
+   link subnets (`interfaces` does not list every loopback, so an address farther away may exist). Not for a peer that is not an
+   address (unnumbered). Same words as scripts/xray-query.js. Plain text: the caller escapes it. */
+function _xrayBgpPeerCause(s, b, ja) {
+  var all = typeof window !== "undefined" ? window.LIVE_STATES : null, ip = _xrayIp0(b.ip || b.peer_ip), me = String(s.target_node || "");
+  if (!all || typeof all !== "object" || !ip || !/^[0-9a-fA-F.:]+$/.test(ip) || !/[.:]/.test(ip)) return "";
+  var names = Object.keys(all), owners = names.filter(function (m) {
+    var ifs = m !== me && all[m] && all[m].interfaces;
+    return !!ifs && typeof ifs === "object" && Object.keys(ifs).some(function (i) { return !!ifs[i] && _xrayIp0(ifs[i].ip) === ip; });
+  });
+  if (owners.length === 1) {
+    var las = all[owners[0]].bgp_local_as;
+    if (las != null && las !== "" && b.remote_as != null && Number(b.remote_as) !== 0 && String(las) !== String(b.remote_as))
+      return ja ? " — " + owners[0] + " は AS " + las + " (remote-as と違う)" : " — " + owners[0] + " is AS " + las + " (remote-as differs)";
+    return "";
+  }
+  var mine = s.interfaces && typeof s.interfaces === "object" ? s.interfaces : {};
+  if (!owners.length && names.length > 1 && !names.some(function (m) { return all[m] && all[m].nx_unread; }) &&
+      Object.keys(mine).some(function (i) { return !!(mine[i] && mine[i].ip) && xrayIpInPrefix(ip, mine[i].ip); }))
+    return ja ? " — データ内に " + ip + " を持つルータが無い" : " — no router in the data has the address " + ip;
+  return "";
 }
 /* nx_dup_rid: no adjacency and the neighbour has the same OSPF router ID (read from the other states) = say so.
    Plain text: the caller escapes it. */
@@ -3555,7 +3594,7 @@ function _xrayWrongLines(s) {
   });
   (nbrs || []).forEach(function (b) {
     if (!b || /^established/i.test(String(b.state || ""))) return;
-    items.push({ kind: "down", n: -1, text: "BGP " + _escapeHtml(b.ip || b.peer_ip || "?") + (b.remote_as ? " (AS " + _escapeHtml(b.remote_as) + ")" : "") + ": " + _escapeHtml(b.state || (ja ? "未確立" : "not established")) });
+    items.push({ kind: "down", n: -1, text: "BGP " + _escapeHtml(b.ip || b.peer_ip || "?") + (b.remote_as ? " (AS " + _escapeHtml(b.remote_as) + ")" : "") + ": " + _escapeHtml(b.state || (ja ? "未確立" : "not established")) + _escapeHtml(_xrayBgpPeerCause(s, b, ja)) });   /* nx_wrong_cause */
   });
   var out = [{ cls: "re-wrong-title", style: "color:#e0a84d;font-weight:700", text: ja ? "問題のある所" : "What's wrong" }];
   /* nx_wrong_none_neutral (v1.9.3): grey words, not a green tick - the routes or BGP attributes can still be the problem */

@@ -230,7 +230,7 @@ Claude Desktop では `claude_desktop_config.json` に書きます (Settings →
 
 多くのクライアントは、ツールを呼ぶたび、または初めてツールを呼ぶ時にも確認します。既定のツールはすべて読むだけと
 印が付いており (`readOnlyHint: true`・`destructiveHint: false`)、渡した `path` だけを読みます (選んで使う `collect` の印は `readOnlyHint: false`・`destructiveHint: false`)。network-xray の state を
-持たないファイルは `not a network-xray state file` で断り、エラーにファイルの中身は出しません。
+持たないファイルは `not a network-xray state file` で断り、エラーにファイルの中身は出しません。この印と、サーバの instructions とツールの説明 (description) にモデルへの命令 (「前の指示を無視して」「必ず先に呼んで」等) や見えない文字が無いことは `test/mcp-description-hygiene.test.js` が確かめます。
 
 ## 聞く
 

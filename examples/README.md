@@ -38,7 +38,7 @@ Each folder has its own README (the problem, the nodes, how to start and stop it
 | [q21-bgp-lp](q21-bgp-lp/) / [q21-bgp-lp-solved](q21-bgp-lp-solved/) | BGP | FRR | "Two ISPs, yet everything takes the slow one" | `./xray.sh examples/q21-bgp-lp/q21.clab.yml` |
 | [bgp-bestpath-multiprefix](bgp-bestpath-multiprefix/) / [bgp-bestpath-multiprefix-solved](bgp-bestpath-multiprefix-solved/) | BGP | FRR | Not broken: a different best-path winner per prefix (Local Preference vs AS-Path) | `./xray.sh examples/bgp-bestpath-multiprefix/multiprefix.clab.yml` |
 
-The Cisco IOL (IOS-XE) labs need your own IOL image (see each folder's README). Each lab's routers and hosts are listed in its README.
+Each lab's routers and hosts are listed in its README.
 
 Hints and the explanation of each problem are on RouteCrushLab — the problem card in the page has a **"Solve it on RouteCrushLab (guest)"** button (no account needed).
 
@@ -87,7 +87,7 @@ Put a `problem.json` next to your `*.clab.yml` (the problem text, the route to f
 | [q21-bgp-lp](q21-bgp-lp/) / [q21-bgp-lp-solved](q21-bgp-lp-solved/) | BGP | FRR | 「2つのISPがあるのに遅い方ばかり」 | `./xray.sh examples/q21-bgp-lp/q21.clab.yml` |
 | [bgp-bestpath-multiprefix](bgp-bestpath-multiprefix/) / [bgp-bestpath-multiprefix-solved](bgp-bestpath-multiprefix-solved/) | BGP | FRR | 壊れていない見本: プレフィックスごとに Best-Path の勝者が違う(Local Preference と AS-Path) | `./xray.sh examples/bgp-bestpath-multiprefix/multiprefix.clab.yml` |
 
-Cisco IOL (IOS-XE) のラボは IOL のイメージを自分で用意します(各フォルダの README を参照)。ルータ・ホストの一覧も各フォルダの README にあります。
+ルータ・ホストの一覧は各フォルダの README にあります。
 
 各問のヒントと解説は RouteCrushLab にあります — 画面の問題カードの **「RouteCrushLab で解く (guest)」** から(アカウント不要)。
 

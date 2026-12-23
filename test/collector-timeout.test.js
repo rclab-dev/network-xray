@@ -12,7 +12,7 @@ var cp = require('child_process');
 
 var ROOT = path.join(__dirname, '..');
 var POSIX = process.platform !== 'win32';
-var SLOW = !!process.env.NX_SLOW_TESTS;   // the 60 s SSH timeout of the IOS collector is only checked when asked
+var SLOW = process.env.NX_SLOW_TESTS === '1';   // the 60 s SSH timeout of the IOS collector is only checked when asked
 
 // one fake for docker and ssh: what a router does is read from $FAKE_CTL/<container or host> (empty = answers)
 var FAKE = [

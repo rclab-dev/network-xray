@@ -238,3 +238,128 @@ test('a jump host that moved: the newest NX-JUMP ip= line is used, and the move 
   } finally { console.log = keep; }
   assert.ok(said.some(function (t) { return /jump host nx-jump moved: 192\.0\.2\.142 -> 192\.0\.2\.54/.test(t); }), said.join(' | '));
 });
+
+test('a jump host without DHCP: "NX-JUMP ip=none" (or an empty ip= of an older nx-jump) means up but no address, and the newest line wins', async function () {
+  var cml4 = require('../cml-xray.js'), log = 'boot\nNX-JUMP ip=none\n';
+  var api = { get: function (p) { return Promise.resolve(/consoles\/0\/log/.test(p) ? log : 'interface Ethernet0/0\n ip address 172.31.255.11 255.255.255.0\n'); } };
+  var view = function () { return { ids: { r1: 'n0' }, mgmt: { jump: 'nx-jump', jumpId: 'j', ifs: { r1: 'Ethernet0/0' } } }; };
+  var pl = cml4.sshPlanner(api, { id: 'L' }, view, {});
+  var keep = console.log; console.log = function () {};
+  try {
+    assert.strictEqual(await pl.jumpHost(), null);
+    assert.strictEqual(pl.noAddr(), true);
+    log += 'NX-JUMP ip=192.168.56.250 (static, no DHCP)\n'; pl.failed();
+    assert.strictEqual((await pl.jumpHost()).host, '192.168.56.250', 'the fixed address it took');
+    assert.strictEqual(pl.noAddr(), false);
+    log += 'NX-JUMP ip=\n'; pl.failed();   // an older nx-jump that lost its address prints nothing after ip=
+    assert.strictEqual(await pl.jumpHost(), null, 'the old address is not used after the jump host said it has none');
+    assert.strictEqual(pl.noAddr(), true);
+    var fixed = cml4.sshPlanner(api, { id: 'L' }, view, { jump: 'nx@192.0.2.9' });
+    assert.strictEqual(fixed.noAddr(), false, '--jump: the console line does not matter');
+  } finally { console.log = keep; }
+});
+
+test('jump revive: no restart while nx-jump says it has no address (a restart does not bring a DHCP answer)', async function () {
+  var t = 1000000, revived = 0;
+  var w = cml.jumpReviveWatch({ every: 0, now: function () { return t; }, routers: function () { return ['r1']; }, lastRead: function () { return 1; },
+    reachable: function () { return Promise.resolve('noaddr'); }, revive: function () { revived++; return Promise.resolve(); } });
+  assert.strictEqual(await w.tick(), 'no address');
+  t += 7200000; assert.strictEqual(await w.tick(), 'no address');
+  assert.strictEqual(revived, 0);
+});
+
+test('fixed address candidates: the top of the /24 CML is on, not CML itself; none for a public or unknown address', function () {
+  var c = cml.staticCandidates('192.168.56.101');
+  assert.strictEqual(c[0], '192.168.56.250/24');
+  assert.strictEqual(c.length, 10);
+  assert.ok(cml.staticCandidates('10.0.0.245').indexOf('10.0.0.245/24') < 0 && cml.staticCandidates('10.0.0.245').length === 9);
+  assert.strictEqual(cml.staticCandidates('172.20.1.5').length, 10);
+  assert.deepStrictEqual(cml.staticCandidates('203.0.113.7'), []);
+  assert.deepStrictEqual(cml.staticCandidates('172.32.0.1'), []);
+  assert.deepStrictEqual(cml.staticCandidates(''), []);
+});
+
+test('jumpStatic: fills NX_STATIC="" of nx-jump only, stop -> wipe -> patch -> start; leaves an older nx-jump (no line) and a used-up line alone', async function () {
+  var mk = function (content, state) {
+    var n = { state: state, configuration: [{ name: 'boot.sh', content: content }] }, calls = [];
+    return { n: n, calls: calls, api: {
+      get: function () { return Promise.resolve(n); },
+      put: function (p) { calls.push(p.split('/').pop()); if (/stop$/.test(p)) n.state = 'STOPPED'; if (/wipe_disks$/.test(p)) n.state = 'DEFINED_ON_CORE'; if (/start$/.test(p)) n.state = 'BOOTED'; return Promise.resolve(); },
+      patch: function (p, b) { calls.push('patch'); n.configuration = b.configuration; return Promise.resolve(); } } };
+  };
+  var q = { log: function () {}, warn: function () {}, pollMs: 1, lookup: function () { return Promise.resolve('192.168.56.101'); } };
+  var a = mk('hostname nx-jump\nNX_STATIC=""      # no DHCP answer\nudhcpc -i eth0\n', 'BOOTED');
+  assert.strictEqual(await cml.jumpStatic(a.api, { id: 'L' }, 'j', 'https://cml.example:443', q), 'restarted');
+  assert.strictEqual(a.calls.join(), 'stop,wipe_disks,patch,start');
+  assert.ok(/^NX_STATIC="192\.168\.56\.250\/24 192\.168\.56\.249\/24 .* 192\.168\.56\.241\/24"      # no DHCP answer$/m.test(a.n.configuration[0].content), a.n.configuration[0].content);
+  assert.ok(/^hostname nx-jump$/m.test(a.n.configuration[0].content) && /^udhcpc -i eth0$/m.test(a.n.configuration[0].content), 'the rest as it was');
+  var b = mk('hostname nx-jump\nudhcpc -i eth0\n', 'BOOTED');
+  assert.strictEqual(await cml.jumpStatic(b.api, { id: 'L' }, 'j', 'cml.example', q), 'no line');
+  assert.strictEqual(b.calls.length, 0, 'an older nx-jump is not touched');
+  var c = mk('NX_STATIC="192.168.56.250/24"\n', 'BOOTED');
+  assert.strictEqual(await cml.jumpStatic(c.api, { id: 'L' }, 'j', 'cml.example', q), 'all used');
+  assert.strictEqual(c.calls.length, 0);
+  var d = mk('NX_STATIC=""\n', 'BOOTED');
+  assert.strictEqual(await cml.jumpStatic(d.api, { id: 'L' }, 'j', 'cml.example', Object.assign({}, q, { lookup: function () { return Promise.resolve('203.0.113.7'); } })), 'no network');
+  assert.strictEqual(d.calls.length, 0);
+});
+
+test('the nx-jump script: one NX_STATIC="" line and "NX-JUMP ip=${a:-none}" in the template, both docs and cml-pack', function () {
+  var fs = require('fs'), path = require('path'), root = path.join(__dirname, '..');
+  var pack = require('../scripts/cml-pack.js');
+  var texts = { template: fs.readFileSync(path.join(root, 'templates/cml/empty-mgmt.yaml'), 'utf8'), en: fs.readFileSync(path.join(root, 'docs/cml.md'), 'utf8'),
+    ja: fs.readFileSync(path.join(root, 'docs/ja/cml.md'), 'utf8') };
+  if (pack.jumpConfig) texts.pack = pack.jumpConfig('172.31.255');
+  Object.keys(texts).forEach(function (k) {
+    var t = texts[k];
+    assert.strictEqual((t.match(/^\s*NX_STATIC=""/gm) || []).length, 1, k + ': one NX_STATIC line');
+    assert.ok(/echo "NX-JUMP ip=\$\{a:-none\}\$f" > \/dev\/ttyS0/.test(t), k + ': the first line says none when there is no address');
+    assert.ok(/arping -q -D -c 2 -I eth0/.test(t), k + ': a fixed address only after arping -D');
+    assert.ok(/ip link set dev eth0 up; for c in \$NX_STATIC/.test(t), k + ': eth0 is up before arping');
+    assert.ok(/ip address add "\$c" dev eth0 && \{/.test(t), k + ': static only when the address was added');
+  });
+  assert.ok(texts.pack, 'cml-pack exports jumpConfig (the pack text is checked, not skipped)');
+});
+
+test('jumpStatic: a failure after nx-jump was stopped starts it again (not left down); a line cml-xray filled for another network is filled again, a hand-written one is kept', async function () {
+  var mk = function (content, failOn) {
+    var n = { state: 'BOOTED', configuration: [{ name: 'boot.sh', content: content }] }, calls = [];
+    return { n: n, calls: calls, api: {
+      get: function () { return Promise.resolve(n); },
+      put: function (p) { var k = p.split('/').pop(); calls.push(k); if (k === failOn) return Promise.reject(new Error('HTTP 400')); if (k === 'stop') n.state = 'STOPPED'; if (k === 'wipe_disks') n.state = 'DEFINED_ON_CORE'; if (k === 'start') n.state = 'BOOTED'; return Promise.resolve(); },
+      patch: function (p, b) { calls.push('patch'); if (failOn === 'patch') return Promise.reject(new Error('HTTP 400')); n.configuration = b.configuration; return Promise.resolve(); } } };
+  };
+  var q = { log: function () {}, warn: function () {}, onStep: function () {}, pollMs: 1, lookup: function () { return Promise.resolve('192.168.56.101'); } };
+  var a = mk('NX_STATIC=""\n', 'patch');
+  assert.strictEqual(await cml.jumpStatic(a.api, { id: 'L' }, 'j', 'cml.example', q), 'error');
+  assert.strictEqual(a.calls.join(), 'stop,wipe_disks,patch,start', 'started again after the failed patch');
+  var b = mk('NX_STATIC=""\n', 'stop');
+  assert.strictEqual(await cml.jumpStatic(b.api, { id: 'L' }, 'j', 'cml.example', q), 'error');
+  assert.strictEqual(b.calls.join(), 'stop,start');
+  var old = cml.staticCandidates('10.9.8.7').join(' ');
+  var c = mk('NX_STATIC="' + old + '"\n');
+  assert.strictEqual(await cml.jumpStatic(c.api, { id: 'L' }, 'j', 'cml.example', q), 'restarted', 'CML moved to another network');
+  assert.ok(/^NX_STATIC="192\.168\.56\.250\/24 /m.test(c.n.configuration[0].content), c.n.configuration[0].content);
+  var d = mk('NX_STATIC="' + cml.staticCandidates('192.168.56.101').join(' ') + '"\n');
+  assert.strictEqual(await cml.jumpStatic(d.api, { id: 'L' }, 'j', 'cml.example', q), 'all used', 'the same network again: every one answered ARP');
+  assert.strictEqual(d.calls.length, 0);
+  var e = mk('NX_STATIC="10.9.8.20/24"\n');
+  assert.strictEqual(await cml.jumpStatic(e.api, { id: 'L' }, 'j', 'cml.example', q), 'all used', 'a line written by hand is not changed');
+  assert.strictEqual(e.calls.length, 0);
+  assert.strictEqual(cml.filledByUs(old), true);
+  assert.strictEqual(cml.filledByUs('10.9.8.20/24'), false);
+  assert.strictEqual(cml.filledByUs('10.9.8.250/24 10.9.8.249/24 10.9.8.248/24 10.9.8.247/24 10.9.8.246/24 10.9.8.245/24 10.9.8.244/24 10.9.8.243/24 10.1.1.242/24'), false, 'one /24 only');
+});
+
+test('a jump host just started again (no NX-JUMP line in its new console log yet) is booting, not "no address"', async function () {
+  var cml5 = require('../cml-xray.js'), log = 'boot\nNX-JUMP ip=none\n';
+  var api = { get: function (p) { return Promise.resolve(/consoles\/0\/log/.test(p) ? log : ''); } };
+  var view = function () { return { ids: { r1: 'n0' }, mgmt: { jump: 'nx-jump', jumpId: 'j', ifs: { r1: 'Ethernet0/0' } } }; };
+  var pl = cml5.sshPlanner(api, { id: 'L' }, view, {});
+  var keep = console.log; console.log = function () {};
+  try {
+    assert.strictEqual(await pl.jumpHost(), null); assert.strictEqual(pl.noAddr(), true);
+    log = 'boot\n'; pl.failed();   // wiped and started: a new, empty log
+    assert.strictEqual(await pl.jumpHost(), null); assert.strictEqual(pl.noAddr(), false);
+  } finally { console.log = keep; }
+});
