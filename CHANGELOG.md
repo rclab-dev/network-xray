@@ -2,6 +2,15 @@
 
 User-visible changes in each release of rclab-dev/network-xray, newest first. Dates are the release tag dates.
 
+## Unreleased
+
+- **`list_routers`'s "no state here yet" early answer now has `count: 0`,** matching its published schema like the normal answer (before, the field was missing) (`scripts/xray-mcp.js`).
+- **`explain_plan`: a `shutdown` line with no direction given by the problem is now `?`,** not `fixes`, when it cannot tell what a plain shutdown would do here; the "what's wrong" entries it is tied to are kept either way (`scripts/xray-plan.js`).
+- **`explain_plan` reads a `vrf X ... exit-vrf` block as that VRF's own lines** (before, such a block was not recognized, and its lines fell into whatever block came before). A plain (default-VRF) static route or OSPF `network` line is no longer tied to another VRF's interface or to another VRF's route of the same prefix; an interface that is not in the default VRF is left out of OSPF's "does not advertise it" check (`scripts/xray-plan.js`, `scripts/xray-query.js`).
+- **The management-subnet exclusion (`mgmt_subnet`) now refuses a prefix length over 32** instead of silently wrapping the mask and misreading it as some other, shorter subnet: `xray-diff.js` (the page and `state_diff`), `scripts/xray-query.js` (`diff`, `check suggest`/`check init`) and `scripts/xray-mcp.js`'s own copy of the `check_suggest`/`check_init` check.
+- **`collect` with `keep_previous: true` also gives `previous` when this run's own collected state could not be read** after the collector process itself finished without error (before, only a failure of the collector process said where the kept-aside state was) (`scripts/xray-mcp.js`).
+- **`docs/mcp.md`** now documents `route_lookup`'s `selected_unknown`, `collect`'s `previous` on a failed run, and `why_path` refusing an address that is in more than one VRF without a `vrf`.
+
 ## v1.9.4 — 2026-12-23
 
 - **The cause next to "What's wrong", when the other routers' states already say it:** when the other end of an OSPF link with no adjacency runs no OSPF (or none on that interface), the line says so; for a BGP session that is not Established it can say that the peer is in another AS than `remote-as` says, or that no router in the data has the neighbor address (only for an address inside one of the router's own link subnets, and when every router was read). The page and the JSON query / MCP `wrong` list use the same words (`xray-core.js`, `scripts/xray-query.js`).

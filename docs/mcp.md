@@ -107,6 +107,9 @@ claude mcp add network-xray -- node /path/to/network-xray/scripts/xray-mcp.js --
   give that `path` to the other tools.
 - With `keep_previous: true` it keeps the state this run replaces and returns it as `previous`, so you can ask
   `state_diff` with `before: previous, after: path` (change → `collect` → `state_diff`). Without it nothing older is kept.
+  If this run fails (the collector itself, or reading the state it wrote), the error answer still gives `previous`
+  when `keep_previous: true` was asked, since the swap already happened before the failure; `previous` is `null`
+  only when there was no earlier collect of this lab to keep.
 - One run at a time (a second call while one runs is refused), and at most 120 s.
 
 ## Start it
@@ -471,6 +474,8 @@ With ECMP, `route.nexthops` lists every next hop (`test/fixtures/iosxe-ecmp`):
 Only installed rows of the routing table the collector saved are searched. The server does not compute routing.
 `next_hop` is `null` for a directly connected route. If nothing matches, `route` is `null` and a `note` says so. If
 the router has no collected routing table, the `note` says there is no routing table in the data.
+When a row's own "selected" state could not be read from the device (not that it is confirmed not selected), `route.selected_unknown`
+is `true`; such a row is still preferred to answer from once nothing better-confirmed ties at the same prefix length.
 When the next hop is recursive (FRR: `via 10.0.12.1 (recursive)`, for example a BGP next hop), `resolved_via` gives the next
 hop the router resolved it through, and a `note` says so. `resolved_via.via_mgmt` is `true` when that is the containerlab
 management network (left out of the view with `--exclude-mgmt`): inside the lab topology the next hop is not reachable.
@@ -492,7 +497,9 @@ an OSPF route the routing table did not install.
 ### why_path
 
 Input: `path`, `router`, `prefix` (a prefix such as `8.8.8.0/24`, or an address inside it; a bare address is matched to the
-longest BGP prefix that contains it), and `vrf` (needed only when the prefix is in several VRFs).
+longest BGP prefix that contains it), and `vrf` (needed only when the prefix is in several VRFs). When the prefix (or,
+for a bare address, the BGP prefix it matches) exists in more than one VRF and `vrf` is not given, the call is refused
+with an error naming the VRFs it is in, rather than guessing one.
 
 The answer has the selected path, the other `candidates` with their attributes, the `deciding_step`, and `reason_source`:
 `"device"` when the router reported the reason (FRR `selectionReason`), `"derived"` when the collector worked it out from what

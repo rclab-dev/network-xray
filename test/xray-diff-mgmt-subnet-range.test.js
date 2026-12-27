@@ -1,8 +1,8 @@
 // xray-diff-mgmt-subnet-range.test.js - selectedRoutes' management-network exclusion (xray-diff.js) must
 // hide a route only when its WHOLE range is inside mgmt_subnet (prefix length >= mgmt_subnet's own
 // length, network address in mgmt_subnet) - not merely when its network address happens to fall inside
-// mgmt_subnet while the route itself is far broader (prod bug: mgmt_subnet 10.0.0.0/28, route 10.0.0.0/24
-// silently dropped from every diff). Fixing that correctly also means a route NARROWER than mgmt_subnet's
+// mgmt_subnet while the route itself is far broader (the bug this fixes: mgmt_subnet 10.0.0.0/28, route
+// 10.0.0.0/24 silently dropped from every diff). Fixing that correctly also means a route NARROWER than mgmt_subnet's
 // own length used to escape exclusion (hardcoded >= 24) and now does not - a deliberate reversal, tested
 // here as case 4.
 // Run: node --test        (from the repo root; Node >= 18, no dependencies)
@@ -32,7 +32,7 @@ test('2. a /32 host route inside mgmt_subnet stays excluded (unchanged)', functi
   assert.strictEqual(hasRouteChange(d, '10.0.0.5/32'), false);
 });
 
-test('3. a route broader than mgmt_subnet (today\'s bug) is no longer hidden', function () {
+test('3. a route broader than mgmt_subnet is no longer hidden', function () {
   var s = states('10.0.0.0/24', '192.0.2.1', '192.0.2.2');
   var d = xd.diffStates(s[0], s[1], { mgmtSubnet: '10.0.0.0/28' });
   assert.strictEqual(hasRouteChange(d, '10.0.0.0/24'), true, 'this route covers far more than the /28 mgmt range and must show its change');
