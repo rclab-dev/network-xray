@@ -10,6 +10,8 @@ User-visible changes in each release of rclab-dev/network-xray, newest first. Da
 - **The management-subnet exclusion (`mgmt_subnet`) now refuses a prefix length over 32** instead of silently wrapping the mask and misreading it as some other, shorter subnet: `xray-diff.js` (the page and `state_diff`), `scripts/xray-query.js` (`diff`, `check suggest`/`check init`) and `scripts/xray-mcp.js`'s own copy of the `check_suggest`/`check_init` check.
 - **`collect` with `keep_previous: true` also gives `previous` when this run's own collected state could not be read** after the collector process itself finished without error (before, only a failure of the collector process said where the kept-aside state was) (`scripts/xray-mcp.js`).
 - **`docs/mcp.md`** now documents `route_lookup`'s `selected_unknown`, `collect`'s `previous` on a failed run, and `why_path` refusing an address that is in more than one VRF without a `vrf`.
+- **`why` / `why_path`'s "in several VRFs" refusal now says `give one as vrf`,** not a CLI positional-argument count that was never right for the MCP tools, where the argument has a name (`scripts/xray-query.js`).
+- **`route_lookup`'s "why no OSPF route" reasoning no longer errors out** when the collected data has a node it could not build a state for; that node is simply left out of the reasoning instead (`scripts/xray-query.js`).
 
 ## v1.9.4 — 2026-12-23
 
