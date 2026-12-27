@@ -531,6 +531,7 @@ are not a `deciding_step`: the comparison gives it (e.g. `"Only path"`) and the 
     "weight": 0,
     "metric": 0,
     "origin": "IGP",
+    "peer_type": "ibgp",
     "best": true,
     "peer": "r2"
   },
