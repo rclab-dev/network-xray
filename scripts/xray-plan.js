@@ -142,13 +142,17 @@ function explainPlan(states, router, text, opts) {
   function noIfaceHint(iface) { return router + ' has no interface ' + iface + ' in the data (' + ifNames.slice().sort().join(', ') + ')'; }
   function ifacesIn(net, len) { return addrs.filter((a) => inNet(a.ip, net, len)).map((a) => a.iface); }
   function result(tag, because, ref, touches) { const o = { tag: tag, because: because }; if (ref) o.ref = ref; if (touches && touches.length) o.touches = touches; return o; }
-  function linkIface(iface, field, what) {
+  function linkIface(iface, field, what, noFixDirection) {
     const ws = wrongOnIface(iface).filter(({ w }) => !field || !Array.isArray(w.mismatch) || w.mismatch.indexOf(field) >= 0);
-    if (ws.length) {   // it fixes what is wrong there; the unmet conditions about the same interface are tied to it too
+    if (ws.length) {
       const ref = { wrong: ws.map((x) => x.i) };
+      // nx_plan_shutdown_direction: a line with no known fixing direction (e.g. a plain "shutdown", which
+      // can only keep an interface down or make another problem worse) touches what is wrong there, but
+      // must not be called a fix just because it touches it.
+      if (noFixDirection) return result('?', ws[0].w.text + ' (this line does not change that)', ref, [iface]);
       const cs = unmet.filter((x) => condWants(x.cond, 'iface') === iface || condWants(x.cond, 'out_iface') === iface).map((x) => x.i);
       if (cs.length) ref.check = cs;
-      return result('fixes', ws[0].w.text, ref, [iface]);
+      return result('fixes', ws[0].w.text, ref, [iface]);   // it fixes what is wrong there; the unmet conditions about the same interface are tied to it too
     }
     const u = unmet.filter((x) => (x.cond[1] === 'ospf_neighbors' && condWants(x.cond, 'iface') === iface) || (x.cond[1] === 'interfaces.' + iface));
     if (u.length) return result('requirement', 'the check asks for ' + JSON.stringify(u[0].cond.slice(1)) + ' on ' + router + ' (not met now)', { check: u.map((x) => x.i) }, [iface]);
@@ -185,7 +189,8 @@ function explainPlan(states, router, text, opts) {
       if (/^(no )?shutdown$/.test(l)) {
         const ws = wrongOnIface(c.iface).filter(({ w }) => w.protocol === 'interface');
         if (ws.length && /^no /.test(l)) return result('fixes', ws[0].w.text, { wrong: ws.map((x) => x.i) }, [c.iface]);
-        return linkIface(c.iface, null, l + ' on ' + c.iface);
+        // a plain "shutdown" can only keep the interface down or make a problem worse - never a fix
+        return linkIface(c.iface, null, l + ' on ' + c.iface, !/^no /.test(l));
       }
       if (/^(no )?(ip address|ip mtu|mtu)\b/.test(l)) return linkIface(c.iface, /mtu/.test(l) ? 'mtu' : null, l + ' on ' + c.iface);
       return result('?', 'an interface line this tool does not read: ' + headWords(l), null, [c.iface]);
