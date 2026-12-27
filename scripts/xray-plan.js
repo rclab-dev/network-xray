@@ -59,14 +59,19 @@ function parsePlan(text) {
     if (!line || line === '!' || /^(configure terminal|conf t|write( memory)?|wr|do .*)$/i.test(line)) return;
     let m;
     const it = { n: i + 1, line: line };
-    if (/^(end|exit)$/.test(line)) { ctx = null; return; }
+    if (/^(end|exit|exit-vrf)$/.test(line)) { ctx = null; return; }
     if (line === 'exit-address-family') return;
     if ((m = /^interface (\S+)$/.exec(line))) { ctx = { type: 'if', iface: m[1] }; it.header = ctx; items.push(it); return; }
     if ((m = /^router ospf(?: \d+)?$/.exec(line))) { ctx = { type: 'ospf' }; it.header = ctx; items.push(it); return; }
     if ((m = /^router bgp (\S+)$/.exec(line))) { ctx = { type: 'bgp', as: m[1] }; it.header = ctx; items.push(it); return; }
     if ((m = /^route-map (\S+) (permit|deny) (\d+)$/.exec(line))) { ctx = { type: 'rm', name: m[1], action: m[2], seq: +m[3] }; it.header = ctx; items.push(it); return; }
-    if (/^router \S+/.test(line)) { ctx = { type: 'other', head: line }; it.context = null; items.push(it); return; }   // another routing process: its lines are not read (not taken as OSPF / BGP lines)
-    if (/^(ip prefix-list|ip route|ipv6 )/.test(line)) ctx = null;   // top-level lines end a block
+    // nx_plan_vrf_block_review (Fable 中-6): this parser has no VRF syntax, so a "vrf X" FRR block (up to its
+    // "exit-vrf") is read the same as another routing process' block - its lines are not taken as default-VRF
+    // static routes just because they happen to match "ip route ...".
+    if (/^router \S+|^vrf \S+$/.test(line)) { ctx = { type: 'other', head: line }; it.context = null; items.push(it); return; }   // another routing process / a VRF block: its lines are not read
+    // top-level lines end a block, but not a "router X" / "vrf X" block (type 'other'): that one is not read
+    // at all, so only its own explicit end (exit/end/exit-vrf, above) may close it
+    if (ctx && ctx.type !== 'other' && /^(ip prefix-list|ip route|ipv6 )/.test(line)) ctx = null;
     it.context = ctx;
     items.push(it);
   });
