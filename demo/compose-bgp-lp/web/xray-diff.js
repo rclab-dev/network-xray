@@ -41,6 +41,8 @@
     var len = +m[2], mask = len === 0 ? 0 : (0xffffffff << (32 - len)) >>> 0;
     return ((a & mask) >>> 0) === ((ip4(m[1]) & mask) >>> 0);
   }
+  // the /len of net itself (mgmt_subnet), or null when net is not a plain IPv4 "a.b.c.d/len" string
+  function netLen(net) { var m = /^[\d.]+\/(\d+)$/.exec(str(net)); return m ? +m[1] : null; }
   // interfaces on the management network, per node (from the interface addresses)
   function mgmtIfaces(st, net) {
     var out = Object.create(null), ifs = obj(obj(st).interfaces);   /* nx_diff_null_node */
@@ -60,9 +62,18 @@
   // the selected routes of a node: prefix -> sorted list of "next_hop on iface" (+ resolved_via), without the mgmt network
   function selectedRoutes(st, mg, net) {
     var out = Object.create(null);
+    // nx_diff_mgmt_range: a route is the management network's own noise only when its WHOLE range is
+    // inside mgmt_subnet (its prefix length is at least mgmt_subnet's own length, and its network address
+    // is in mgmt_subnet) - not merely when its network address happens to fall inside mgmt_subnet. A
+    // broader route (e.g. mgmt_subnet 10.0.0.0/28, route 10.0.0.0/24) covers far more than the mgmt range
+    // and must not be hidden. When net has no length of its own (malformed/omitted), this never matches,
+    // same as inNet() already does for addr/next_hop above.
+    var mgLen = netLen(net);
     arr(st.routing_table).forEach(function (r) {
       if (!r || r.selected === false || !str(r.prefix)) return;
-      if (mg[str(r.out_iface)] || (str(r.next_hop) && inNet(r.next_hop, net)) || inNet(String(r.prefix).split('/')[0], net) && String(r.prefix).split('/')[1] >= 24) return;
+      var rLen = +String(r.prefix).split('/')[1];
+      if (mg[str(r.out_iface)] || (str(r.next_hop) && inNet(r.next_hop, net)) ||
+        (mgLen != null && !isNaN(rLen) && rLen >= mgLen && inNet(String(r.prefix).split('/')[0], net))) return;
       var rv = r.resolved_via && typeof r.resolved_via === 'object' ? r.resolved_via : null;
       var mgmt = !!(rv && (rv.via_mgmt || r.via_mgmt));
       var nhs = arr(r.nexthops).filter(function (h) { return h && typeof h === 'object'; });   // ECMP: every next hop, not only the first
