@@ -115,6 +115,47 @@ var TOOLS = [
       required: ['path'],
       additionalProperties: false
     },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        routers: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              name: { type: 'string' },
+              nos: { type: 'string', description: 'The collector that read this router, e.g. frr, ios-xe (absent when not known)' },
+              unread: { type: ['string', 'boolean'], description: 'Present only when this router could not be read at all; why' },
+              stale_since: { type: ['string', 'number'], description: 'Present only with unread: when its last known state is from' },
+              protocols: { type: 'array', items: { type: 'string', enum: ['ospf', 'bgp'] } },
+              routing_table: { type: 'boolean', description: 'true when a routing table was collected for this router' },
+              counts: {
+                type: 'object',
+                properties: {
+                  ospf_neighbors: { type: ['number', 'null'] },
+                  bgp_neighbors: { type: ['number', 'null'] },
+                  bgp_routes: { type: ['number', 'null'] },
+                  routes: { type: ['number', 'null'] }
+                },
+                required: ['ospf_neighbors', 'bgp_neighbors', 'bgp_routes', 'routes'],
+                additionalProperties: false,
+                description: 'null (not 0) for a part that was not read; see unread_parts'
+              },
+              unread_parts: {
+                type: 'object',
+                description: 'Present only when part of this router (not all of it) could not be read: part name to why',
+                additionalProperties: { type: 'string', enum: ['noanswer', 'shape'] }
+              }
+            },
+            required: ['name', 'protocols', 'routing_table', 'counts'],
+            additionalProperties: false
+          }
+        },
+        count: { type: 'number' }
+      },
+      required: ['routers', 'count'],
+      additionalProperties: false
+    },
     annotations: READ_ONLY
   },
   {
@@ -128,6 +169,68 @@ var TOOLS = [
       type: 'object',
       properties: { path: PATH_PROP, router: { type: 'string', description: 'Only this router, e.g. r1 (default: all routers)' } },
       required: ['path'],
+      additionalProperties: false
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        wrong: {
+          type: 'array',
+          description: 'Each OSPF or interface problem, with a text line. Other fields vary by kind (iface, peer, neighbor_id, state, nodes, router_id, prefix, ...)',
+          items: {
+            type: 'object',
+            properties: {
+              kind: { type: 'string', enum: ['down', 'warn'] },
+              protocol: { type: 'string', enum: ['ospf', 'interface'] },
+              node: { type: 'string' },
+              text: { type: 'string' }
+            },
+            required: ['kind', 'protocol', 'node', 'text'],
+            additionalProperties: true
+          }
+        },
+        routers: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              router: { type: 'string' },
+              neighbors: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    neighbor: { type: 'string', description: 'The neighbor\'s router ID' },
+                    address: { type: 'string' },
+                    state: { type: 'string', description: 'e.g. Full, 2-Way (empty string when not reported)' },
+                    interface: { type: 'string' },
+                    role: { type: 'string', description: 'DR/BDR role, present only when known' },
+                    peer: { type: 'string', description: 'The peer node name, present only when known from a link' },
+                    af: { type: 'string', description: 'Present only when the router gave an address family' },
+                    vrf: { type: 'string', description: 'Present only when this neighbor is in a non-default VRF' }
+                  },
+                  required: ['neighbor', 'address', 'state', 'interface'],
+                  additionalProperties: false
+                }
+              }
+            },
+            required: ['router', 'neighbors'],
+            additionalProperties: false
+          }
+        },
+        counts: {
+          type: 'object',
+          properties: {
+            total: { type: 'number' },
+            full: { type: 'number' },
+            ifaces_expected: { type: 'number' },
+            ifaces_without_adjacency: { type: 'number' }
+          },
+          required: ['total', 'full', 'ifaces_expected', 'ifaces_without_adjacency'],
+          additionalProperties: false
+        }
+      },
+      required: ['wrong', 'routers', 'counts'],
       additionalProperties: false
     },
     annotations: READ_ONLY
