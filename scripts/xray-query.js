@@ -1094,12 +1094,19 @@ function routeLookupBase(states, node, destination, vrf) {
     if (p.len > bestLen) { best = []; bestLen = p.len; }
     best.push(r);
   });
+  /* nx_selected_null: a row whose `selected` the collector could not read (genie-to-xray.js writes null, not
+     false, when Genie's output has no "active" field) is not excluded above - a silent "no route" would be
+     its own kind of wrong answer. But among rows tied at the longest matching prefix, one the collector DID
+     confirm selected (true, or the field absent altogether in an older state file) is preferred over one it
+     could not. */
+  if (best.some(function (r) { return r.selected !== null; })) best = best.filter(function (r) { return r.selected !== null; });
   if (!best.length) {
     out.note = 'no installed route in the routing table matches ' + out.destination + (vrf ? ' in VRF ' + v : '');
     return out;
   }
   var rowOut = function (r) {
     var o = { prefix: r.prefix, protocol: r.protocol || '', next_hop: r.next_hop || '', out_iface: r.out_iface || '' };
+    if (r.selected === null) o.selected_unknown = true;   /* nx_selected_null: not confirmed selected, not confirmed not */
     if (r.resolved_via && typeof r.resolved_via === 'object') o.resolved_via = r.resolved_via;   /* nx_resolved_via */
     if (Array.isArray(r.nexthops)) o.nexthops = r.nexthops.map(function (h) { return { ip: h.ip || '', iface: h.iface || '' }; });
     return o;
