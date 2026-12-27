@@ -35,6 +35,25 @@ test('with a default-VRF route of the same prefix present, the backup/distance c
   assert.match(line.because, /distance 200 > ospf 110/);
 });
 
+// nx_vrf_bare_addr_review (Fable 中-5): ifAddrs() fed the next-hop resolution and the OSPF "network" statement
+// matching from EVERY interface, VRF included - so a plain (default-VRF) "ip route" / "network" line could be
+// tied to an interface that is actually in another VRF.
+test('a plain "ip route" line\'s next hop is not resolved against another VRF\'s interface subnet', function () {
+  const st = { r1: { interfaces: { eth3: { ip: '10.10.3.1', len: 30, ips: ['10.10.3.1/30'], vrf: 'customer' } } } };
+  const r = explainPlan(st, 'r1', 'ip route 10.0.0.0/24 10.10.3.2\n');
+  const line = r.lines[0];
+  assert.doesNotMatch(line.because, /eth3/, 'a customer-VRF interface must not resolve a default-VRF static route\'s next hop');
+  assert.match(line.because, /next hop 10\.10\.3\.2 is not on a connected subnet/);
+});
+
+test('a plain OSPF "network" statement is not matched against another VRF\'s interface subnet', function () {
+  const st = { r1: { interfaces: { eth3: { ip: '10.10.3.1', len: 30, ips: ['10.10.3.1/30'], vrf: 'customer' } } } };
+  const r = explainPlan(st, 'r1', 'router ospf\nnetwork 10.10.3.0/30 area 0\n');
+  const line = r.lines[1];
+  assert.strictEqual(line.tag, 'not_linked');
+  assert.match(line.because, /no interface of r1 is in 10\.10\.3\.0\/30/);
+});
+
 test('a plan line is not linked to a "What\'s wrong" entry that is about a different VRF\'s route of the same prefix', function () {
   const st = {
     r1: {

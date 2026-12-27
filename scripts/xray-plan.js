@@ -44,7 +44,12 @@ function prefixOf(p, mask) {   // "10.11.0.0/24", "10.11.0.0 0.0.0.255" (wildcar
 function ifAddrs(st) {
   const out = [], ifs = st && st.interfaces && typeof st.interfaces === 'object' ? st.interfaces : {};
   Object.keys(ifs).forEach((i) => {
-    const x = ifs[i] || {}, ips = Array.isArray(x.ips) ? x.ips : (x.ip ? [x.ip] : []);
+    const x = ifs[i] || {};
+    // nx_vrf_bare_addr_review (Fable 中-5): this parser has no VRF syntax, so a plain "ip route" / OSPF
+    // "network" line is always about the default VRF (see nx_vrf_bare_addr below) - it must not be tied to
+    // another VRF's interface just because that interface's subnet happens to match.
+    if ((x.vrf || 'default') !== 'default') return;
+    const ips = Array.isArray(x.ips) ? x.ips : (x.ip ? [x.ip] : []);
     ips.forEach((a) => { const m = /^([\d.]+)(?:\/(\d+))?$/.exec(String(a)); if (m) out.push({ iface: i, ip: m[1], len: m[2] != null ? +m[2] : 32 }); });
   });
   return out;
