@@ -50,7 +50,10 @@ function ifAddrs(st) {
     // another VRF's interface just because that interface's subnet happens to match.
     if ((x.vrf || 'default') !== 'default') return;
     const ips = Array.isArray(x.ips) ? x.ips : (x.ip ? [x.ip] : []);
-    ips.forEach((a) => { const m = /^([\d.]+)(?:\/(\d+))?$/.exec(String(a)); if (m) out.push({ iface: i, ip: m[1], len: m[2] != null ? +m[2] : 32 }); });
+    // nx_plan_mask_unknown: an address with no "/len" is one the collector could not tell the mask of
+    // (an ambiguous secondary - see clab-iosxe-collect.js) - it must not be guessed as /32 ("safe" would still
+    // be a wrong answer: a line about this interface's subnet would then wrongly say it is not connected).
+    ips.forEach((a) => { const m = /^([\d.]+)(?:\/(\d+))?$/.exec(String(a)); if (m) out.push({ iface: i, ip: m[1], len: m[2] != null ? +m[2] : null }); });
   });
   return out;
 }
@@ -145,8 +148,12 @@ function explainPlan(states, router, text, opts) {
   }
   /* nx_plan_hints (v1.8.3): what the state says when a line cannot be tied */
   const ifNames = Object.keys((st.interfaces && typeof st.interfaces === 'object') ? st.interfaces : {});
-  const subnets = addrs.filter((a) => a.len < 32).map((a) => a.iface + ' ' + a.ip + '/' + a.len);
-  const subnetsTxt = () => (subnets.length ? ' (' + router + '\'s subnets: ' + subnets.join(', ') + ')' : ' (no interface addresses in the data)');
+  const subnets = addrs.filter((a) => a.len != null && a.len < 32).map((a) => a.iface + ' ' + a.ip + '/' + a.len);
+  const unknownMaskIfs = addrs.filter((a) => a.len == null);
+  const subnetsTxt = () => {
+    const parts = subnets.concat(unknownMaskIfs.map((a) => a.iface + ' ' + a.ip + ' (mask unknown)'));
+    return parts.length ? ' (' + router + '\'s subnets: ' + parts.join(', ') + ')' : ' (no interface addresses in the data)';
+  };
   const headWords = (l) => '"' + l.split(/\s+/).slice(0, 2).join(' ') + '"';
   const unknownIf = (iface) => ifNames.length && ifNames.indexOf(iface) < 0;
   function noIfaceHint(iface) { return router + ' has no interface ' + iface + ' in the data (' + ifNames.slice().sort().join(', ') + ')'; }
@@ -214,8 +221,13 @@ function explainPlan(states, router, text, opts) {
       const dist = /\//.test(m[2]) ? (m[3] ? +m[4] || null : (m[5] ? +m[5] : null)) : (m[5] ? +m[5] : null);
       if (!p) return result('?', 'the prefix is not read: ' + m[2]);
       const pfx = p.net + '/' + p.len;
-      const out = addrs.filter((a) => a.len < 32 && inNet(nh, a.ip, a.len))[0];
-      if (!out) return result('?', 'next hop ' + nh + ' is not on a connected subnet of ' + router + subnetsTxt() + '; a recursive next hop is not worked out here');
+      const out = addrs.filter((a) => a.len != null && a.len < 32 && inNet(nh, a.ip, a.len))[0];
+      if (!out) {
+        // nx_plan_mask_unknown: with a mask-unknown interface on this router, whether nh falls in its (unread) subnet
+        // cannot be ruled out - say "?", not the wrong "not on a connected subnet".
+        if (unknownMaskIfs.length) return result('?', 'next hop ' + nh + ' cannot be decided against ' + unknownMaskIfs.map((a) => a.iface + ' ' + a.ip).join(', ') + ' (its mask is not known, so whether ' + nh + ' is on its subnet is not read)' + subnetsTxt());
+        return result('?', 'next hop ' + nh + ' is not on a connected subnet of ' + router + subnetsTxt() + '; a recursive next hop is not worked out here');
+      }
       // nx_vrf_bare_addr: this parser has no VRF syntax (parsePlan/classify never read one), so a plain
       // "ip route" line is always about the default VRF; it must not be compared against another VRF's
       // route of the same prefix string.

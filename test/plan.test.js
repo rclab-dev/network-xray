@@ -13,6 +13,8 @@ const cp = require('node:child_process');
 const { explainPlan } = require('../scripts/xray-plan.js');
 const query = require('../scripts/xray-query.js');
 const collect = require('../clab-collect.js');
+const diffMod = require('../xray-diff.js');
+const CHECK = require('../solved-check.js');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -240,4 +242,40 @@ test('lines under another routing process are not read as OSPF / BGP lines', () 
   assert.equal(n.tag, '?');
   assert.match(n.because, /a line under "router isis 1", which this tool does not read/);
   assert.equal(r.lines.filter((x) => x.line === 'network 10.11.0.0/24 area 0')[0].tag, 'fixes');
+});
+
+// nx_plan_mask_unknown: an interface address with no "/len" (the mask could not be told - an ambiguous secondary,
+// see clab-iosxe-collect.js) must not be guessed as /32: that guess hid the interface from ifAddrs()'s own
+// subnet lookups and made explainPlan say the opposite of the truth (reproduced below, as r1's eth1 really is
+// 10.1.1.0/24 and does carry the next hop, but a /32 guess made it say r1 has no matching interface at all).
+const MASK_UNKNOWN_ST = { r1: { interfaces: { eth1: { ip: '10.1.1.5', up: true } }, routing_table: [] } };
+
+test('xray-plan: a mask-unknown interface is not guessed as /32, so a static route next hop that is really on its subnet is left "?", not wrongly "not on a connected subnet"', () => {
+  const r = explainPlan(MASK_UNKNOWN_ST, 'r1', 'ip route 9.9.9.0/24 10.1.1.1 1', {});
+  const line = r.lines[0];
+  assert.equal(line.tag, '?');
+  assert.doesNotMatch(line.because, /not on a connected subnet/);
+  assert.match(line.because, /cannot be decided against eth1 10\.1\.1\.5 \(its mask is not known/);
+});
+
+test('xray-plan: the subnets hint shows a mask-unknown interface as "(mask unknown)", next to a normal one as before', () => {
+  const st = { r1: { interfaces: { eth1: { ip: '10.1.1.5' }, eth2: { ip: '10.2.2.2/24' } }, routing_table: [] } };
+  const r = explainPlan(st, 'r1', 'router ospf\n network 192.0.2.0/24 area 0', {});
+  const line = r.lines.filter((x) => x.line === 'network 192.0.2.0/24 area 0')[0];
+  assert.equal(line.tag, 'not_linked');
+  assert.match(line.because, /eth1 10\.1\.1\.5 \(mask unknown\)/);
+  assert.match(line.because, /eth2 10\.2\.2\.2\/24/);
+});
+
+test('a mask-unknown interface does not leave a /null or NaN anywhere in plan, why, diff or check output', () => {
+  const st = MASK_UNKNOWN_ST;
+  const planOut = explainPlan(st, 'r1', 'ip route 9.9.9.0/24 10.1.1.1 1', {});
+  const summary = query.summarize(st);
+  const diffOut = diffMod.diffStates(st, st);
+  const checkOut = CHECK.evaluate({ check: { all: [] } }, st);
+  [planOut, summary, diffOut, checkOut].forEach((o) => {
+    const s = JSON.stringify(o);
+    assert.doesNotMatch(s, /\/null\b/);
+    assert.doesNotMatch(s, /NaN/);
+  });
 });
