@@ -641,7 +641,14 @@ function collectTool(args) {
           var res = { path: out, topology: topo, proto: proto };
           if (keep) res.previous = fs.existsSync(prev) ? prev : null;   // null: there was no earlier collect of this lab
           resolve(Object.assign(res, sum));
-        } catch (e) { resolve({ error: (e && e.message) || String(e) }); }
+        } catch (e) {
+          var errRes2 = { error: (e && e.message) || String(e) };
+          // nx_collect_keep_previous_on_failure: same as the execFile-failure branch above - this run already
+          // renamed the prior run's output to "previous" before the collector started, so its location must
+          // still be said even though reading this run's own output failed afterwards.
+          if (keep) errRes2.previous = fs.existsSync(prev) ? prev : null;
+          resolve(errRes2);
+        }
       });
   });
 }
