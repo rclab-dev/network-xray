@@ -46,3 +46,25 @@ test('4. plain shutdown on an interface with no wrong at all is unchanged: "not_
   var line = bodyLine(out, 2);
   assert.strictEqual(line.tag, 'not_linked');
 });
+
+// nx_plan_shutdown_direction_review (Fable 中-1): tagging a direction-less line '?' must not also drop its tie
+// to an unmet check condition that names the same interface - the '?' still touches the check, it is just not
+// called a fix.
+test('5. plain shutdown on a wrong interface still ties an unmet check condition naming that interface', function () {
+  var states = query.loadStates(path.join(__dirname, 'fixtures', 'frr-hello-mismatch', 'lab-states.json'));
+  var problem = { format: 'network-xray-lab/0', check: { all: [['r1', 'junk.path', 'some', [['iface', 'eq', 'eth1']]]] } };
+  var out = explainPlan(states, 'r1', 'interface eth1\nshutdown\n', { problem: problem });
+  var line = bodyLine(out, 2);
+  assert.strictEqual(line.tag, '?');
+  assert.deepStrictEqual(line.ref.check, [0], 'the unmet condition on eth1 must still be referenced');
+});
+
+// nx_plan_shutdown_direction_review (Fable 中-2): the because text must not claim the line "does not change"
+// the problem - a plain shutdown on a non-admin-down wrong (e.g. an OSPF hello mismatch) does change things
+// (it brings the adjacency down), it is simply not evaluated here as a fix either way.
+test('6. the because text for a non-admin-down wrong does not claim the line leaves things unchanged', function () {
+  var states = query.loadStates(path.join(__dirname, 'fixtures', 'frr-hello-mismatch', 'lab-states.json'));
+  var out = explainPlan(states, 'r1', 'interface eth1\nshutdown\n');
+  var line = bodyLine(out, 2);
+  assert.doesNotMatch(line.because, /does not change/i);
+});

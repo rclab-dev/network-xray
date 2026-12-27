@@ -146,12 +146,14 @@ function explainPlan(states, router, text, opts) {
     const ws = wrongOnIface(iface).filter(({ w }) => !field || !Array.isArray(w.mismatch) || w.mismatch.indexOf(field) >= 0);
     if (ws.length) {
       const ref = { wrong: ws.map((x) => x.i) };
+      const cs = unmet.filter((x) => condWants(x.cond, 'iface') === iface || condWants(x.cond, 'out_iface') === iface).map((x) => x.i);
+      if (cs.length) ref.check = cs;   // tied whether or not this line is called a fix (nx_plan_shutdown_direction_review: Fable 中-1)
       // nx_plan_shutdown_direction: a line with no known fixing direction (e.g. a plain "shutdown", which
       // can only keep an interface down or make another problem worse) touches what is wrong there, but
-      // must not be called a fix just because it touches it.
-      if (noFixDirection) return result('?', ws[0].w.text + ' (this line does not change that)', ref, [iface]);
-      const cs = unmet.filter((x) => condWants(x.cond, 'iface') === iface || condWants(x.cond, 'out_iface') === iface).map((x) => x.i);
-      if (cs.length) ref.check = cs;
+      // must not be called a fix just because it touches it. The wording is fact-only: it must not claim
+      // the line leaves things unchanged either (a shutdown does change an interface that is up) - what it
+      // does is simply not evaluated here as a fix (nx_plan_shutdown_direction_review: Fable 中-2).
+      if (noFixDirection) return result('?', ws[0].w.text + ' (what a plain shutdown does here is not predicted)', ref, [iface]);
       return result('fixes', ws[0].w.text, ref, [iface]);   // it fixes what is wrong there; the unmet conditions about the same interface are tied to it too
     }
     const u = unmet.filter((x) => (x.cond[1] === 'ospf_neighbors' && condWants(x.cond, 'iface') === iface) || (x.cond[1] === 'interfaces.' + iface));
