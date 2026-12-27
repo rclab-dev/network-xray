@@ -1054,7 +1054,9 @@ function ospfWhy(states, node, addr, dest, installed) {
     var ifs = st.interfaces && typeof st.interfaces === 'object' ? st.interfaces : {}, oif = st.ospf_ifaces && typeof st.ospf_ifaces === 'object' ? st.ospf_ifaces : {};
     // the router's own networks: interface addresses, and the connected rows of its routing table (same thing, when interfaces were not read)
     var own = Object.create(null);
-    Object.keys(ifs).forEach(function (i) { if (ifs[i] && ifs[i].ip) own[i + '|' + ifs[i].ip] = [i, ifs[i].ip]; });
+    // nx_ospf_db_vrf: an interface in another VRF (customer VRF) is not a network this (default-VRF-only)
+    // OSPF "failed to advertise" - same reasoning as the routing_table fallback just below.
+    Object.keys(ifs).forEach(function (i) { if (ifs[i] && ifs[i].ip && (ifs[i].vrf || 'default') === 'default') own[i + '|' + ifs[i].ip] = [i, ifs[i].ip]; });
     (Array.isArray(st.routing_table) ? st.routing_table : []).forEach(function (r) {
       // nx_ospf_db_vrf: this (default-VRF-only) OSPF cannot run on another VRF's interface - its connected
       // route is not a network this router "failed to advertise" here.
