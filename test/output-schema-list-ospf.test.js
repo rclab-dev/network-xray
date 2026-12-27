@@ -50,7 +50,7 @@ function discoverFixtures() {
       var states;
       try { states = query.loadStates(p); } catch (e) { return; }   // not a lab state fixture (e.g. a single bgp-bestpath snippet) - out of scope here
       if (!states || typeof states !== 'object' || !Object.keys(states).length) return;
-      out.push({ label: label, states: states });
+      out.push({ label: label, path: p, states: states });
     };
     if (st.isDirectory()) {
       tryLoad(full, f);
@@ -90,6 +90,28 @@ test('ospf_neighbors: every fixture\'s answer matches its outputSchema', functio
   });
   assert.ok(checked > 0, 'no fixture produced an ospf_neighbors answer to check');
   assert.deepStrictEqual(errs, [], errs.length + ' schema mismatch(es) across ' + checked + ' fixtures:\n' + errs.join('\n'));
+});
+
+// nx_output_schema_unknown_arg (2026-12-24): an unknown argument makes the server add `ignored_arguments` to the
+// top-level answer (xray-mcp.js noteIgnored()). Until this fix, both outputSchemas had `additionalProperties: false`
+// at the top level, so that answer no longer matched its own outputSchema - a strict client would fail only on
+// this call. The outputSchemas no longer close the top level, so this must still validate.
+test('an unknown argument still produces an answer that matches the outputSchema (ignored_arguments is unschemaed)', function () {
+  var checked = 0, errs = [];
+  [['list_routers', schemaOf('list_routers')], ['ospf_neighbors', schemaOf('ospf_neighbors')]].forEach(function (pair) {
+    var name = pair[0], schema = pair[1];
+    FIXTURE_SET.forEach(function (fx) {
+      var res = mcp.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: name, arguments: { path: fx.path, this_argument_does_not_exist: 'x' } } });
+      if (!res || !res.result || res.result.isError) return;   // a fixture this tool itself refuses is not this test's concern
+      checked++;
+      var sc = res.result.structuredContent;
+      assert.ok(typeof sc.ignored_arguments === 'string' && sc.ignored_arguments.indexOf('this_argument_does_not_exist') >= 0,
+        name + ' on ' + fx.label + ': expected ignored_arguments to name the unknown argument, got ' + JSON.stringify(sc.ignored_arguments));
+      validate(schema, sc).forEach(function (e) { errs.push(name + ' ' + fx.label + ' (with unknown argument) ' + e); });
+    });
+  });
+  assert.ok(checked > 0, 'no fixture produced an answer to check');
+  assert.deepStrictEqual(errs, [], errs.length + ' schema mismatch(es) across ' + checked + ' calls:\n' + errs.join('\n'));
 });
 
 // nx_output_schema_candidate: how much tools/list grows when these two tools publish an outputSchema (asked

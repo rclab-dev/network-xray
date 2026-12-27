@@ -153,8 +153,7 @@ var TOOLS = [
         },
         count: { type: 'number' }
       },
-      required: ['routers', 'count'],
-      additionalProperties: false
+      required: ['routers', 'count']
     },
     annotations: READ_ONLY
   },
@@ -230,8 +229,7 @@ var TOOLS = [
           additionalProperties: false
         }
       },
-      required: ['wrong', 'routers', 'counts'],
-      additionalProperties: false
+      required: ['wrong', 'routers', 'counts']
     },
     annotations: READ_ONLY
   },
