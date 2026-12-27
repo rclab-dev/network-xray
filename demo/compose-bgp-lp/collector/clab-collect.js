@@ -1290,12 +1290,45 @@ var _VA_SHAPE = {
   'show ip ospf neighbor': function (o) { return _ospfVrfParts(o, 'neighbors').length > 0; },
   'show ip ospf interface': function (o) { return _ospfVrfParts(o, 'interfaces').length > 0; }
 };
+/* nx_vrf_all_multi_json (2026-12-24): `show ip route vrf all json` on FRR 8.4 (the image this project pins) prints
+   one FLAT {<prefix>: [...]} JSON object PER VRF, concatenated back to back with no wrapper key - not the single
+   {<vrf>: {<prefix>: [...]}} object nx_vrf_all originally expected. A single JSON.parse on that sees trailing data
+   and throws. Each row already carries vrfName (seen on the real FRR 8.4 image), so the VRFs can be told
+   apart without ambiguity: merge the split objects into one route table, concatenating (never overwriting) when the
+   same prefix string appears in more than one VRF. Only trusted when EVERY row of EVERY object has vrfName and
+   every top-level key is a prefix (has "/") - a shape that does not look like this (an older/different FRR, or an
+   OSPF/interface answer: this is not generalized to those, their FRR 8.4 vrf-all behavior is unconfirmed) is left
+   alone; the caller falls back to the plain command exactly as before. */
+function _mergeRouteVrfAllObjs(objStrs) {
+  if (!objStrs || objStrs.length < 2) return null;
+  var merged = Object.create(null);
+  for (var i = 0; i < objStrs.length; i++) {
+    var o; try { o = JSON.parse(objStrs[i]); } catch (e) { return null; }
+    if (!o || typeof o !== 'object' || Array.isArray(o)) return null;
+    var keys = Object.keys(o);
+    for (var j = 0; j < keys.length; j++) {
+      var k = keys[j], arr = o[k];
+      if (String(k).indexOf('/') < 0) return null;   // a VRF-name wrapper key: a different (already-handled) shape
+      if (!Array.isArray(arr)) arr = [arr];
+      if (!arr.every(function (r) { return r && typeof r === 'object' && typeof r.vrfName === 'string'; })) return null;
+      merged[k] = (merged[k] || []).concat(arr);
+    }
+  }
+  return Object.keys(merged).length ? merged : null;
+}
 function _vtyshJsonVrfAll(container, base) {
   var parts = base.split(' ');   /* "show ip ospf neighbor" -> "show ip ospf vrf all neighbor"; "show interface" -> "show interface vrf all" */
   var va = (parts.length > 3 && parts[2] === 'ospf') ? parts.slice(0, 3).concat(['vrf', 'all'], parts.slice(3)).join(' ') : base + ' vrf all';
   if (!_vaNo(container, base)) {
-    var o = _vtyshJson(container, va);
+    var _b = _vtyBase(container);
+    var raw = _vtyExec(_b[0], _b[1].concat(['-c', va + ' json']), 8 * 1024 * 1024);
+    var stripped = _stripVtyWarn(raw);
+    var o; try { o = JSON.parse(stripped); } catch (e) { o = null; }
     if (o && typeof o === 'object' && (_VA_SHAPE[base](o) || !Object.keys(o).length)) return o;   /* {} = understood, nothing there yet (OSPF not started) */
+    if (base === 'show ip route') {   /* nx_vrf_all_multi_json */
+      var merged = _mergeRouteVrfAllObjs(_splitJsonObjs(stripped));
+      if (merged) return merged;
+    }
     _vaMark(container, base);   /* text / several objects / another shape -> the plain command = the reading before nx_vrf_all; `vrf all` again after 10 min */
   }
   return _vtyshJson(container, base);
