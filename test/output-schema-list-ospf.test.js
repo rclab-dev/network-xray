@@ -114,6 +114,18 @@ test('an unknown argument still produces an answer that matches the outputSchema
   assert.deepStrictEqual(errs, [], errs.length + ' schema mismatch(es) across ' + checked + ' calls:\n' + errs.join('\n'));
 });
 
+// nx_list_routers_no_state_yet: list_routers' early return for "no state here yet" (no path given, or a path
+// with no state files) goes through callTool() -> handle(), not query.listRouters() directly, so the tests
+// above (which call query.listRouters() on fixtures) never exercise it. It must match the outputSchema too.
+test('list_routers: the "no state here yet" early answer (no path) matches the outputSchema too', function () {
+  var schema = schemaOf('list_routers');
+  var res = mcp.handle({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'list_routers', arguments: {} } });
+  assert.ok(res && res.result && !res.result.isError, 'expected a non-error result, got ' + JSON.stringify(res));
+  var sc = res.result.structuredContent;
+  assert.deepStrictEqual(sc.routers, []);
+  assert.deepStrictEqual(validate(schema, sc), [], 'the "no state yet" answer must match its own outputSchema: ' + JSON.stringify(sc));
+});
+
 // nx_output_schema_candidate: how much tools/list grows when these two tools publish an outputSchema (asked
 // before deciding whether to extend this to the other MCP tools too; see .coord notes for the full write-up).
 test('how much tools/list grows (list_routers + ospf_neighbors outputSchema only)', function () {

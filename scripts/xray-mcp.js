@@ -733,7 +733,7 @@ function loadStates(p) {
 }
 
 function noStateYet(why) {
-  return { routers: [], note: 'No lab state here yet (' + why + '). The collectors write it while a lab runs: https://github.com/rclab-dev/network-xray/blob/main/docs/mcp.md#where-the-state-comes-from' };
+  return { routers: [], count: 0, note: 'No lab state here yet (' + why + '). The collectors write it while a lab runs: https://github.com/rclab-dev/network-xray/blob/main/docs/mcp.md#where-the-state-comes-from' };
 }
 
 function callTool(name, args) {
