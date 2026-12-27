@@ -48,3 +48,13 @@ test('the ordinary single-subnet case is unaffected', function () {
   var i = ios.parseInterfaces(brief('10.1.1.1'), routes);
   assert.strictEqual(i['Ethernet0/1'].prefix, 24);
 });
+
+test('a prefix length over 32 (malformed route) does not falsely "contain" the primary address', function () {
+  // _inSubnet must reject len > 32 the same way frr-parse.js's subnetContains does (!(len >= 0 && len <= 32)).
+  // Without the guard, 32 - 33 = -1 and `<<` wraps the shift count to 31, so the mask collapses to just the
+  // top bit - any two addresses that share it look like they are in the same subnet.
+  assert.strictEqual(ios._inSubnet('10.1.1.1', '10.1.9.0', 33), false, 'len=33 must not match');
+  var routes = ios.parseRoutes(ROUTE_H + conn('10.1.1.0/24') + conn('10.1.9.0/33'));
+  var i = ios.parseInterfaces(brief('10.1.1.1'), routes);
+  assert.strictEqual(i['Ethernet0/1'].prefix, 24, 'the bogus /33 route must not make the real /24 match look ambiguous');
+});

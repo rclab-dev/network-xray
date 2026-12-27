@@ -249,7 +249,7 @@ function parseInterfaces(text, routes, warn) {
 // nx_ios_secondary: does ip (a dotted address) fall inside network/len (len 0-32)?
 function _inSubnet(ip, network, len) {
   var a = String(ip).split('.'), b = String(network).split('.');
-  if (a.length !== 4 || b.length !== 4) return false;
+  if (a.length !== 4 || b.length !== 4 || !(len >= 0 && len <= 32)) return false;
   var ipNum = 0, netNum = 0, ok = true;
   a.forEach(function (o, i) { var n = +o; if (!(n >= 0 && n <= 255)) ok = false; ipNum = ipNum * 256 + n; });
   b.forEach(function (o, i) { var n = +o; if (!(n >= 0 && n <= 255)) ok = false; netNum = netNum * 256 + n; });
