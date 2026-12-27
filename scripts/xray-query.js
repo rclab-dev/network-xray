@@ -532,7 +532,7 @@ function why(states, node, prefix, vrf) {
   });
   var vrfs = paths.map(vrfOf).filter(function (v, i, a) { return a.indexOf(v) === i; });
   if (!vrf && vrfs.length > 1) {
-    throw new QueryError('prefix ' + prefix + ' on ' + node + ' is in several VRFs (' + vrfs.join(', ') + '): give one as the 5th argument');
+    throw new QueryError('prefix ' + prefix + ' on ' + node + ' is in several VRFs (' + vrfs.join(', ') + '): give one as vrf');
   }
   if (!paths.length) {
     var known = (s.bgp_routes || []).map(function (r) { var l = routeLen(r); return splitPrefix(r.prefix).net + (l != null ? '/' + l : ''); });
@@ -625,7 +625,7 @@ function bgpPrefixFor(s, destination, vrf) {
   var vrfs = Object.keys(byVrf);
   if (!vrfs.length) return null;
   if (vrf) return byVrf[vrf] ? byVrf[vrf].best : null;
-  if (vrfs.length > 1) throw new QueryError('address ' + destination + ' matches a BGP prefix in several VRFs (' + vrfs.sort().join(', ') + '): give one as the 5th argument');
+  if (vrfs.length > 1) throw new QueryError('address ' + destination + ' matches a BGP prefix in several VRFs (' + vrfs.sort().join(', ') + '): give one as vrf');
   return byVrf[vrfs[0]].best;
 }
 
