@@ -1034,13 +1034,13 @@ function ospfWhy(states, node, addr, dest, installed) {
   var origin = [], seenO = Object.create(null);
   var nodeOfRid = function (rid) { return names.filter(function (m) { return ridOf(m) === rid; })[0] || ''; };
   var addO = function (n, p, area) { var k = n + ' ' + p + ' ' + area; if (seenO[k]) return; seenO[k] = true; origin.push({ n: n, p: p, area: area }); };
-  names.forEach(function (n) { (Array.isArray(states[n].ospf_stubs) ? states[n].ospf_stubs : []).forEach(function (x) { if (x && covers(x.prefix, addr)) addO(n, x.prefix, x.area); }); });
+  names.forEach(function (n) { (states[n] && Array.isArray(states[n].ospf_stubs) ? states[n].ospf_stubs : []).forEach(function (x) { if (x && covers(x.prefix, addr)) addO(n, x.prefix, x.area); }); });
   /* every router LSA this router holds (show ip ospf database router): a stub of a router that was not collected is named by its router ID */
   (Array.isArray(s.ospf_router_lsas) ? s.ospf_router_lsas : []).forEach(function (L) {
     (Array.isArray(L.stubs) ? L.stubs : []).forEach(function (p) { if (covers(p, addr) && !origin.some(function (o) { return o.p === p && ridOf(o.n) === L.adv_router; })) addO(nodeOfRid(L.adv_router) || ('router ' + L.adv_router), p, L.area); });
   });
   var ext = [];
-  names.forEach(function (n) { (Array.isArray(states[n].ospf_lsdb) ? states[n].ospf_lsdb : []).forEach(function (l) { if (l && l.type === 'external' && l.prefix && covers(l.prefix, addr)) ext.push(l); }); });
+  names.forEach(function (n) { (states[n] && Array.isArray(states[n].ospf_lsdb) ? states[n].ospf_lsdb : []).forEach(function (l) { if (l && l.type === 'external' && l.prefix && covers(l.prefix, addr)) ext.push(l); }); });
   origin.forEach(function (o) {
     var d = dupOf(o.n);
     if (d.length) why.push(o.n + ' advertises ' + o.p + ' (area ' + o.area + '), but ' + o.n + ' and ' + d.join(', ') + ' have the same OSPF router ID ' + ridOf(o.n) +
@@ -1050,7 +1050,7 @@ function ospfWhy(states, node, addr, dest, installed) {
   if (origin.length || ext.length) return why;
   names.forEach(function (n) {
     var st = states[n];
-    if (!(st.ospf_router_id || st.ospf_stubs)) return;   // that router does not run OSPF (or the data has no OSPF database)
+    if (!st || !(st.ospf_router_id || st.ospf_stubs)) return;   // not a node, or it does not run OSPF (or the data has no OSPF database)
     var ifs = st.interfaces && typeof st.interfaces === 'object' ? st.interfaces : {}, oif = st.ospf_ifaces && typeof st.ospf_ifaces === 'object' ? st.ospf_ifaces : {};
     // the router's own networks: interface addresses, and the connected rows of its routing table (same thing, when interfaces were not read)
     var own = Object.create(null);
