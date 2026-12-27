@@ -38,3 +38,19 @@ test('router and node naming two different routers is an error, not a silent pic
   var r = call('why_path', { path: STATE, router: 'r1', node: 'r2', prefix: '8.8.8.8' });
   assert.ok(r.isError && /router and node name different routers/.test(r.body.error || ''), JSON.stringify(r.body));
 });
+
+test('an empty-string router/node is "not given", same as str() treats it elsewhere - not a mismatched pair', function () {
+  var a = call('why_path', { path: STATE, router: '', node: 'r1', prefix: '8.8.8.8' });
+  var b = call('why_path', { path: STATE, router: 'r1', node: '', prefix: '8.8.8.8' });
+  var c = call('why_path', { path: STATE, router: 'r1', prefix: '8.8.8.8' });
+  assert.ok(!a.isError, JSON.stringify(a.body));
+  assert.ok(!b.isError, JSON.stringify(b.body));
+  assert.deepStrictEqual(a.body, c.body);
+  assert.deepStrictEqual(b.body, c.body);
+});
+
+test('both router and node empty is a missing-argument error, not "name different routers"', function () {
+  var r = call('why_path', { path: STATE, router: '', node: '', prefix: '8.8.8.8' });
+  assert.ok(r.isError, JSON.stringify(r.body));
+  assert.match(r.body.error || '', /missing argument: router/);
+});

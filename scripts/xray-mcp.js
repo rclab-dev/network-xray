@@ -361,6 +361,7 @@ TOOLS.forEach(function (t) {
 });
 function routerNodeAlias(args) {
   var r = args.router, n = args.node;
+  if (r === '') r = null; if (n === '') n = null;   /* nx_router_node_alias_empty: str() below treats '' as "not given" too */
   if (r != null && n != null && r !== n) throw new Error('arguments router and node name different routers (' + r + ', ' + n + '): give one of them');
   if (r == null && n == null) return args;
   var a = Object.assign({}, args); a.router = r != null ? r : n; a.node = a.router; return a;
