@@ -2,7 +2,7 @@
 
 User-visible changes in each release of rclab-dev/network-xray, newest first. Dates are the release tag dates.
 
-## Unreleased
+## v1.9.5 — 2026-12-27
 
 - **`list_routers`'s "no state here yet" early answer now has `count: 0`,** matching its published schema like the normal answer (before, the field was missing) (`scripts/xray-mcp.js`).
 - **`explain_plan`: a `shutdown` line with no direction given by the problem is now `?`,** not `fixes`, when it cannot tell what a plain shutdown would do here; the "what's wrong" entries it is tied to are kept either way (`scripts/xray-plan.js`).
@@ -12,9 +12,9 @@ User-visible changes in each release of rclab-dev/network-xray, newest first. Da
 - **`docs/mcp.md`** now documents `route_lookup`'s `selected_unknown`, `collect`'s `previous` on a failed run, and `why_path` refusing an address that is in more than one VRF without a `vrf`.
 - **`why` / `why_path`'s "in several VRFs" refusal now says `give one as vrf`,** not a CLI positional-argument count that was never right for the MCP tools, where the argument has a name (`scripts/xray-query.js`).
 - **`route_lookup`'s "why no OSPF route" reasoning no longer errors out** when the collected data has a node it could not build a state for; that node is simply left out of the reasoning instead (`scripts/xray-query.js`).
-- **Cisco IOS-XE: a secondary address on an interface no longer takes its mask from the secondary's own subnet.** `show ip interface brief` has no mask, so it is taken from a connected route on the same interface; with two of them (a secondary address), the one read last used to win even when its subnet did not actually contain the primary address, misreporting it (e.g. `/30` for what is really a `/24`). Now only a connected route whose subnet actually contains the address may set the mask; with none, or more than one, matching, the mask is left unknown instead of guessed (`clab-iosxe-collect.js`, `genie-to-xray.js` for Genie-parsed captures).
-- **`clab-iosxe-collect.js`'s `_inSubnet` now also refuses a prefix length over 32,** matching the same guard `frr-parse.js`'s `subnetContains` already had; without it, a malformed connected route's subnet could falsely "contain" the primary address (the shift wraps to 31, collapsing the mask to one bit) and make a correct match look ambiguous. Shared by `genie-to-xray.js`, which calls the same function.
+- **Cisco IOS-XE: a secondary address on an interface no longer takes its mask from the secondary's own subnet.** `show ip interface brief` has no mask, so it is taken from a connected route on the same interface; with two of them (a secondary address), the one read last used to win even when its subnet did not actually contain the primary address, misreporting it (e.g. `/30` for what is really a `/24`). Now only a connected route whose subnet actually contains the address may set the mask, and a route with an invalid prefix length (over 32) can no longer falsely appear to; with none, or more than one, matching, the mask is left unknown instead of guessed (`clab-iosxe-collect.js`, `genie-to-xray.js` for Genie-parsed captures); `explain_plan` does the same, leaving a line `?` instead of guessing when its answer depends on such an interface (`scripts/xray-plan.js`).
 - **The paste pages (`frr-paste.html`) have the same fix:** a secondary address pasted alongside the primary no longer overwrites the primary's own subnet; when no pasted connected route matches the primary address, the page now says `?` (unknown) instead of guessing `/24` (`frr-parse.js`).
+- **An old FRR that refuses a per-VRF `vrf all` command outright (not just answers it in an unexpected shape) no longer stops the router read.** Confirmed live on FRR 7.5.1, where `show interface vrf all json` exits non-zero (`% Unknown command`): the plain, non-VRF command is now tried instead, as already happened for an unexpected answer shape. A genuinely unreachable router (stopped, timed out, …) is still reported as such, not silently read as empty (`clab-collect.js`).
 
 ## v1.9.4 — 2026-12-23
 
