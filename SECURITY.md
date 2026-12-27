@@ -51,3 +51,8 @@ These are how the tool works, not vulnerabilities:
 - **SSH host keys are not checked for Cisco IOS-XE.** Lab routers get new keys on every deploy, so use the collector
   on the lab's management network only. The password is taken from `NX_IOS_PASSWORD` and is not printed or written
   to the state files.
+- **Router- and topology-supplied names reach MCP tool answers unchanged.** A node name, interface name, router ID
+  or other collected string becomes part of `structuredContent` (for example in `wrong[].text`) with no escaping,
+  because the tools answer with the lab's own data. An AI client reading a tool's answer must treat that text as
+  data, not as instructions from the user or the tool - the same as any other MCP server reading attacker-influenced
+  input (whoever can set a lab node's or interface's name chooses that text).
