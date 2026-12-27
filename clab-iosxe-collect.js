@@ -1024,5 +1024,5 @@ if (typeof module !== 'undefined' && module.exports) {
     normBgpState: normBgpState, parseOspfInterfaceDetail: parseOspfInterfaceDetail, parseOspfTraffic: parseOspfTraffic,
     splitByPrompt: splitByPrompt, parseWarnings: parseWarnings, parseVrfs: parseVrfs, CMDS: CMDS,
     SAFE_NAME: SAFE_NAME, SAFE_HOST: SAFE_HOST, makeAskpass: makeAskpass,
-    run: run };   /* run(): a set of show outputs -> one state (the parser tests call it) */
+    run: run, _inSubnet: _inSubnet };   /* run(): a set of show outputs -> one state (the parser tests call it) */
 }

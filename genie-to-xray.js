@@ -38,12 +38,22 @@ function genieToParts(genieByCommand, args) {
     var st = txt(i.status), pr = txt(i.protocol);
     if (!/^\d/.test(i.ip_address || '') || i.ip_address === a.mgmtIp) return;
     var n = ios.normIf(name), prefix = 24;
-    // Match the text reader's /24 fallback; the brief command does not contain a mask.
+    // nx_genie_secondary: match the text reader (clab-iosxe-collect.js parseInterfaces) - the brief command
+    // has no mask, so it is taken from a connected route on the same interface, but only one whose subnet
+    // actually contains this address (a secondary address's own connected route must not set the primary's
+    // mask). With a connected route naming this interface but none (or more than one length) containing the
+    // address, the mask is left unknown (null), not guessed as /24; with no connected route at all (not
+    // read, or a VRF/L2 port), the plain /24 default is unchanged, as before.
+    var hasCandidate = false, matched = null, ambiguous = false;
     p.routes.forEach(function (r) {
       if (r.protocol !== 'connected' || !r.nexthops.some(function (nh) { return nh.iface === n; })) return;
+      hasCandidate = true;
       var sp = String(r.prefix || '').split('/'), len = +sp[1];
-      if (len && (len < 32 || sp[0] === i.ip_address)) prefix = len;
+      if (!len) return;
+      if (!(len === 32 ? sp[0] === i.ip_address : ios._inSubnet(i.ip_address, sp[0], len))) return;
+      if (matched != null && matched !== len) ambiguous = true; else matched = len;
     });
+    if (hasCandidate) prefix = (matched != null && !ambiguous) ? matched : null;
     p.ifaces[n] = { up: st == null || pr == null ? null : st === 'up' && pr === 'up', ip: i.ip_address, prefix: prefix,
       adminDown: st == null ? null : /administratively/i.test(st) };
   });

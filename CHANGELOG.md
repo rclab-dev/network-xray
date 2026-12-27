@@ -12,6 +12,8 @@ User-visible changes in each release of rclab-dev/network-xray, newest first. Da
 - **`docs/mcp.md`** now documents `route_lookup`'s `selected_unknown`, `collect`'s `previous` on a failed run, and `why_path` refusing an address that is in more than one VRF without a `vrf`.
 - **`why` / `why_path`'s "in several VRFs" refusal now says `give one as vrf`,** not a CLI positional-argument count that was never right for the MCP tools, where the argument has a name (`scripts/xray-query.js`).
 - **`route_lookup`'s "why no OSPF route" reasoning no longer errors out** when the collected data has a node it could not build a state for; that node is simply left out of the reasoning instead (`scripts/xray-query.js`).
+- **Cisco IOS-XE: a secondary address on an interface no longer takes its mask from the secondary's own subnet.** `show ip interface brief` has no mask, so it is taken from a connected route on the same interface; with two of them (a secondary address), the one read last used to win even when its subnet did not actually contain the primary address, misreporting it (e.g. `/30` for what is really a `/24`). Now only a connected route whose subnet actually contains the address may set the mask; with none, or more than one, matching, the mask is left unknown instead of guessed (`clab-iosxe-collect.js`, `genie-to-xray.js` for Genie-parsed captures).
+- **The paste pages (`frr-paste.html`) have the same fix:** a secondary address pasted alongside the primary no longer overwrites the primary's own subnet; when no pasted connected route matches the primary address, the page now says `?` (unknown) instead of guessing `/24` (`frr-parse.js`).
 
 ## v1.9.4 — 2026-12-23
 
