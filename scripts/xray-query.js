@@ -1313,7 +1313,7 @@ function whyTable(w, color) {
 
 // ---- CLI ------------------------------------------------------------------------------------
 // ---- diff ------------------------------------------------------------------------------------
-// nx_mgmt_subnet_len_review (Fable 低-1): a plain /\d{1,2}$/ for the prefix length accepts up to 99, not just
+// nx_mgmt_subnet_len_review: a plain /\d{1,2}$/ for the prefix length accepts up to 99, not just
 // 0-32; a length above 32 then reaches xray-diff.js's inNet()/netLen(), where "32 - len" goes negative and
 // the << shift wraps instead of refusing cleanly.
 function validMgmtSubnet(s) { var m = /^\d{1,3}(\.\d{1,3}){3}\/(\d{1,2})$/.exec(String(s)); return !!m && +m[2] <= 32; }

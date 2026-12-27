@@ -35,7 +35,7 @@ test('with a default-VRF route of the same prefix present, the backup/distance c
   assert.match(line.because, /distance 200 > ospf 110/);
 });
 
-// nx_vrf_bare_addr_review (Fable 中-5): ifAddrs() fed the next-hop resolution and the OSPF "network" statement
+// nx_vrf_bare_addr_review: ifAddrs() fed the next-hop resolution and the OSPF "network" statement
 // matching from EVERY interface, VRF included - so a plain (default-VRF) "ip route" / "network" line could be
 // tied to an interface that is actually in another VRF.
 test('a plain "ip route" line\'s next hop is not resolved against another VRF\'s interface subnet', function () {

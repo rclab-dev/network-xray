@@ -1,4 +1,4 @@
-// ospf-why-null-node.test.js - Fable 低-5: ospfWhy()'s ridOf() already guards against a "node" that is not
+// ospf-why-null-node.test.js - ospfWhy()'s ridOf() already guards against a "node" that is not
 // really a key of `states` (nodeOfRid's fallback label for an uncollected router LSA's adv_router - see
 // nx_ospf_why_uncollected), but the three other states[n]/st reads right around it (ospf_stubs, ospf_lsdb,
 // ospf_router_id) read states[n] with no such guard, so a states map that itself holds an explicit

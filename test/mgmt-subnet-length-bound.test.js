@@ -1,4 +1,4 @@
-// mgmt-subnet-length-bound.test.js — Fable 低-1: several mgmt_subnet validations used /\d{1,2}$/ for the prefix
+// mgmt-subnet-length-bound.test.js — several mgmt_subnet validations used /\d{1,2}$/ for the prefix
 // length, which accepts any 2-digit number (up to 99), not just 0-32. A length above 32 then reaches
 // xray-diff.js's inNet()/netLen(), where "32 - len" goes negative and the << shift wraps (mod 32), silently
 // producing a wrong mask instead of a clear refusal. Checked here at the two CLI entry points in

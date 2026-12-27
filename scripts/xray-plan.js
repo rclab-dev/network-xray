@@ -45,7 +45,7 @@ function ifAddrs(st) {
   const out = [], ifs = st && st.interfaces && typeof st.interfaces === 'object' ? st.interfaces : {};
   Object.keys(ifs).forEach((i) => {
     const x = ifs[i] || {};
-    // nx_vrf_bare_addr_review (Fable 中-5): this parser has no VRF syntax, so a plain "ip route" / OSPF
+    // nx_vrf_bare_addr_review: this parser has no VRF syntax, so a plain "ip route" / OSPF
     // "network" line is always about the default VRF (see nx_vrf_bare_addr below) - it must not be tied to
     // another VRF's interface just because that interface's subnet happens to match.
     if ((x.vrf || 'default') !== 'default') return;
@@ -70,7 +70,7 @@ function parsePlan(text) {
     if ((m = /^router ospf(?: \d+)?$/.exec(line))) { ctx = { type: 'ospf' }; it.header = ctx; items.push(it); return; }
     if ((m = /^router bgp (\S+)$/.exec(line))) { ctx = { type: 'bgp', as: m[1] }; it.header = ctx; items.push(it); return; }
     if ((m = /^route-map (\S+) (permit|deny) (\d+)$/.exec(line))) { ctx = { type: 'rm', name: m[1], action: m[2], seq: +m[3] }; it.header = ctx; items.push(it); return; }
-    // nx_plan_vrf_block_review (Fable 中-6): this parser has no VRF syntax, so a "vrf X" FRR block (up to its
+    // nx_plan_vrf_block_review: this parser has no VRF syntax, so a "vrf X" FRR block (up to its
     // "exit-vrf") is read the same as another routing process' block - its lines are not taken as default-VRF
     // static routes just because they happen to match "ip route ...".
     if (/^router \S+|^vrf \S+$/.test(line)) { ctx = { type: 'other', head: line }; it.context = null; items.push(it); return; }   // another routing process / a VRF block: its lines are not read
@@ -157,12 +157,12 @@ function explainPlan(states, router, text, opts) {
     if (ws.length) {
       const ref = { wrong: ws.map((x) => x.i) };
       const cs = unmet.filter((x) => condWants(x.cond, 'iface') === iface || condWants(x.cond, 'out_iface') === iface).map((x) => x.i);
-      if (cs.length) ref.check = cs;   // tied whether or not this line is called a fix (nx_plan_shutdown_direction_review: Fable 中-1)
+      if (cs.length) ref.check = cs;   // tied whether or not this line is called a fix (nx_plan_shutdown_direction_review)
       // nx_plan_shutdown_direction: a line with no known fixing direction (e.g. a plain "shutdown", which
       // can only keep an interface down or make another problem worse) touches what is wrong there, but
       // must not be called a fix just because it touches it. The wording is fact-only: it must not claim
       // the line leaves things unchanged either (a shutdown does change an interface that is up) - what it
-      // does is simply not evaluated here as a fix (nx_plan_shutdown_direction_review: Fable 中-2).
+      // does is simply not evaluated here as a fix (nx_plan_shutdown_direction_review).
       if (noFixDirection) return result('?', ws[0].w.text + ' (what a plain shutdown does here is not predicted)', ref, [iface]);
       return result('fixes', ws[0].w.text, ref, [iface]);   // it fixes what is wrong there; the unmet conditions about the same interface are tied to it too
     }

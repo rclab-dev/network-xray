@@ -1,4 +1,4 @@
-// vrf-ambiguous-error-wording.test.js - Fable 低-2: why() and bgpPrefixFor()'s "several VRFs" refusal both
+// vrf-ambiguous-error-wording.test.js - why() and bgpPrefixFor()'s "several VRFs" refusal both
 // said "give one as the 5th argument" - a CLI positional-argument count (why <state> <node> <prefix> [vrf]
 // is only 4 CLI args, so even there it was wrong), and meaningless over MCP, where the argument has a name,
 // `vrf`. Both call sites must name it instead. Run: node --test

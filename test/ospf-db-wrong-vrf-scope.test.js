@@ -60,7 +60,7 @@ test('ospfWhy: a connected route that exists only in another VRF is not reported
   assert.ok(!/does not advertise it in OSPF/.test(text), 'a customer-VRF interface is not this (default-VRF-only) OSPF\'s business: ' + JSON.stringify(r));
 });
 
-test('ospfWhy: an interface in another VRF is not reported as an un-advertised OSPF network (Fable 中-4, the interfaces side, not just the routing_table fallback)', function () {
+test('ospfWhy: an interface in another VRF is not reported as an un-advertised OSPF network (the interfaces side, not just the routing_table fallback)', function () {
   var state = {
     r1: {
       ospf_router_id: '1.1.1.1',
