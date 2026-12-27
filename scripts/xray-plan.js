@@ -199,12 +199,15 @@ function explainPlan(states, router, text, opts) {
       const pfx = p.net + '/' + p.len;
       const out = addrs.filter((a) => a.len < 32 && inNet(nh, a.ip, a.len))[0];
       if (!out) return result('?', 'next hop ' + nh + ' is not on a connected subnet of ' + router + subnetsTxt() + '; a recursive next hop is not worked out here');
-      const now = (st.routing_table || []).filter((r) => r.prefix === pfx && r.selected)[0];
+      // nx_vrf_bare_addr: this parser has no VRF syntax (parsePlan/classify never read one), so a plain
+      // "ip route" line is always about the default VRF; it must not be compared against another VRF's
+      // route of the same prefix string.
+      const now = (st.routing_table || []).filter((r) => r.prefix === pfx && r.selected && (r.vrf || 'default') === 'default')[0];
       const d = dist != null ? dist : 1, nowAd = now ? AD[String(now.protocol || '').toLowerCase()] : null;
       const backup = now && nowAd != null && d > nowAd;
       const how = 'makes ' + pfx + ' via ' + out.iface + ' (' + nh + ' is on ' + out.iface + '\'s subnet)' +
         (backup ? '; distance ' + d + ' > ' + now.protocol + ' ' + nowAd + ' (default) = used only when the ' + now.protocol + ' route is gone' : '');
-      const ws = wrong.map((w, i) => ({ w, i })).filter(({ w }) => w.node === router && w.prefix === pfx);
+      const ws = wrong.map((w, i) => ({ w, i })).filter(({ w }) => w.node === router && w.prefix === pfx && (w.vrf || 'default') === 'default');
       if (ws.length && !m[1]) return result('fixes', ws[0].w.text + ' — this line ' + how, { wrong: ws.map((x) => x.i) }, [out.iface]);
       const u = unmet.filter((x) => x.cond[1] === 'routing_table' && condWants(x.cond, 'prefix') === pfx &&
         (condWants(x.cond, 'out_iface') == null || condWants(x.cond, 'out_iface') === out.iface));
