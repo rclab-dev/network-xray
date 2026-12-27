@@ -1327,7 +1327,22 @@ function _vtyshJsonVrfAll(container, base) {
   var va = (parts.length > 3 && parts[2] === 'ospf') ? parts.slice(0, 3).concat(['vrf', 'all'], parts.slice(3)).join(' ') : base + ' vrf all';
   if (!_vaNo(container, base)) {
     var _b = _vtyBase(container);
-    var raw = _vtyExec(_b[0], _b[1].concat(['-c', va + ' json']), 8 * 1024 * 1024);
+    var raw;
+    try { raw = _vtyExec(_b[0], _b[1].concat(['-c', va + ' json']), 8 * 1024 * 1024); }
+    catch (e) {
+      // nx_vrf_all_unsupported (2026-12-26): an old FRR does not always answer `vrf all` with text / another shape -
+      // it may refuse the command outright (confirmed on FRR 7.5.1: `show interface vrf all json` -> vtysh exits
+      // non-zero, "% Unknown command"). That must not crash the read: fall back to the plain command, same as a
+      // wrong JSON shape. A genuinely unreadable container (e.nxUnread - stopped/timeout/device/toolarge) is not
+      // swallowed here - it is thrown as before, so the router is still reported as unread, never silently emptied.
+      if (e && e.nxUnread) throw e;
+      // A daemon that is simply not up yet (e.g. "ospfd is not running") also exits non-zero for BOTH the `vrf all`
+      // and the plain command - that is not "this FRR doesn't know `vrf all`", so only remember the latter once the
+      // plain command actually answers; a plain-read failure here propagates uncaught, same as it always has.
+      var plain = _vtyshJson(container, base);
+      _vaMark(container, base);
+      return plain;
+    }
     var stripped = _stripVtyWarn(raw);
     var o; try { o = JSON.parse(stripped); } catch (e) { o = null; }
     if (o && typeof o === 'object' && (_VA_SHAPE[base](o) || !Object.keys(o).length)) return o;   /* {} = understood, nothing there yet (OSPF not started) */
@@ -1596,25 +1611,59 @@ function selfTestOspf6Vrf() {
   _assert(sd2.full_count === 1, 'dual-stack: v3 router-id differs from v2 -> still ONE peer (matched by the clab peer node)');
 
   console.log('self-test: nx_vrf_all_fallback - an old FRR that cannot answer `vrf all` keeps the plain reading');
-  var _origJ = _vtyshJson, _asked = [], _origVaFile = _vaFile;
+  // nx_vrf_all_fallback_selftest_stub (2026-12-26): _vtyshJsonVrfAll (nx_vrf_all_multi_json) reads the raw vtysh
+  // text straight from cp.execFileSync (it needs the unparsed text to split concatenated per-VRF JSON objects),
+  // so stubbing _vtyshJson alone no longer reaches it - a real "selftest-<pid>" container does not exist, and a
+  // real docker exec against it throws uncaught. Stub execFileSync itself instead (as
+  // test/vrf-all-route-multi-json.test.js already does), so this self-test stays offline like the rest.
+  var _origExec = cp.execFileSync, _asked = [], _origVaFile = _vaFile;
+  var cmdOf = function (args) { var i = args.indexOf('-c'); return i >= 0 ? args[i + 1].replace(/ json$/, '') : ''; };
   // Exercise the on-disk cache without sharing marks with another test run or a live collector.
   var _vaTestDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'xray-vrfall-selftest-'));
   _vaFile = function () { return path.join(_vaTestDir, 'cache.json'); };
-  _vtyshJson = function (c, cmd) { _asked.push(cmd);
-    if (/vrf all/.test(cmd)) return null;                                     /* old FRR: text / several objects -> null */
-    if (cmd === 'show interface') return { eth1: { operationalStatus: 'up', ipAddresses: [{ address: '10.1.0.1/30' }] } };
-    return null; };
+  cp.execFileSync = function (bin, args) { var c = cmdOf(args); _asked.push(c);
+    if (/vrf all/.test(c)) return 'old FRR text, not JSON';                   /* old FRR: text / several objects -> fallback */
+    if (c === 'show interface') return JSON.stringify({ eth1: { operationalStatus: 'up', ipAddresses: [{ address: '10.1.0.1/30' }] } });
+    return '{}'; };
   try {
     var _ct = 'selftest-' + process.pid;
     var _fi = _vtyshJsonVrfAll(_ct, 'show interface');
     _assert(_fi && _fi.eth1 && _asked.join('|') === 'show interface vrf all|show interface', 'fallback: vrf all null -> plain `show interface` read');
     _asked = []; _vtyshJsonVrfAll(_ct, 'show interface');
     _assert(_asked.join('|') === 'show interface', 'fallback: remembered -> only the plain command next time');
-    _vtyshJson = function (c, cmd) { return cmd === 'show ip ospf vrf all neighbor' ? {} : null; };
+    cp.execFileSync = function (bin, args) { return cmdOf(args) === 'show ip ospf vrf all neighbor' ? '{}' : 'not json'; };
     var _fo = _vtyshJsonVrfAll(_ct + 'b', 'show ip ospf neighbor');
     _assert(_fo && !Object.keys(_fo).length && !_vaNo(_ct + 'b', 'show ip ospf neighbor'), 'fallback: {} (OSPF not up yet) is understood - not remembered as unsupported');
+    // nx_vrf_all_multi_json: FRR 8.4 prints one JSON object PER VRF, concatenated with no wrapper key, for `show ip route vrf all json`
+    cp.execFileSync = function (bin, args) { return cmdOf(args) === 'show ip route vrf all'
+      ? JSON.stringify({ '10.0.0.2/32': [{ prefix: '10.0.0.2/32', vrfName: 'default', protocol: 'ospf' }] }) +
+        JSON.stringify({ '10.0.0.3/32': [{ prefix: '10.0.0.3/32', vrfName: 'customer', protocol: 'ospf' }] })
+      : '{}'; };
+    var _fr = _vtyshJsonVrfAll(_ct + 'c', 'show ip route');
+    _assert(_fr && Object.keys(_fr).length === 2 && _fr['10.0.0.2/32'][0].vrfName === 'default' && _fr['10.0.0.3/32'][0].vrfName === 'customer',
+      'nx_vrf_all_multi_json: FRR 8.4\'s concatenated per-VRF route JSON merges into one table (not lost)');
+    // nx_vrf_all_unsupported: FRR 7.5.1 refuses `show interface vrf all json` outright (vtysh exits non-zero,
+    // "% Unknown command") - confirmed against a real FRR 7.5.1 container. That must fall back to the plain command too.
+    cp.execFileSync = function (bin, args) {
+      if (/vrf all/.test(cmdOf(args))) { var e = new Error('% Unknown command'); e.stderr = '% Unknown command'; e.status = 1; throw e; }
+      return JSON.stringify({ eth1: { operationalStatus: 'up', ipAddresses: [{ address: '10.1.0.9/30' }] } });
+    };
+    var _fu = _vtyshJsonVrfAll(_ct + 'd', 'show interface');
+    _assert(_fu && _fu.eth1 && _fu.eth1.ipAddresses[0].address === '10.1.0.9/30', 'nx_vrf_all_unsupported: vrf-all refused outright (not just a bad JSON shape) still falls back to the plain command');
+    // ...but a genuinely unreadable container (nxUnread) must still be thrown, not swallowed into an empty read.
+    cp.execFileSync = function () { var e = new Error('Error response from daemon: No such container: ' + _ct + 'e'); e.stderr = e.message; e.status = 1; throw e; };
+    var _threw = null; try { _vtyshJsonVrfAll(_ct + 'e', 'show interface'); } catch (e) { _threw = e; }
+    _assert(_threw && _threw.nxUnread === 'stopped', 'nx_vrf_all_unsupported: a stopped/missing container is still thrown (not silently emptied by the vrf-all fallback)');
+    // nx_vrf_all_daemon_down (2026-12-26): a daemon that is simply not up yet
+    // ("ospfd is not running") exits non-zero for BOTH the `vrf all` and the plain command - that is not
+    // "this FRR doesn't know `vrf all`", so it must not be remembered as unsupported (or the VRF neighbor
+    // would stay invisible for the whole cache window after the daemon comes up).
+    cp.execFileSync = function () { var e = new Error('% ospfd is not running'); e.stderr = '% ospfd is not running'; e.status = 1; throw e; };
+    var _threwBoth = null; try { _vtyshJsonVrfAll(_ct + 'f', 'show ip ospf neighbor'); } catch (e) { _threwBoth = e; }
+    _assert(_threwBoth && !_threwBoth.nxUnread && !_vaNo(_ct + 'f', 'show ip ospf neighbor'),
+      'nx_vrf_all_daemon_down: both forms failing because the daemon is down is thrown, and not remembered as unsupported');
   } finally {
-    _vtyshJson = _origJ;
+    cp.execFileSync = _origExec;
     _vaFile = _origVaFile;
     fs.rmSync(_vaTestDir, { recursive: true, force: true });
   }
