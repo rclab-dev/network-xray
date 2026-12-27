@@ -497,10 +497,14 @@ function buildState(opts) {
   }
   // nx_collect_iface_noip: "ip/prefix" only when the iface has an address (OSPF iface json first, else `show interface`,
   // e.g. an unnumbered iface borrowing 10.0.0.3/32); no address -> '' (was a bare "/24" for lo and l2-only links)
+  // nx_collect_iface_mask_unknown: prefix === null means the IOS-XE / Genie reader saw the address but could not
+  // tell its mask (an ambiguous secondary); show the bare address, not a guessed "/24" (prefix undefined - a
+  // reader that never carries a mask at all - keeps the old /24 default unchanged).
   function _ifIpStr(ifn) {
     var a = ifs[ifn] || {}, b = ifFallback[ifn] || {};
     var src = a.ip ? a : (b.ip ? b : null);
-    return src ? src.ip + '/' + (src.prefix || 24) : '';
+    if (!src) return '';
+    return src.prefix === null ? src.ip : src.ip + '/' + (src.prefix || 24);
   }
   var interfaces = {}, ifaceHellos = {}, peerHellos = {}, peerSendingHellos = {};
   ifaceNames.forEach(function (ifn) {
@@ -530,8 +534,10 @@ function buildState(opts) {
       // a link whose iface is down has no connected route, but its address is still on the iface (show interface) = the session is on that link
       /* nx_bgp_nbr_iface: an iface with a connected route of its own has a KNOWN subnet that does not hold b.ip -> not a candidate
          (IOS `show ip interface brief` has no mask: a down iface's /24 is a guess and also covers a neighbor /30 next door);
-         2+ candidates = unknown ('') instead of the first one */
-      var _ifCand = connRoute ? [] : Object.keys(ifFallback).filter(function (f) { var d = ifFallback[f] || {}; return !/^lo/i.test(f) && d.ip && _sameSubnet(d.ip + '/' + (d.prefix || 24), b.ip)
+         2+ candidates = unknown ('') instead of the first one. prefix === null (the mask itself could not be read, an
+         ambiguous secondary) is never "same subnet" evidence - only an exact address match still counts. */
+      var _ifCand = connRoute ? [] : Object.keys(ifFallback).filter(function (f) { var d = ifFallback[f] || {}; return !/^lo/i.test(f) && d.ip
+        && (d.prefix === null ? d.ip === b.ip : _sameSubnet(d.ip + '/' + (d.prefix || 24), b.ip))
         && !routes.some(function (r) { return r.protocol === 'connected' && r.nexthops[0] && r.nexthops[0].iface === f; }); });
       var _ifOn = _ifCand.length === 1 ? _ifCand[0] : '';
       if (!peerName && _ifOn) peerName = ifaceToPeer[_ifOn];
