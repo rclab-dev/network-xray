@@ -526,7 +526,13 @@ function collectTool(args) {
           var why = String(stderr || '').split(/\r?\n/).filter(function (l) { return /^!! /.test(l); }).slice(0, 3).join(' / ');
           var msg = err && err.killed ? 'the collector did not finish in ' + (COLLECT_MS / 1000) + ' s'
             : 'the collector failed' + (why ? ': ' + why.slice(0, 600) : (err ? ' (exit ' + err.code + ')' : ''));
-          return resolve({ error: msg });
+          var errRes = { error: msg };
+          // nx_collect_keep_previous_on_failure: this run already renamed the prior run's output to "previous"
+          // (above, before the collector started) when keep_previous was asked - that still happened even though
+          // this run failed, so its location must still be said, or it cannot be found again (the next collect of
+          // this lab reuses the same directory and would overwrite it).
+          if (keep) errRes.previous = fs.existsSync(prev) ? prev : null;
+          return resolve(errRes);
         }
         try {
           var sum = query.summarize(loadStates(out));
