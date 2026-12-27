@@ -1022,7 +1022,9 @@ function ospfWhy(states, node, addr, dest, installed) {
     return why;
   }
   // OSPF has no route for it here: who advertises it, and who has it without advertising it
-  var ridOf = function (n) { return states[n].ospf_router_id || ''; };
+  // nx_ospf_why_uncollected: n can be the fallback label for a router LSA's adv_router that was not
+  // collected (nodeOfRid finds no name for it) - not a real key of `states`.
+  var ridOf = function (n) { return (states[n] && states[n].ospf_router_id) || ''; };
   var dupOf = function (n) { var r = ridOf(n); return r ? names.filter(function (m) { return m !== n && ridOf(m) === r; }) : []; };
   var origin = [], seenO = Object.create(null);
   var nodeOfRid = function (rid) { return names.filter(function (m) { return ridOf(m) === rid; })[0] || ''; };
