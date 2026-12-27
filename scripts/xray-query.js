@@ -689,7 +689,12 @@ function whyPath(states, router, destination, vrf) {
   var w, matched = null;
   try { w = why(states, router, destination, vrf); }
   catch (e) {
-    if (!(e instanceof QueryError) || !/^unknown prefix/.test(e.message) || /\//.test(destination)) throw e;
+    // nx_whypath_ambiguous_length: why()'s bare-address path only matches routes whose network portion
+    // is literally the given address; two such routes at different lengths (e.g. 10.0.0.0/24 and
+    // 10.0.0.0/32) make it throw "has several lengths", not just "unknown prefix" - both must fall back
+    // to bgpPrefixFor's longest-match (most specific) search.
+    var ambiguous = /^unknown prefix/.test(e.message) || /has several lengths/.test(e.message);
+    if (!(e instanceof QueryError) || !ambiguous || /\//.test(destination)) throw e;
     matched = bgpPrefixFor(s, destination, vrf);
     if (!matched) throw e;
     w = why(states, router, matched, vrf);
