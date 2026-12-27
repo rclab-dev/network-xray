@@ -72,6 +72,18 @@
     return ip.split('.').slice(0, 3).join('.') + '.0';
   }
 
+  // nx_frr_secondary: does ip fall inside cidr ("a.b.c.d/len")?
+  function subnetContains(cidr, ip) {
+    var m = String(cidr).split('/'), net = m[0].split('.'), a = String(ip).split('.'), len = +m[1];
+    if (net.length !== 4 || a.length !== 4 || !(len >= 0 && len <= 32)) return false;
+    var netNum = 0, ipNum = 0, ok = true;
+    net.forEach(function (o) { var n = +o; if (!(n >= 0 && n <= 255)) ok = false; netNum = netNum * 256 + n; });
+    a.forEach(function (o) { var n = +o; if (!(n >= 0 && n <= 255)) ok = false; ipNum = ipNum * 256 + n; });
+    if (!ok) return false;
+    var mask = len === 0 ? 0 : (0xFFFFFFFF << (32 - len)) >>> 0;
+    return ((ipNum & mask) >>> 0) === ((netNum & mask) >>> 0);
+  }
+
   // ---- reconstruct config + state --------------------------------------------
 
   // selfName: label for the router whose output this is (e.g. 'r1')
@@ -83,13 +95,30 @@
     // self interfaces from connected (C) + local (L) routes
     var ifaces = {};      // iface -> { ip, subnet }
     var localIps = {};    // ip -> true (this router's own addresses)
+    var estimates = [];
+    var connCands = {};   // iface -> [subnet, ...] every C row's subnet seen for it (nx_frr_secondary)
     routes.forEach(function (r) {
       if (r.local) { var ip = r.prefix.split('/')[0]; localIps[ip] = true;
         var ifn = r.nexthops[0] && r.nexthops[0].iface;
         if (ifn) { ifaces[ifn] = ifaces[ifn] || {}; ifaces[ifn].ip = ip; } }
       if (r.proto === 'C') { var ifn2 = r.nexthops[0] && r.nexthops[0].iface;
-        if (ifn2) { ifaces[ifn2] = ifaces[ifn2] || {}; ifaces[ifn2].subnet = r.prefix;
+        if (ifn2) { ifaces[ifn2] = ifaces[ifn2] || {}; (connCands[ifn2] = connCands[ifn2] || []).push(r.prefix);
           if (/\/32$/.test(r.prefix) && !ifaces[ifn2].ip) ifaces[ifn2].ip = r.prefix.split('/')[0]; } }
+    });
+    // nx_frr_secondary: a C row's subnet may set .subnet only when it actually contains the IF's own
+    // address (the L row above gave it) - a secondary address's subnet must not overwrite the primary's,
+    // whichever order the two C rows were pasted in. With no known address yet (no L row for this IF),
+    // the first C row is kept, same as before (there is nothing to tell the candidates apart by).
+    Object.keys(connCands).forEach(function (ifn) {
+      var cands = connCands[ifn], ip = ifaces[ifn].ip;
+      if (!ip) { ifaces[ifn].subnet = cands[0]; return; }
+      var hit = cands.filter(function (c) { return subnetContains(c, ip); });
+      var uniq = hit.filter(function (c, i) { return hit.indexOf(c) === i; });
+      if (uniq.length === 1) ifaces[ifn].subnet = uniq[0];
+      else {
+        ifaces[ifn].ip = '';   // unknown, not a guessed /24 (see the stateIfaces fallback below)
+        estimates.push(ifn + ': the mask for ' + ip + ' could not be matched to one connected subnet (' + cands.join(', ') + ') - paste only one address per interface');
+      }
     });
 
     // peers: one per OSPF neighbor. name them sequentially r2, r3, ...
@@ -127,7 +156,7 @@
     });
 
     // networks: self<->peer per directly-connected subnet
-    var networks = [], estimates = [];
+    var networks = [];
     Object.keys(ifaces).forEach(function (ifn) {
       var onIf = ifacePeers[ifn] || [];
       if (!onIf.length) return;

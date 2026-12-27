@@ -213,13 +213,22 @@ function parseInterfaces(text, routes, warn) {
     var ip = /^\d/.test(m[2]) ? m[2] : '';
     out[ifn] = { up: /^up$/i.test(m[5].trim()) && /^up$/i.test(m[6]), ip: ip, prefix: 24, adminDown: /administratively/i.test(m[5]) };
   });
-  // mask: show ip interface brief has none -> take it from the connected route out of the same iface
+  // mask: show ip interface brief has none -> take it from the connected route out of the same iface.
+  // nx_ios_secondary: an IF with a secondary address has MORE THAN ONE connected route - only the one
+  // whose subnet actually contains the primary IP (what show ip interface brief printed) may set the
+  // mask; a route for an unrelated secondary subnet must not overwrite it just because it is also /<32.
+  // (an IF with no connected route at all - not read, or a VRF/L2 port - keeps the plain /24 default
+  // as before; only an IF that HAS connected route(s) but none of them contains its address is "ambiguous")
+  var ifCandidates = {};
   (routes || []).forEach(function (r) {
     if (r.protocol !== 'connected') return;
     var nh = r.nexthops[0]; if (!nh || !out[nh.iface]) return;
+    ifCandidates[nh.iface] = true;
     var sp = String(r.prefix).split('/'), len = +sp[1];
-    // /32 counts too (Loopback /32 is printed as a connected /32), but only when it IS this iface's address
-    if (len && (len < 32 || sp[0] === out[nh.iface].ip)) { out[nh.iface].prefix = len; out[nh.iface]._maskKnown = true; }
+    if (!len || !out[nh.iface].ip) return;
+    if (!(len === 32 ? sp[0] === out[nh.iface].ip : _inSubnet(out[nh.iface].ip, sp[0], len))) return;
+    if (out[nh.iface]._maskKnown && out[nh.iface].prefix !== len) out[nh.iface]._maskAmbiguous = true;
+    else { out[nh.iface].prefix = len; out[nh.iface]._maskKnown = true; }
   });
   /* nx_ios_unnumbered: an IF with no connected route of its own whose address is another IF's (ip unnumbered <src>) -> the source's length */
   Object.keys(out).forEach(function (n) {
@@ -227,8 +236,26 @@ function parseInterfaces(text, routes, warn) {
     var src = Object.keys(out).filter(function (k) { return k !== n && out[k].ip === i.ip && out[k]._maskKnown; })[0];
     if (src) { i.prefix = out[src].prefix; i.unnumbered = src; }
   });
-  Object.keys(out).forEach(function (n) { delete out[n]._maskKnown; });
+  // nx_ios_secondary: this IF had connected route(s) naming it, but none (or more than one length) matched
+  // its address - the mask is not known (not guessed as /24), and it is counted the same way an unparsed line is.
+  Object.keys(out).forEach(function (n) {
+    var i = out[n];
+    if (i.ip && ifCandidates[n] && (!i._maskKnown || i._maskAmbiguous)) { i.prefix = null; unread(warn, 'show ip interface brief', i.ip + ' (' + n + '): the mask could not be matched to this address from the connected routes'); }
+    delete i._maskKnown; delete i._maskAmbiguous;
+  });
   return out;
+}
+
+// nx_ios_secondary: does ip (a dotted address) fall inside network/len (len 0-32)?
+function _inSubnet(ip, network, len) {
+  var a = String(ip).split('.'), b = String(network).split('.');
+  if (a.length !== 4 || b.length !== 4) return false;
+  var ipNum = 0, netNum = 0, ok = true;
+  a.forEach(function (o, i) { var n = +o; if (!(n >= 0 && n <= 255)) ok = false; ipNum = ipNum * 256 + n; });
+  b.forEach(function (o, i) { var n = +o; if (!(n >= 0 && n <= 255)) ok = false; netNum = netNum * 256 + n; });
+  if (!ok) return false;
+  var mask = len <= 0 ? 0 : (0xFFFFFFFF << (32 - len)) >>> 0;
+  return ((ipNum & mask) >>> 0) === ((netNum & mask) >>> 0);
 }
 
 // ---- show ip route ------------------------------------------------------------------------------
