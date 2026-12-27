@@ -342,7 +342,10 @@ function ospfDbWrong(states, names) {
     var st = states[n], or = st.ospf_routes, rt = Array.isArray(st.routing_table) ? st.routing_table : [];
     if (!or || typeof or !== 'object') return;
     Object.keys(or).sort().forEach(function (p) {
-      var rows = rt.filter(function (r) { return r && r.prefix === p; });
+      // nx_ospf_db_vrf: ospf_routes (`show ip ospf route` via vtysh, no vrf argument) is always about the
+      // default VRF - a routing_table row of the same prefix string in another VRF is not this router's OSPF
+      // comparison and must not be read as if it were.
+      var rows = rt.filter(function (r) { return r && r.prefix === p && (r.vrf || 'default') === 'default'; });
       var ospf = rows.filter(function (r) { return /^ospf$/i.test(r.protocol || ''); })[0];
       if (!ospf || ospf.selected !== false || rows.some(function (r) { return r.selected; })) return;
       out.push({ kind: 'warn', protocol: 'ospf', node: n, prefix: p,
@@ -1003,7 +1006,8 @@ function ospfWhy(states, node, addr, dest, installed) {
   var or = s.ospf_routes && typeof s.ospf_routes === 'object' ? s.ospf_routes : {};
   var op = longestCover(Object.keys(or), addr);
   if (op && (!installed || parsePrefix(installed.prefix).len < parsePrefix(op).len || !/^ospf$/i.test(installed.protocol || ''))) {
-    var rows = rt.filter(function (r) { return r && r.prefix === op; });
+    // nx_ospf_db_vrf: ospf_routes is always about the default VRF (see ospfDbWrong) - likewise here.
+    var rows = rt.filter(function (r) { return r && r.prefix === op && (r.vrf || 'default') === 'default'; });
     var win = rows.filter(function (r) { return r.selected && !/^ospf$/i.test(r.protocol || ''); })[0];
     var o = or[op];
     if (win) why.push(node + ' has the OSPF route ' + op + ' (' + (o.type || 'OSPF') + (o.cost != null ? ', cost ' + o.cost : '') + ') but uses its ' + (win.protocol || '?') +
@@ -1045,7 +1049,9 @@ function ospfWhy(states, node, addr, dest, installed) {
     var own = Object.create(null);
     Object.keys(ifs).forEach(function (i) { if (ifs[i] && ifs[i].ip) own[i + '|' + ifs[i].ip] = [i, ifs[i].ip]; });
     (Array.isArray(st.routing_table) ? st.routing_table : []).forEach(function (r) {
-      if (r && /^connected$/i.test(r.protocol || '') && r.out_iface && r.prefix && !Object.keys(own).some(function (k) { return own[k][0] === r.out_iface; })) own[r.out_iface + '|' + r.prefix] = [r.out_iface, r.prefix];
+      // nx_ospf_db_vrf: this (default-VRF-only) OSPF cannot run on another VRF's interface - its connected
+      // route is not a network this router "failed to advertise" here.
+      if (r && /^connected$/i.test(r.protocol || '') && (r.vrf || 'default') === 'default' && r.out_iface && r.prefix && !Object.keys(own).some(function (k) { return own[k][0] === r.out_iface; })) own[r.out_iface + '|' + r.prefix] = [r.out_iface, r.prefix];
     });
     Object.keys(own).sort().forEach(function (key) {
       var i = own[key][0], ip = own[key][1]; if (!covers(ip, addr)) return;
@@ -1055,7 +1061,9 @@ function ospfWhy(states, node, addr, dest, installed) {
       why.push(n + ' has ' + ip + ' on ' + i + ' but does not advertise it in OSPF (no network statement or ip ospf area for ' + i + ')');
     });
     (Array.isArray(st.routing_table) ? st.routing_table : []).forEach(function (r) {
-      if (!r || !/^(static|kernel|blackhole)$/i.test(r.protocol || '') || !r.prefix || !covers(r.prefix, addr) || r.prefix === '0.0.0.0/0') return;
+      // nx_ospf_db_vrf: redistribution into this (default-VRF-only) OSPF is not a thing another VRF's static
+      // route is missing from.
+      if (!r || !/^(static|kernel|blackhole)$/i.test(r.protocol || '') || (r.vrf || 'default') !== 'default' || !r.prefix || !covers(r.prefix, addr) || r.prefix === '0.0.0.0/0') return;
       why.push(n + ' has a ' + r.protocol + ' route ' + r.prefix + ' but no AS-external LSA for it is in the OSPF database (not redistributed)');
     });
   });
