@@ -110,8 +110,9 @@ is asked again about 10 seconds later, while the rest of the picture keeps updat
 Memory, measured with `docker stats` on FRR 8.4: about 20 MB per FRR router, and the network-xray container about
 30 MB between reads and, while it reads the routers (one Node.js reader per router), up to about 110 MB with 3
 routers and 260 MB with 10. A memory limit on the container should be above that peak. One round of reading, on synthetic FRR labs (a ring, one OSPF area, no
-containers; `node scripts/scale-bench.js`): the Node side takes about 0.1 s for 50 routers, 0.4 s for 100 and 1–1.6 s
-for 200, and the state file at 200 routers is about 14 MB (OSPF) to 38 MB (OSPF and BGP). Labs with several OSPF areas
+containers; `node scripts/scale-bench.js`, one run on Node 24 on one core of an older desktop PC — the same run as the
+README): the Node side takes about 6 ms for 10 routers, 75 ms for 50, 240 ms for 100 and 1 s for 200, and the state
+file at 200 routers is about 14 MB (OSPF) to 38 MB (OSPF and BGP). Labs with several OSPF areas
 have not been measured on their own.
 
 ## Limits

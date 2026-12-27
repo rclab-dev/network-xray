@@ -219,7 +219,9 @@ replayed in the browser with no backend (steady → link down / router isolated 
 
 ![Recorded quick start (recorded with the old name demo.sh): git clone, ./demo.sh, open the browser, click a router, Ctrl-C and destroy](docs/quickstart.gif)
 
-**You need:** Linux (or Windows with **WSL2** — [WSL2 guide](docs/windows-wsl2.md) — or a Linux VM) · **Docker** · **[containerlab](https://containerlab.dev/install/)** · **Node.js 18+** · about **2 GB of free memory** ([memory figures](#before-you-run-it)) · your user can run `docker` without `sudo` (the `docker` group: [how](docs/troubleshooting.md#docker-socket-permission)).
+**You need:** [git](https://git-scm.com/downloads) · Linux (or Windows with **WSL2** — [WSL2 guide](docs/windows-wsl2.md) — or a Linux VM) · **Docker** · **[containerlab](https://containerlab.dev/install/)** · **[Node.js 18+](https://nodejs.org/)** · about **2 GB of free memory** ([memory figures](#before-you-run-it)) · your user can run `docker` without `sudo` (the `docker` group: [how](docs/troubleshooting.md#docker-socket-permission)).
+
+**Note:** `xray.sh` itself runs `containerlab deploy` with `sudo` (containerlab needs root to build the lab's virtual network) — that is separate from Docker, which you run without `sudo` once you're in the `docker` group above.
 
 **Which way?** **First time? To try an example lab, use `xray.sh` below:** it deploys the lab and serves the page on port **8080**. To look at a lab that is **already running**, use the `docker run` line at the top (port **8600**) instead — `xray.sh` deploys the lab again (`containerlab deploy --reconfigure`), which wipes anything you changed by hand (or run `./xray.sh --attach <lab.clab.yml>`, which graphs the running lab without redeploying it). A problem downloaded from Releases runs with its own `run.sh` (port **50080**).
 
@@ -231,7 +233,7 @@ replayed in the browser with no backend (steady → link down / router isolated 
 ```bash
 git clone https://github.com/rclab-dev/network-xray.git
 cd network-xray
-./xray.sh --check examples/q21-bgp-lp/q21.clab.yml   # optional: check docker, containerlab, node, the port and the lab (starts nothing)
+./xray.sh --check examples/q21-bgp-lp/q21.clab.yml   # optional: check docker, containerlab, node, the port and the lab (starts nothing; prints an OK/FAIL line per check and, at the end, "all checks passed" or the count of problems)
 ./xray.sh examples/q21-bgp-lp/q21.clab.yml     # deploy -> keep collecting -> serve the graph
 ```
 `xray.sh` was called `demo.sh` before; `./demo.sh` still works (it runs `xray.sh`).
@@ -240,7 +242,7 @@ cd network-xray
    Stuck or failing (Docker Hub rate limit, Docker permission, port in use)? See [FAQ / Troubleshooting](#faq--troubleshooting)
    and [docs/troubleshooting.md](docs/troubleshooting.md).
 2. Open **http://localhost:8080/** (from another machine: run it with `--bind 0.0.0.0`, then `http://<host-ip>:8080/`).
-3. The **problem** is the band at the top (English / 日本語 toggle at the top right). Below it: the **topology view** (the whole lab) — click a router to open its **DeepDive** (Routing Engine, Routing table, BGP Table / LSDB, Best-Path Decision).
+3. The **problem** is the band at the top (English / 日本語 toggle at the top right). Below it: the **topology view** (the whole lab) — click a router to open its **DeepDive** (Routing Engine, Routing table, BGP Table / LSDB, Best-Path Decision). OSPF / BGP can take 30–60 seconds after the lab starts to come up, so a DeepDive right after step 1 may still look empty.
 4. Fix the lab in a router's shell — the picture follows within a few seconds:
    ```bash
    docker exec -it clab-q21-bgp-lp-r1 vtysh
@@ -729,7 +731,9 @@ MCP の `why_path` も同じ区別を `reason_source` (`device` = ルータが�
 
 ![記録済みのクイックスタート (前の名前 demo.sh で録った物): git clone → ./demo.sh → ブラウザで開く → ルータをクリック → Ctrl-C と destroy](docs/quickstart.gif)
 
-**必要なもの:** Linux (または Windows の **WSL2** ([WSL2 の手引き](docs/ja/windows-wsl2.md))・Linux の VM)・**Docker**・**[containerlab](https://containerlab.dev/install/)**・**Node.js 18 以上**・空きメモリ **2 GB ほど** ([メモリの目安](#before-you-run-it-ja))・自分のユーザで `sudo` なしに `docker` が使えること (`docker` グループ: [やり方](docs/ja/troubleshooting.md#docker-socket-permission))。
+**必要なもの:** [git](https://git-scm.com/downloads)・Linux (または Windows の **WSL2** ([WSL2 の手引き](docs/ja/windows-wsl2.md))・Linux の VM)・**Docker**・**[containerlab](https://containerlab.dev/install/)**・**[Node.js 18 以上](https://nodejs.org/)**・空きメモリ **2 GB ほど** ([メモリの目安](#before-you-run-it-ja))・自分のユーザで `sudo` なしに `docker` が使えること (`docker` グループ: [やり方](docs/ja/troubleshooting.md#docker-socket-permission))。
+
+**注:** `xray.sh` 自身は `containerlab deploy` を `sudo` で動かします (containerlab がラボの仮想ネットワークを作るのに root が要るため) — これは上の「`docker` は `sudo` なしで使える」とは別の話です。
 
 **どちらで始めるか:** **初めてなら下の `xray.sh` を。** 例題のラボで試すなら下の `xray.sh` (ラボを立てて、画面はポート **8080**)。**もう動いている**ラボを見るなら、上の `docker run` の 1 行 (ポート **8600**) を使ってください — `xray.sh` はラボを作り直す (`containerlab deploy --reconfigure`) ので、手で変えた設定は消えます (`./xray.sh --attach <ラボ>.clab.yml` なら、動いているラボを作り直さずに繋げます)。Releases からダウンロードした 1 問は、その中の `run.sh` で動きます (ポート **50080**)。
 
@@ -741,7 +745,7 @@ MCP の `why_path` も同じ区別を `reason_source` (`device` = ルータが�
 ```bash
 git clone https://github.com/rclab-dev/network-xray.git
 cd network-xray
-./xray.sh --check examples/q21-bgp-lp/q21.clab.yml   # 任意: docker・containerlab・node・ポート・ラボを先に確かめる (何も起動しない)
+./xray.sh --check examples/q21-bgp-lp/q21.clab.yml   # 任意: docker・containerlab・node・ポート・ラボを先に確かめる (何も起動しない。確認ごとにOK/FAILの行を出し、最後に「all checks passed」か問題の数を出す)
 ./xray.sh examples/q21-bgp-lp/q21.clab.yml     # deploy → 状態を集め続ける → graph を配信
 ```
 `xray.sh` は前は `demo.sh` という名前でした。`./demo.sh` も今まで通り動きます (`xray.sh` を動かします)。
@@ -750,7 +754,7 @@ cd network-xray
    止まる・失敗する (Docker Hub の回数制限・Docker の権限・ポートが使用中) 時は [よくある質問 / 困ったとき](#よくある質問--困ったとき) と
    [docs/ja/troubleshooting.md](docs/ja/troubleshooting.md) を見てください。
 2. ブラウザで **http://localhost:8080/** を開く (別の PC からは `--bind 0.0.0.0` を付けて動かし、`http://<このマシンの IP>:8080/`)。
-3. **問題文**は上部のバナー (右上の 日本語 / English で切り替え)。その下が **全体図** (ラボ全体)。ルータをクリックすると **DeepDive** (Routing Engine・Routing table・BGP Table / LSDB・Best-Path Decision) が開く。
+3. **問題文**は上部のバナー (右上の 日本語 / English で切り替え)。その下が **全体図** (ラボ全体)。ルータをクリックすると **DeepDive** (Routing Engine・Routing table・BGP Table / LSDB・Best-Path Decision) が開く。OSPF / BGP はラボを始めてから上がるまで 30〜60 秒かかることがあるので、手順 1 の直後に開いた DeepDive はまだ空に見えることがある。
 4. ルータのシェルでラボを直す。数秒で図が追いかける:
    ```bash
    docker exec -it clab-q21-bgp-lp-r1 vtysh
@@ -761,7 +765,7 @@ cd network-xray
 **ほかの例題:** `examples/` に 21 問 (q1〜q21・OSPF / BGP / static) と BGP の best path の見本 1 つ。各問に壊れた版と `-solved` の版、README (問題文・確かめ方・起動と停止) がある。どれも同じく `./xray.sh examples/<問>/<ファイル>.clab.yml` で動く。
 git を使わない場合は **[Releases](https://github.com/rclab-dev/network-xray/releases/latest)** から 1 問ずつのフォルダを取って、その中で `./run.sh` (:50080 で開く)。
 
-**自分の問題を作る:** `*.clab.yml` の隣に `problem.json` (問題文・注目する経路・バナーを **✓ Solved** にする `check`) を置く — 書き方は [docs/problem-format.md](docs/problem-format.md) (英語)。
+**自分の問題を作る:** `*.clab.yml` の隣に `problem.json` (問題文・注目する経路・バナーを **✓ Solved** にする `check`) を置く — 書き方は [docs/problem-format.md](docs/ja/problem-format.md)。
 
 **別の方法で立てたラボ (netlab など):** `xray.sh` はラボを作り直すので、netlab が入れた設定が消えます。こちらは使わず、いつもどおり (`netlab up`) ラボを立ててから、ラボのフォルダで collector と図を手で起動してください:
 

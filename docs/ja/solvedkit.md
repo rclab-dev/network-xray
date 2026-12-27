@@ -22,7 +22,7 @@ flowchart LR
 
 **入口は 2 つ。**
 
-- **問題を解きたい (解く人)。** containerlab と Docker の入った Linux が要ります。公式の例を立てて http://localhost:8080/ を
+- **問題を解きたい (解く人)。** containerlab・Docker・Node.js 18 以上の入った Linux が要ります。公式の例を立てて http://localhost:8080/ を
   開きます (図の上に問題・ラボを直すと ✓ Solved):
 
   ```

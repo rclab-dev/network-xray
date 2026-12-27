@@ -52,7 +52,7 @@ Windows では、先に [Windows (WSL2) で動かす](windows-wsl2.md) を見て
 
 **原因。** `xray.sh` はラボを作り終えてから画面を始めます (その時に `==> open` の行を出します)。コンテナはラボを最大 2 分
 待ってから画面を始めます。それまではポートに何も応えません。
-2 分たってもラボが無い時は、コンテナは `no running containers named clab-<lab>-* yet - waiting for the lab` と出して、
+2 分たってもラボが無い時は、コンテナは `no running containers of lab '<lab>' (<node>) yet - waiting for the lab` と出して、
 そのまま画面を始めます。ラボが上がるまでルータは灰色です。
 
 **対処。** network-xray のログを見ます: `==> open` の行を待つか、その上のエラーを読みます。多くはこのページにあります
@@ -310,7 +310,7 @@ collector が動いている間にラボを消した (またはコンテナが�
 - 止めるつもりだった時: collector も止めます (`xray.sh` の端末で `Ctrl-C`)。その端末がもう無い時は、
   `pgrep -af clab-xray-collect.js` でこのラボの collector を探し、`kill <its pid>` で止めます (`pkill -f` は使わないでください。ほかのラボの collector も止まります)。
 - 止めるつもりが無かった時: `docker ps -a` で止まっているコンテナが分かります。`./xray.sh <lab.clab.yml>` でラボをもう一度 deploy します。
-- 古い絵を消したい時は、リポジトリのフォルダの `xray-states.js` を消します (git では管理しておらず、
+- 古い絵を消したい時は、リポジトリのフォルダの `xray-states.js` と `xray-states.sig.js` を消します (git では管理しておらず、
   次に動かした時にまた書かれます)。
 - `xray.sh` が `another xray.sh (pid <pid>) is already running from <folder> - stop it first.` と出して起動しない時は、
   先にそちらを止めます。もう動いていない回が残したロックは、`xray.sh` が自分で消します。

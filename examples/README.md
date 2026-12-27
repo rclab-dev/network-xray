@@ -92,4 +92,4 @@ Put a `problem.json` next to your `*.clab.yml` (the problem text, the route to f
 各問のヒントと解説は RouteCrushLab にあります — 画面の問題カードの **「RouteCrushLab で解く (guest)」** から(アカウント不要)。
 
 ## 自分の問題を作る
-`*.clab.yml` の隣に `problem.json`(問題文・注目する経路・帯を ✓ Solved にする `check`)を置きます。書き方は [docs/problem-format.md](../docs/problem-format.md)(英語)。
+`*.clab.yml` の隣に `problem.json`(問題文・注目する経路・帯を ✓ Solved にする `check`)を置きます。書き方は [docs/problem-format.md](../docs/ja/problem-format.md)。

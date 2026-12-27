@@ -52,7 +52,7 @@ On Windows, see [Running on Windows (WSL2)](windows-wsl2.md) first.
 **Why.** `xray.sh` starts the page only after the lab is deployed (that is when it prints the `==> open` line), and the
 container waits up to 2 minutes for the lab before it starts the page. Until then nothing answers on the port.
 If the lab is still not there after 2 minutes, the container prints
-`no running containers named clab-<lab>-* yet - waiting for the lab` and starts the page anyway; the routers stay grey
+`no running containers of lab '<lab>' (<node>) yet - waiting for the lab` and starts the page anyway; the routers stay grey
 until the lab is up.
 
 **What to do.** Look at the network-xray log: wait for the `==> open` line, or read the error above it — most are on

@@ -22,7 +22,7 @@ flowchart LR
 
 **Two ways in.**
 
-- **You want to solve a problem (Solver).** You need Linux with containerlab and Docker. Start the official example
+- **You want to solve a problem (Solver).** You need Linux with containerlab, Docker, and Node.js 18+. Start the official example
   and open http://localhost:8080/ (the problem is above the graph; ✓ Solved appears when you fix the lab):
 
   ```

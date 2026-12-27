@@ -108,7 +108,8 @@ pyATS で既に出力を集めているなら、`genie-to-xray.js` が Genie の
 メモリ (FRR 8.4 で `docker stats` で測った値): FRR のルータ 1 台 20 MB ほど。network-xray のコンテナは取得の
 合間は 30 MB ほど・ルータの状態を取得する間 (ルータ 1 台に Node.js の取得プロセス 1 つ) は 3 台で最大 110 MB ほど・10 台で 260 MB ほど。
 コンテナにメモリの上限を掛ける時は、このピークより上にしてください。1 回の取得し直しは、作り物の FRR のラボ (輪・OSPF のエリア 1 つ・コンテナなし・
-`node scripts/scale-bench.js`) で Node の側が 50 台で 0.1 秒ほど・100 台で 0.4 秒ほど・200 台で 1〜1.6 秒ほど。
+`node scripts/scale-bench.js`・Node 24 で 1 回・古めのデスクトップ PC の 1 コア・README と同じ回) で Node の側が 10 台で
+約 6 ms・50 台で約 75 ms・100 台で約 240 ms・200 台で約 1 秒。
 200 台の state のファイルは 14 MB (OSPF) 〜 38 MB (OSPF と BGP) ほど。OSPF のエリアが多いラボは別には測っていません。
 
 ## 限界
@@ -129,7 +130,7 @@ VRF を取得しません。VRF のあるラボでは、間違った絵の代わ
 
 ### IPv6 の状態は取得しますか?
 
-FRR では、`router ospf6` のあるルータで OSPFv3 のネイバー・インターフェース・IPv6 のルーティングテーブルを取得みます。
+FRR では、`router ospf6` のあるルータで OSPFv3 のネイバー・インターフェース・IPv6 のルーティングテーブルを取得します。
 IPv6 の BGP テーブルは取得しません。[When to use](../../README.md#when-to-use) を参照してください。
 
 ### BGP のどの値を描きますか?

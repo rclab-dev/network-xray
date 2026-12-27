@@ -54,7 +54,7 @@ sudo containerlab destroy -t examples/q6-ospf-solved/q6.clab.yml --cleanup
 | deploy says the lab `already exists` | from the repository: `sudo containerlab destroy -t examples/q6-ospf-solved/q6.clab.yml --cleanup` · release package: `./stop.sh` |
 | `http://…:8080/xray-core.js` returns HTML | normal — containerlab graph serves files under `/static/` |
 | `permission denied` from docker | add your user to the `docker` group, log in again |
-| a collector is left after stopping | `pkill -f clab-xray-collect.js`, then remove the lab (from the repository: `sudo containerlab destroy -t examples/q6-ospf-solved/q6.clab.yml --cleanup` · release package: `./stop.sh`) |
+| a collector is left after stopping | find it with `pgrep -af clab-xray-collect.js` and `kill <its pid>` (not `pkill -f`, which also stops the collectors of your other labs), then remove the lab (from the repository: `sudo containerlab destroy -t examples/q6-ospf-solved/q6.clab.yml --cleanup` · release package: `./stop.sh`) |
 
 ## Answer and explanation
 This package gives you the solved lab and the X-Ray view. **Hints and the explanation are on RouteCrushLab** — use the "Solve it on RouteCrushLab (guest)" button (no account needed).
@@ -117,7 +117,7 @@ sudo containerlab destroy -t examples/q6-ospf-solved/q6.clab.yml --cleanup
 | deploy で `already exists` | リポジトリなら: `sudo containerlab destroy -t examples/q6-ospf-solved/q6.clab.yml --cleanup`・リリースのパッケージなら: `./stop.sh` |
 | `http://…:8080/xray-core.js` が HTML になる | 正常。containerlab graph は部品を `/static/` の下で配る |
 | docker で `permission denied` | ユーザを `docker` グループに入れてログインし直す |
-| 止めた後に収集プロセスが残る | `pkill -f clab-xray-collect.js` のあとラボを消す(リポジトリなら: `sudo containerlab destroy -t examples/q6-ospf-solved/q6.clab.yml --cleanup`・リリースのパッケージなら: `./stop.sh`) |
+| 止めた後に収集プロセスが残る | `pgrep -af clab-xray-collect.js` で探して `kill <pid>` で止める(`pkill -f` は使わない。ほかのラボの collector も止まる)。そのあとラボを消す(リポジトリなら: `sudo containerlab destroy -t examples/q6-ospf-solved/q6.clab.yml --cleanup`・リリースのパッケージなら: `./stop.sh`) |
 
 ## 答えと解説
 このパッケージは「直したラボ」と X-Ray の画面です。**ヒントと解説は RouteCrushLab にあります** — 問題カードの「RouteCrushLab で解く (guest)」から(アカウント不要)。
