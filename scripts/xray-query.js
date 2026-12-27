@@ -601,18 +601,29 @@ function bestPathDecision(rows) {
   return bpCtx.xrayBgpDecision(rows);
 }
 
-// a bare address that is not itself a BGP prefix -> the longest BGP prefix on the node that contains it (or null)
+/* a bare address that is not itself a BGP prefix -> the longest BGP prefix on the node that contains it (or null).
+   nx_vrf_bare_addr: without a vrf argument this is scoped per VRF - a VRF that matches is never silently picked
+   over another VRF that also matches (an ambiguous address answered with one VRF's path, with nothing saying
+   so, is as wrong as why()'s own "prefix is in several VRFs" guard is meant to prevent). With exactly one VRF
+   matching, the answer is unchanged. */
 function bgpPrefixFor(s, destination, vrf) {
   var addr = parseAddr(destination);
   if (!addr) return null;
-  var best = null, bestLen = -1;
+  var byVrf = Object.create(null);
   (s.bgp_routes || []).forEach(function (r) {
-    if (vrf && (r.vrf || 'default') !== vrf) return;
+    var v = r.vrf || 'default';
+    if (vrf && v !== vrf) return;
     var l = routeLen(r), net = splitPrefix(r.prefix || '').net;
     var p = parsePrefix(l != null ? net + '/' + l : net);
-    if (p && inPrefix(addr, p) && p.len > bestLen) { best = net + '/' + p.len; bestLen = p.len; }
+    if (!p || !inPrefix(addr, p)) return;
+    var cur = byVrf[v];
+    if (!cur || p.len > cur.len) byVrf[v] = { best: net + '/' + p.len, len: p.len };
   });
-  return best;
+  var vrfs = Object.keys(byVrf);
+  if (!vrfs.length) return null;
+  if (vrf) return byVrf[vrf] ? byVrf[vrf].best : null;
+  if (vrfs.length > 1) throw new QueryError('address ' + destination + ' matches a BGP prefix in several VRFs (' + vrfs.sort().join(', ') + '): give one as the 5th argument');
+  return byVrf[vrfs[0]].best;
 }
 
 // the reason stored for a best path (DATA-CONTRACT 4.4 `reason`; `sel_reason` is read as a synonym), '' when none
