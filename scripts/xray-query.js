@@ -1313,12 +1313,16 @@ function whyTable(w, color) {
 
 // ---- CLI ------------------------------------------------------------------------------------
 // ---- diff ------------------------------------------------------------------------------------
+// nx_mgmt_subnet_len_review (Fable 低-1): a plain /\d{1,2}$/ for the prefix length accepts up to 99, not just
+// 0-32; a length above 32 then reaches xray-diff.js's inNet()/netLen(), where "32 - len" goes negative and
+// the << shift wraps instead of refusing cleanly.
+function validMgmtSubnet(s) { var m = /^\d{1,3}(\.\d{1,3}){3}\/(\d{1,2})$/.exec(String(s)); return !!m && +m[2] <= 32; }
 // What changed between a baseline the user kept and the state now (xray-diff.js: the same answer as the MCP tool
 // state_diff and the page). The changes come first; when nothing changed, `none: true` and a note say so.
 function diff(before, after, node, mgmtSubnet) {
   if (node && !before[node] && !after[node]) throw new QueryError('unknown node: ' + node + ' (in neither state)');
   // the lab's management network when it is not containerlab's default (netlab: 192.168.121.0/24), as the collector's --mgmt-subnet
-  if (mgmtSubnet != null && !/^\d{1,3}(\.\d{1,3}){3}\/\d{1,2}$/.test(String(mgmtSubnet))) throw new QueryError('the management subnet must be an IPv4 subnet like 192.168.121.0/24: ' + mgmtSubnet);
+  if (mgmtSubnet != null && !validMgmtSubnet(mgmtSubnet)) throw new QueryError('the management subnet must be an IPv4 subnet like 192.168.121.0/24: ' + mgmtSubnet);
   var d = require('../xray-diff.js').diffStates(before, after, { node: node, mgmtSubnet: mgmtSubnet || undefined });
   var out = { changes: d.changes, none: d.none, counts: d.counts, unchanged: d.unchanged };
   if (d.none) out.note = 'no change from the baseline' + (node ? ' on ' + node : '');
@@ -1373,7 +1377,7 @@ function check(argv, opts) {
   if (sub === 'suggest' || sub === 'init') {
     if (argv.length !== 4) throw new QueryError(USAGE);
     var o = opts || {}, so = { mgmtSubnet: o.mgmtSubnet || undefined };
-    if (o.mgmtSubnet != null && !/^\d{1,3}(\.\d{1,3}){3}\/\d{1,2}$/.test(String(o.mgmtSubnet))) throw new QueryError('the management subnet must be an IPv4 subnet like 192.168.121.0/24: ' + o.mgmtSubnet);
+    if (o.mgmtSubnet != null && !validMgmtSubnet(o.mgmtSubnet)) throw new QueryError('the management subnet must be an IPv4 subnet like 192.168.121.0/24: ' + o.mgmtSubnet);
     if (o.focus != null || o.prefix != null) so.focus = { node: o.focus || undefined, prefix: o.prefix || undefined };
     if (o.max != null) { if (!/^[1-9]\d?$/.test(String(o.max))) throw new QueryError('--max must be a number from 1 to 99'); so.max = +o.max; }
     if (o.for != null) { if (o.for !== 'change') throw new QueryError('--for takes change (check suggest / init for a change rehearsal)'); so.forChange = true; }

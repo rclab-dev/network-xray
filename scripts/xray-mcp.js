@@ -778,7 +778,7 @@ function callTool(name, args) {
   }
   if (name === 'check_suggest' || name === 'check_init') {
     var mg7 = str(args, 'mgmt_subnet', false);
-    if (mg7 != null && !/^\d{1,3}(\.\d{1,3}){3}\/\d{1,2}$/.test(mg7)) throw new Error('mgmt_subnet must be an IPv4 subnet like 192.168.121.0/24');
+    if (mg7 != null && !/^\d{1,3}(\.\d{1,3}){3}\/(3[0-2]|[12]?\d)$/.test(mg7)) throw new Error('mgmt_subnet must be an IPv4 subnet like 192.168.121.0/24');
     var o7 = { mgmtSubnet: mg7 || undefined }, fn7 = str(args, 'focus', false), fp7 = str(args, 'prefix', false);
     if (fn7 || fp7) o7.focus = { node: fn7, prefix: fp7 };
     var b7 = loadStates(str(args, 'broken', true)), s7 = loadStates(str(args, 'solved', true));

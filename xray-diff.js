@@ -38,11 +38,13 @@
   function ip4(s) { var m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)/.exec(str(s)); return m ? ((+m[1] << 24) >>> 0) + (+m[2] << 16) + (+m[3] << 8) + +m[4] : null; }
   function inNet(addr, net) {
     var m = /^([\d.]+)\/(\d+)$/.exec(str(net)), a = ip4(addr); if (!m || a == null) return false;
-    var len = +m[2], mask = len === 0 ? 0 : (0xffffffff << (32 - len)) >>> 0;
+    var len = +m[2]; if (len > 32) return false;   // nx_mgmt_subnet_len_review: "32 - len" must not go negative (the << below wraps mod 32)
+    var mask = len === 0 ? 0 : (0xffffffff << (32 - len)) >>> 0;
     return ((a & mask) >>> 0) === ((ip4(m[1]) & mask) >>> 0);
   }
-  // the /len of net itself (mgmt_subnet), or null when net is not a plain IPv4 "a.b.c.d/len" string
-  function netLen(net) { var m = /^[\d.]+\/(\d+)$/.exec(str(net)); return m ? +m[1] : null; }
+  // the /len of net itself (mgmt_subnet), or null when net is not a plain IPv4 "a.b.c.d/len" string (len > 32
+  // is not a real prefix length either - nx_mgmt_subnet_len_review)
+  function netLen(net) { var m = /^[\d.]+\/(\d+)$/.exec(str(net)); if (!m) return null; var n = +m[1]; return n <= 32 ? n : null; }
   // interfaces on the management network, per node (from the interface addresses)
   function mgmtIfaces(st, net) {
     var out = Object.create(null), ifs = obj(obj(st).interfaces);   /* nx_diff_null_node */
