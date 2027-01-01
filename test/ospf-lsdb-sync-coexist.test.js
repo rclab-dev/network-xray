@@ -48,7 +48,7 @@ test('the real-fixture shape (one neighbor, already Full) is unchanged: SYNCHRON
   assert.equal(lsdbLine(st), '> LSDB: SYNCHRONIZED');
 });
 
-// 12-27 rev2 (ospf-sync-no-neighbor): confirming SYNCHRONIZED for a 2-Way neighbor now also requires this
+// confirming SYNCHRONIZED for a 2-Way neighbor now also requires this
 // router's OWN role (s.ospf_ifaces[iface].role), not just the peer's - a DR/BDR can also be stuck at 2-Way,
 // so "peer is DROther" alone no longer implies "we must be too". These two replace the single test that used
 // to assert SYNCHRONIZED from peer-role alone.
