@@ -386,7 +386,9 @@
     var sel = _bgpResolveSel(order, groups);
     var out = { noMet: noMet, order: order, sel: sel, groups: {} };
     order.forEach(function (p) {
-      var grp = groups[p], dec = _bgpDecision(grp), decCol = (dec && dec.kind === 'decided') ? dec.col : null;
+      var grp = groups[p];
+      var nxOk = grp.filter(function (r) { return !(r && r.valid === false); });   // decide among usable paths only (same as xray-core.js)
+      var dec = _bgpDecision(nxOk), decCol = (dec && dec.kind === 'decided') ? dec.col : null;
       if (dec) dec._grp = grp;   // Tier3 href needs the candidate routes (min-diff: carry on dec)
       var isSel = (p === sel);
       var ec = (typeof _xrayEcmpOf === 'function') ? _xrayEcmpOf(grp) : null;

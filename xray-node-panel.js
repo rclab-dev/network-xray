@@ -145,7 +145,9 @@
     routes.forEach(function (r) { var d = destOf(r); if (!groups[d.key]) { groups[d.key] = { dest: d, rows: [] }; order.push(d.key); } groups[d.key].rows.push(r); });
     var out = { order: order, groups: {} };
     order.forEach(function (k) {
-      var grp = groups[k].rows, d = groups[k].dest, dec = decide(grp), decCol = (dec && dec.kind === 'decided') ? dec.col : null;
+      var grp = groups[k].rows, d = groups[k].dest;
+      var nxOk = grp.filter(function (r) { return !(r && r.valid === false); });   // decide among usable paths only (same as xray-core.js)
+      var dec = decide(nxOk), decCol = (dec && dec.kind === 'decided') ? dec.col : null;
       var rows = grp.map(function (rt) {
         var best = isBest(rt), w = (rt.weight === 0 || rt.weight) ? rt.weight : '';
         var nh = rt.next_hop || rt.nexthop || '';

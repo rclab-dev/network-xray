@@ -11,18 +11,6 @@
 'use strict';
 
 module.exports = [
-  // ---- Invalid routes and the decision: core computes the decision from the valid routes only; api and
-  // node-panel compute it from every route in the group, invalid ones included.
-  //   synth-all-invalid: every route is invalid. core: nothing valid to decide between -> no decision
-  //   object at all. api / node-panel: still see the (all-invalid) group -> "no usable path".
-  { scene: "synth-all-invalid", dest: "203.0.113.0/24", item: "decision", core: null, api: {"kind":"nobest","col":null,"criterion":null,"bestVal":null,"cmpVal":null}, node_panel: {"kind":"nobest","col":null,"criterion":null,"bestVal":null,"cmpVal":null} },
-  //   synth-valid-and-invalid: one valid route (weight 100) + one invalid route (weight 0). core: the
-  //   invalid route is filtered out first, leaving one path with nothing to compare it against -> "only
-  //   usable path, no alternative". api / node-panel: decide across both as given -> "decided by Weight"
-  //   (the invalid route's weight 0 loses) - a real difference, not just cosmetic: it names a decider
-  //   where core says there was nothing to compare.
-  { scene: "synth-valid-and-invalid", dest: "203.0.113.0/24", item: "decision", core: {"kind":"single","col":null,"criterion":null,"bestVal":null,"cmpVal":null}, api: {"kind":"decided","col":"weight","criterion":"weight","bestVal":100,"cmpVal":0}, node_panel: {"kind":"decided","col":"weight","criterion":"weight","bestVal":100,"cmpVal":0} },
-
   // ---- ECMP: node-panel's data function has no ECMP/multipath handling at all (no call to the function
   // that marks multipath next-hops); core and api both mark them.
   { scene: "bestpath-frr/multipath", dest: "203.0.113.0/24", item: "ecmp", core: true, api: true, node_panel: false },
