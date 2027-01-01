@@ -1,0 +1,11 @@
+IPv4 Unicast Summary:
+BGP router identifier 10.0.1.1, local AS number 65001 VRF default vrf-id 0
+BGP table version 22
+RIB entries 5, using 800 bytes of memory
+Peers 2, using 46 KiB of memory
+
+Neighbor        V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt Desc
+spine1(eth1)    4      65000     60984     60993       22    0    0 02:39:48            4        5 FRRouting/10.7.1_git
+spine2(eth2)    4      65000     60983     60986        0    0    0 00:00:04         Idle        0 FRRouting/10.7.1_git
+
+Total number of neighbors 2
