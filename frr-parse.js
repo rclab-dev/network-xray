@@ -169,14 +169,15 @@
     Object.keys(ifaces).forEach(function (ifn) {
       var onIf = ifacePeers[ifn] || [];
       if (!onIf.length) return;
-      var subnet = unnumberedIf[ifn] ? '(unnumbered)' : (ifaces[ifn].subnet || (ifaces[ifn].ip ? subnetOf(ifaces[ifn].ip) + '/24' : null));
+      var subnet = unnumberedIf[ifn] ? '' : (ifaces[ifn].subnet || (ifaces[ifn].ip ? subnetOf(ifaces[ifn].ip) + '/24' : null));
       if (unnumberedIf[ifn]) estimates.push(ifn + ': no shared subnet in the paste - its own address (' + ifaces[ifn].ip + '/32) looks like a borrowed loopback (OSPF unnumbered point-to-point); shown on the link as "(unnumbered)", not a real subnet');
       else if (!ifaces[ifn].subnet && subnet) estimates.push(ifn + ': prefix length /24 is assumed (no connected route for it in the paste)');
       if (onIf.length > 1) estimates.push(ifn + ': a LAN with ' + onIf.length + ' neighbors (' + onIf.join(', ') + '), drawn as a link from ' + selfName + ' to each');
       onIf.forEach(function (peerName) {
         var nname = 'net-' + selfName + peerName;
         if (networks.some(function (x) { return x.name === nname; })) nname += '-' + ifn;   // a second link to the same router
-        var nw = { name: nname, subnet: subnet, unnumbered: !!unnumberedIf[ifn], members: [{ node: selfName }, { node: peerName }] };
+        var nw = { name: nname, subnet: subnet, members: [{ node: selfName }, { node: peerName }] };
+        if (unnumberedIf[ifn]) nw.unnumbered = true;   // only the unnumbered case carries this flag - a numbered network looks exactly as it always has
         if (onIf.length > 1) nw.lan = ifn;
         networks.push(nw);
       });
