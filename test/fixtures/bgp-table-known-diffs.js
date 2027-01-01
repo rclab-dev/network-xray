@@ -16,7 +16,15 @@ module.exports = [
   // VRF + prefix, keeping each VRF's routes separate. A scene with the same prefix in two VRFs shows
   // this plainly: core/api's merged group has all 4 routes (2 per VRF) and reads as "no single
   // decider" (comparing routes from unrelated VRFs); node-panel's per-VRF group of 2 correctly decides
-  // by Weight within each VRF. Not fixed here (recorded as a candidate for the later unification pass).
+  // by Weight within each VRF.
+  // Checked and left as-is, not a bug to fix here: xray-core.js already guarantees one VRF at a time
+  // reaches these two data functions (window.applyXrayState always runs the state through
+  // _xrayVrfView first - see its "nx_vrf_view: one VRF at a time in the tables" comment), so this
+  // scene's two-VRF mix can only happen by calling the data function directly, as this gate test
+  // does, never through the real page. node-panel has no such upstream filter (its caller hands it
+  // the raw per-node state with every VRF's routes in one array - see xray-topo-overlay.js /
+  // node-panel.html / topo-explorer.html), so its VRF+prefix grouping is the one that is actually
+  // exercised and is the correct behavior for the input it really receives.
   { scene: "synth-two-vrfs", dest: "203.0.113.0/24", item: "decision", core: {"kind":"ambiguous","col":null,"criterion":null,"bestVal":null,"cmpVal":null}, api: {"kind":"ambiguous","col":null,"criterion":null,"bestVal":null,"cmpVal":null}, node_panel: {"kind":"decided","col":"weight","criterion":"weight","bestVal":100,"cmpVal":0} },
   { scene: "synth-two-vrfs", dest: "blue|203.0.113.0/24", item: "decision", core: {"kind":"ambiguous","col":null,"criterion":null,"bestVal":null,"cmpVal":null}, api: {"kind":"ambiguous","col":null,"criterion":null,"bestVal":null,"cmpVal":null}, node_panel: {"kind":"decided","col":"weight","criterion":"weight","bestVal":200,"cmpVal":0} },
   { scene: "synth-two-vrfs", dest: "203.0.113.0/24", item: "row-count", core: 4, api: 4, node_panel: 2 },
