@@ -158,16 +158,17 @@ does not guess. If a router answers but the page stays empty, the steps in
 
 ### Does it send my router configs to a server or an AI?
 
-Not by itself. network-xray has no telemetry, no analytics and no account. It reads the routers and shows the result
-on the machine where you started it; the paste pages run in your browser and upload nothing. That machine is not
-always the one in front of you — if you opened the page to another interface, or started it on GitHub Codespaces,
-"your browser" is wherever you reached that page from. See the next question, **How do I keep the page to my own
-machine?**
+Not by itself. network-xray has no telemetry, no analytics and no account. It reads the routers and serves the result
+from the machine you run it on. The paste pages run in your browser and upload nothing. Every connection it makes is
+listed in [network.md](network.md).
 
-The exception is one you set up yourself: if you connect an AI assistant through the [MCP server](mcp.md), or instead
-run a script such as `scripts/xray-query.js` and show an AI assistant its output, that assistant gets the result, and a
-hosted model receives it outside your network. If your rules do not allow that, do not connect or run one that way, or
-use a local model ([local.md](local.md)). Every connection network-xray itself makes is listed in [network.md](network.md).
+Two things are up to you:
+
+- **Who can open the page.** On GitHub Codespaces, that machine is in GitHub's cloud. If you open the page to other
+  interfaces, others on that network can reach it. See [How do I keep the page to my own machine?](#how-do-i-keep-the-page-to-my-own-machine) below.
+- **Whether an AI sees the output.** If you connect an assistant through the [MCP server](mcp.md), or give it the output
+  of a script such as `scripts/xray-query.js`, a hosted model receives that data outside your network. If your rules do
+  not allow that, do not do it, or use a local model ([local.md](local.md)).
 
 ### Does the page have a login?
 
