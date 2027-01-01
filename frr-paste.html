@@ -184,19 +184,40 @@ view.openDeepDive();</pre>
     var panel = document.getElementById('xray-holo-panel');
     var topoHost = document.getElementById('topo');
     if (!panel || !topoHost) return;
+    // nx_holo_panel_freeze_measure: .xray-holo-panel carries `transition:all 0.5s` (xray-core.js base
+    // rule) - toggling the class and reading getBoundingClientRect() right after can return a position
+    // mid-transition instead of where the panel will actually rest, both on the first render and on a
+    // later resize (e.g. rotating a phone). Freeze the transition while measuring and deciding, then
+    // restore it so the real move still animates for the reader.
+    var prevTransition = panel.style.getPropertyValue('transition');
+    panel.style.setProperty('transition', 'none');
     panel.classList.remove('holo-below');
-    var boxes = topoHost.querySelectorAll('.topo-box');
-    var lastBox = boxes[boxes.length - 1];
-    if (!lastBox) return;
-    var boxRect = lastBox.getBoundingClientRect();
+    void panel.offsetHeight;   // flush layout so the next read reflects settled, non-animating geometry
     var panelRect = panel.getBoundingClientRect();
-    var overlaps = !(boxRect.right <= panelRect.left || boxRect.left >= panelRect.right ||
-                      boxRect.bottom <= panelRect.top || boxRect.top >= panelRect.bottom);
-    if (!overlaps) return;
-    var parent = panel.offsetParent;
-    var parentRect = (parent || topoHost).getBoundingClientRect();
-    panel.classList.add('holo-below');
-    panel.style.setProperty('--holo-below-top', Math.round(boxRect.bottom - parentRect.top + 14) + 'px');
+    // nx_holo_panel_all_boxes: check every node box, not just the last one in DOM order - a narrower
+    // viewport can stack or reorder boxes so the last one in markup is not the lowest-hanging one.
+    var boxes = topoHost.querySelectorAll('.topo-box');
+    var overlaps = false, maxBottom = null;
+    for (var i = 0; i < boxes.length; i++) {
+      var r = boxes[i].getBoundingClientRect();
+      if (maxBottom == null || r.bottom > maxBottom) maxBottom = r.bottom;
+      if (!(r.right <= panelRect.left || r.left >= panelRect.right || r.bottom <= panelRect.top || r.top >= panelRect.bottom)) overlaps = true;
+    }
+    topoHost.style.removeProperty('min-height');
+    if (overlaps && maxBottom != null) {
+      var parent = panel.offsetParent || topoHost;
+      var parentRect = parent.getBoundingClientRect();
+      var newTop = Math.round(maxBottom - parentRect.top + 14);
+      panel.classList.add('holo-below');
+      panel.style.setProperty('--holo-below-top', newTop + 'px');
+      void panel.offsetHeight;   // panel's box now reflects its (still frozen) below-the-diagram size
+      var panelH = panel.getBoundingClientRect().height;
+      // nx_holo_panel_grow_frame: moving the panel below the diagram can push it past the bottom of its
+      // own container if that container's height was already fixed before the move - grow the
+      // container (the panel's own offsetParent) to fit, instead of letting the panel be cut off.
+      topoHost.style.setProperty('min-height', (newTop + panelH + 14) + 'px');
+    }
+    if (prevTransition) panel.style.setProperty('transition', prevTransition); else panel.style.removeProperty('transition');
   }
   window.addEventListener('resize', _fitHoloPanel);
   window.__render = function () {
