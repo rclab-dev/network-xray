@@ -11,6 +11,10 @@
   // ---- parsers ----------------------------------------------------------------
 
   // `show bgp summary` -> { localAs, routerId, neighbors:[{ip, remoteAs, established, pfxRcvd, state, up}] }
+  // nx_bgp_unnumbered_paste: an unnumbered neighbor (`neighbor eth1 interface`) has no IP in this column —
+  // FRR prints the resolved peer name + the LOCAL interface instead, e.g. "spine1(eth1)". Both the peer's
+  // name and our own interface are read directly off the paste (not guessed); only the peer's address stays
+  // unknown (there isn't one).
   function parseSummary(text) {
     // Column-count-independent tokenize + Up/Down detection, PLUS terminal line-wrap join: a real FRR
     // neighbor row can wrap across 2 physical lines (V/AS on line 1, Up/Down/State on line 2). If a
@@ -21,17 +25,18 @@
     var mAs = (text || '').match(/local AS(?: number)?\s+(\d+)/i); if (mAs) out.localAs = mAs[1];
     var mRid = (text || '').match(/(?:router identifier|local router ID is)\s+([0-9.]+)/i); if (mRid) out.routerId = mRid[1];
     var ipRe = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+    var unnumRe = /^([A-Za-z0-9_.-]+)\(([A-Za-z0-9_./-]+)\)$/;   // "spine1(eth1)" -> peer name + our local iface
     var timeRe = /^(?:\d+:\d{2}:\d{2}|(?:\d+[ywdhms]){1,3}|never)$/i;  // Up/Down as FRR prints it: hh:mm:ss / 1d02h03m / 02w3d04h / 01y02w3d / never
     var rows = [], section = null;
     for (var i = 0; i < raw.length; i++) {
       var sh = raw[i].length < 80 && /^\s*([A-Za-z0-9 -]{3,40}?) Summary:?\s*$/.exec(raw[i]); if (sh) { section = sh[1]; continue; }   // "IPv4 Unicast Summary:" / "IPv6 Unicast Summary:" (a long line is never a header)
       if (section && !/^IPv4 Unicast$/i.test(section)) continue;   // other address families list the same neighbors again
       var t = raw[i].trim().split(/\s+/).filter(Boolean);
-      if (t.length >= 3 && ipRe.test(t[0]) && /^\d+$/.test(t[1]) && /^\d+$/.test(t[2])) {
+      if (t.length >= 3 && (ipRe.test(t[0]) || unnumRe.test(t[0])) && /^\d+$/.test(t[1]) && /^\d+$/.test(t[2])) {
         var joined = t.slice(), guard = 0;                       // fold wrapped continuation line(s)
         while (!joined.some(function (x) { return timeRe.test(x); }) && i + 1 < raw.length && guard < 2) {
           var nx = raw[i + 1].trim().split(/\s+/).filter(Boolean);
-          if (nx.length && ipRe.test(nx[0]) && /^\d+$/.test(nx[1] || '')) break;   // next row is another neighbor → stop
+          if (nx.length && (ipRe.test(nx[0]) || unnumRe.test(nx[0])) && /^\d+$/.test(nx[1] || '')) break;   // next row is another neighbor → stop
           joined = joined.concat(nx); i++; guard++;
         }
         rows.push(joined);
@@ -45,8 +50,12 @@
       var state = si >= 0 && si < t.length ? t[si] : 'unknown';
       var policy = state === '(Policy)';   // Established, but nothing accepted: no policy for this eBGP neighbor (ebgp-requires-policy)
       var established = /^\d+$/.test(state) || policy;
-      var nb = { ip: t[0], remoteAs: t[2], established: established,
-        pfxRcvd: /^\d+$/.test(state) ? parseInt(state, 10) : 0, state: established ? 'Established' : state, up: si >= 1 ? t[si - 1] : '' };
+      var um = unnumRe.exec(t[0]);
+      var nb = um
+        ? { ip: '', peerName: um[1], localIface: um[2], remoteAs: t[2], established: established,
+            pfxRcvd: /^\d+$/.test(state) ? parseInt(state, 10) : 0, state: established ? 'Established' : state, up: si >= 1 ? t[si - 1] : '' }
+        : { ip: t[0], remoteAs: t[2], established: established,
+            pfxRcvd: /^\d+$/.test(state) ? parseInt(state, 10) : 0, state: established ? 'Established' : state, up: si >= 1 ? t[si - 1] : '' };
       if (policy) nb.note = '(Policy)';
       out.neighbors.push(nb);
     });
@@ -71,6 +80,11 @@
           metric: h.indexOf('Metric'), locprf: h.indexOf('LocPrf'), weight: h.indexOf('Weight'), path: h.indexOf('Path') };
         break; } }
     var ipRe = /^\d{1,3}(?:\.\d{1,3}){3}$/, pfxRe = /^\d{1,3}(?:\.\d{1,3}){3}\/\d+$/, lastPrefix = null, pending = null;
+    // nx_bgp_unnumbered_paste: an unnumbered route's Next Hop column is our own local interface name
+    // (e.g. "eth1"), not an address — FRR has nothing else to print. A self-originated route (own
+    // loopback) prints "0.0.0.0(name)". Both are read as-is; build() resolves the interface against the
+    // peer list from parseSummary (same paste), it does not guess an address for either.
+    var nhIfaceRe = /^[A-Za-z][\w./-]*\d[\w./-]*$/, nhSelfRe = /^0\.0\.0\.0\([^)]*\)$/;   // "eth1" (needs a digit — rules out footer words like "Displayed")
     function num(s, d) { s = (s || '').trim(); return s === '' ? d : (isNaN(parseInt(s, 10)) ? d : parseInt(s, 10)); }
     function words(ln, from) { var o = [], m, re = /\S+/g; while ((m = re.exec(ln))) if (m.index >= from) o.push({ s: m.index, e: m.index + m[0].length, t: m[0] }); return o; }
     function near(a, b) { return Math.abs(a - b) <= 2; }   // a wrapped row's next line sits one column to the left
@@ -83,10 +97,10 @@
       if (w.length === 1 && pfxRe.test(w[0].t) && flags) { pending = { prefix: w[0].t, flags: flags }; return; }   // a long prefix: the rest is on the next line
       var prefix, k;
       if (pfxRe.test(w[0].t)) { prefix = w[0].t; k = 1; pending = null; }
-      else if (ipRe.test(w[0].t)) { k = 0; if (pending) { prefix = pending.prefix; flags = pending.flags; pending = null; } else prefix = lastPrefix; }   // blank Network = the wrapped prefix, or another path of the previous prefix
+      else if (ipRe.test(w[0].t) || nhIfaceRe.test(w[0].t) || nhSelfRe.test(w[0].t)) { k = 0; if (pending) { prefix = pending.prefix; flags = pending.flags; pending = null; } else prefix = lastPrefix; }   // blank Network = the wrapped prefix, or another path of the previous prefix
       else return;                                             // not a route row (preamble/footer)
       var nhw = w[k];
-      if (!prefix || !nhw || !ipRe.test(nhw.t)) return;
+      if (!prefix || !nhw || !(ipRe.test(nhw.t) || nhIfaceRe.test(nhw.t) || nhSelfRe.test(nhw.t))) return;
       var nh = nhw.t; lastPrefix = prefix;
       var rest = w.slice(k + 1), metric = '', locprf = '', weight = '', pathFrom = 0;
       rest.forEach(function (x, j) {   // the numbers end under the end of their header word
@@ -123,9 +137,19 @@
     var routerId = sum.routerId || tbl.routerId || '';
 
     // peers: one per BGP neighbor. Placed to the LEFT of self (cylinder-to-left), so self is last.
-    var peers = [], estimates = [];   // peers: { name, ip, remoteAs, established, pfxRcvd, state, iface, selfIp, subnet }
+    var peers = [], estimates = [];   // peers: { name, ip, remoteAs, established, pfxRcvd, state, iface, selfIp, subnet, unnumbered }
     var ifaceByPeer = {};
     sum.neighbors.forEach(function (n, i) {
+      // nx_bgp_unnumbered_paste: an unnumbered neighbor's name AND local interface are both IN the paste
+      // ("spine1(eth1)") — used as-is, not invented like the numbered case's synthetic r2/eth0 labels
+      // below. There is no address on this link, so no subnet/selfIp is built (none to guess).
+      if (n.peerName) {
+        peers.push({ name: n.peerName, ip: '', remoteAs: n.remoteAs, established: n.established,
+          pfxRcvd: n.pfxRcvd, state: n.state, iface: n.localIface, selfIp: '', subnet: '', unnumbered: true });
+        ifaceByPeer[n.peerName] = n.localIface;
+        estimates.push(n.peerName + ' (' + n.localIface + '): unnumbered BGP — no IPv4 address on this link (not in the paste, not drawn)');
+        return;
+      }
       var name = 'r' + (i + 2);
       var iface = i === 0 ? 'eth0' : 'eth' + i;
       var subnet = net24(n.ip) + '/24';
@@ -141,7 +165,9 @@
     // learned best routes whose next-hop is a known peer → these are what self installs via BGP.
     var bestByPeer = {};   // peer.name -> first best route via it
     var peerByNh = {};
-    peers.forEach(function (p) { peerByNh[p.ip] = p.name; });
+    // nx_bgp_unnumbered_paste: an unnumbered route's next hop IS the local interface name (e.g. "eth1"),
+    // the same string parseSummary read off "spine1(eth1)" — so this join needs no address, either.
+    peers.forEach(function (p) { peerByNh[p.unnumbered ? p.iface : p.ip] = p.name; });
     tbl.routes.forEach(function (r) {
       if (!r.best) return;
       var pn = peerByNh[r.nexthop];
@@ -187,7 +213,9 @@
     var anyEst = peers.some(function (p) { return p.established; });
     var totalPfx = peers.reduce(function (a, p) { return a + (p.pfxRcvd || 0); }, 0);
     var stIfaces = {};
-    peers.forEach(function (p) { stIfaces[p.iface] = { up: true, ip: p.selfIp + '/24' }; });
+    // nx_bgp_unnumbered_paste: no selfIp to show for an unnumbered link — `ip: ""` + `unnumbered: true`
+    // is the same shape the collector already uses for a borrowed-loopback IF (DATA-CONTRACT.md).
+    peers.forEach(function (p) { stIfaces[p.iface] = p.unnumbered ? { up: true, ip: '', unnumbered: true } : { up: true, ip: p.selfIp + '/24' }; });
 
     var state = {
       success: true, scenario: 'bgp-paste',
@@ -223,7 +251,7 @@
     networks.forEach(function (nw) { subnets[nw.name] = nw.subnet; });
     var topo = { success: true, subnets: subnets, nodes: {} };
     topo.nodes[selfName] = peers.map(function (p) {
-      return { name: p.iface, ip: p.selfIp, prefix: 24, state: 'UP' };
+      return p.unnumbered ? { name: p.iface, ip: '', unnumbered: true, state: 'UP' } : { name: p.iface, ip: p.selfIp, prefix: 24, state: 'UP' };
     });
     peers.forEach(function (p) {
       var ifs = [{ name: 'eth0', ip: p.ip, prefix: 24, state: 'UP' }];
@@ -236,7 +264,10 @@
       topo.nodes[p.name] = ifs;
     });
 
-    if (peers.length) estimates.push('interface names (' + peers.map(function (p) { return p.iface; }).join(', ') + ') and the /24 link lengths are labels, not from the paste');
+    // numbered peers only: their interface name + /24 length are labels (not from the paste). An
+    // unnumbered peer's interface IS from the paste ("spine1(eth1)") — already noted above, per peer.
+    var numberedPeers = peers.filter(function (p) { return !p.unnumbered; });
+    if (numberedPeers.length) estimates.push('interface names (' + numberedPeers.map(function (p) { return p.iface; }).join(', ') + ') and the /24 link lengths are labels, not from the paste');
 
     // trace (Seam B) suppressed — this is a session/route view, not a ping path
     var trace = { success: true, reached: false, hops: [] };
@@ -293,5 +324,27 @@
     checks.forEach(function (c) { console.log('  ' + c); });
     var pass = checks.filter(function (c) { return c.indexOf('PASS') === 0; }).length;
     console.log('SUMMARY: ' + pass + '/' + checks.length + ' PASS');
+
+    // nx_bgp_unnumbered_paste self-test — real FRR fixture, unnumbered spine-leaf lab, 2026-12-27
+    // (`neighbor eth1 interface` / `neighbor eth2 interface` — unnumbered eBGP, no interface addresses).
+    var USUM = ["IPv4 Unicast Summary:","BGP router identifier 10.0.1.1, local AS number 65001 VRF default vrf-id 0","BGP table version 19","RIB entries 6, using 960 bytes of memory","Peers 2, using 46 KiB of memory","","Neighbor        V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt Desc","spine1(eth1)    4      65000     57939     57945       19    0    0 00:07:22            4        6 FRRouting/10.7.1_git","spine2(eth2)    4      65000     57939     57942       19    0    0 2d00h19m            4        6 FRRouting/10.7.1_git","","Total number of neighbors 2"].join('\n');
+    var UTBL = ["BGP table version is 19, local router ID is 10.0.1.1, vrf id 0","Default local pref 100, local AS 65001","Status codes:  s suppressed, d damped, h history, u unsorted, * valid, > best, = multipath,","               i internal, r RIB-failure, S Stale, R Removed","Nexthop codes: @NNN nexthop's vrf id, < announce-nh-self","Origin codes:  i - IGP, e - EGP, ? - incomplete","RPKI validation codes: V valid, I invalid, N Not found","","     Network          Next Hop            Metric LocPrf Weight Path"," *>  10.0.0.1/32      eth1                     0             0 65000 ?"," *>  10.0.0.2/32      eth2                     0             0 65000 ?"," *>  10.0.1.1/32      0.0.0.0(leaf1)           0         32768 ?"," *>  10.0.1.2/32      eth1                                   0 65000 65002 ?"," *=                   eth2                                   0 65000 65002 ?"," *>  10.0.1.3/32      eth2                                   0 65000 65003 ?"," *=                   eth1                                   0 65000 65003 ?"," *>  10.0.1.4/32      eth2                                   0 65000 65004 ?"," *=                   eth1                                   0 65000 65004 ?","","Displayed 6 routes and 9 total paths"].join('\n');
+    var us = parseSummary(USUM), ut = parseBgpTable(UTBL), ur = build(USUM, UTBL, 'leaf1');
+    var uchecks = [];
+    function uck(name, cond) { uchecks.push((cond ? 'PASS' : 'FAIL') + '  ' + name); }
+    uck('summary: 2 unnumbered neighbors read as spine1(eth1) / spine2(eth2)', us.neighbors.length === 2 && us.neighbors[0].peerName === 'spine1' && us.neighbors[0].localIface === 'eth1' && us.neighbors[1].peerName === 'spine2' && us.neighbors[1].localIface === 'eth2');
+    uck('summary: no ip field invented for an unnumbered neighbor', us.neighbors.every(function (n) { return n.ip === ''; }));
+    uck('table: all 9 paths kept (6 prefixes incl. self-originated + multipath continuations)', ut.routes.length === 9);
+    uck('table: unnumbered next hop kept as the bare interface ("eth1"), continuation row too ("eth2")', ut.routes[3].nexthop === 'eth1' && ut.routes[4].nexthop === 'eth2');
+    uck('table: self-originated route next hop kept as "0.0.0.0(leaf1)" (not dropped)', ut.routes.some(function (r) { return r.nexthop === '0.0.0.0(leaf1)' && r.prefix === '10.0.1.1/32'; }));
+    uck('build: no longer "no BGP neighbors parsed" — 2 peer nodes + self', ur.config.nodes.length === 3 && ur.config.nodes.map(function (n) { return n.id; }).join(',') === 'spine1,leaf1,spine2');
+    uck('build: peer names + local ifaces are the real paste values, not synthetic r2/eth0', ur.config.nodes[0].id === 'spine1' && ur.state.spine1_iface === 'eth1' && ur.state.spine2_iface === 'eth2');
+    uck('build: no address guessed for the unnumbered link (empty ip, no subnet)', ur.state.interfaces.eth1.ip === '' && ur.state.interfaces.eth1.unnumbered === true && !ur.config.networks[0].subnet);
+    uck('build: unnumbered next hop resolves to the peer by interface, not by IP (best_path_via set)', ur.state.best_path_via === 'spine1');
+    uck('build: estimates say "unnumbered BGP", not "is a guess", for these peers', ur.estimates.some(function (e) { return e.indexOf('spine1 (eth1): unnumbered BGP') === 0; }) && !ur.estimates.some(function (e) { return /spine[12].*is a guess/.test(e); }));
+    console.log('bgp-parse self-test (real FRR fixture — unnumbered BGP, spine-leaf lab 2026-12-27):');
+    uchecks.forEach(function (c) { console.log('  ' + c); });
+    var upass = uchecks.filter(function (c) { return c.indexOf('PASS') === 0; }).length;
+    console.log('SUMMARY: ' + upass + '/' + uchecks.length + ' PASS');
   }
 })();
