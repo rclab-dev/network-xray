@@ -597,8 +597,12 @@ function why(states, node, prefix, vrf) {
      only carried candidates[].multipath, with no sentence saying so - reason alone read as a 1-path pick. */
   var mpCount = paths.filter(function (r) { return r.multipath; }).length;
   if (out.reason && best.multipath && mpCount > 1) {
-    out.multipath_note = mpCount + ' of ' + paths.length + ' path(s) are used equally in the forwarding table (ECMP, FRR\'s maximum-paths); ' +
-      out.reason + ' only decided which one FRR marks as the representative (best=true), not which path(s) carry traffic.';
+    /* nx_ecmp_note_device (12-29): the sentence must read correctly on every nos, not just FRR - "maximum-paths"
+       already appears unqualified on the BGP Table / node-panel screens (xray-core.js / xray-node-panel.js), and
+       "the device marks" replaces "FRR marks" the same way; every nos (FRR, IOS-XE, SR Linux, ...) has some form
+       of equal-cost multipath, so the sentence does not need to name one. */
+    out.multipath_note = mpCount + ' of ' + paths.length + ' path(s) are used equally in the forwarding table (ECMP, maximum-paths); ' +
+      out.reason + ' only decided which one the device marks as the representative (best=true), not which path(s) carry traffic.';
   }
   out.candidates = paths.map(pathOut);
   return out;
@@ -817,8 +821,8 @@ function whyPath(states, router, destination, vrf) {
      "Older Path"); on an ECMP group that step only picked the representative, not which paths carry traffic. */
   if (out.multipath && out.deciding_step && (out.reason_source === 'device' || out.reason_source === 'derived')) {
     var mpCount2 = w.candidates.filter(function (r) { return r.multipath; }).length;
-    if (mpCount2 > 1) out.multipath_note = mpCount2 + ' of ' + w.candidates.length + ' path(s) are used equally in the forwarding table (ECMP, FRR\'s maximum-paths); ' +
-      out.deciding_step + ' only decided which one FRR marks as the representative, not which path(s) carry traffic.';
+    if (mpCount2 > 1) out.multipath_note = mpCount2 + ' of ' + w.candidates.length + ' path(s) are used equally in the forwarding table (ECMP, maximum-paths); ' +   /* nx_ecmp_note_device */
+      out.deciding_step + ' only decided which one the device marks as the representative, not which path(s) carry traffic.';
   }
   return out;
 }
