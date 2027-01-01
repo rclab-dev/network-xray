@@ -192,6 +192,11 @@ view.openDeepDive();</pre>
     var prevTransition = panel.style.getPropertyValue('transition');
     panel.style.setProperty('transition', 'none');
     panel.classList.remove('holo-below');
+    // nx_holo_panel_clear_frame_first: also drop any min-height this function grew #topo to on an
+    // earlier call before measuring the boxes - on a later resize, measuring while the frame is still
+    // stretched from before would read the boxes at whatever position they settle to inside that taller
+    // box (e.g. vertically centered, so lower than their true resting spot), not their real one.
+    topoHost.style.removeProperty('min-height');
     void panel.offsetHeight;   // flush layout so the next read reflects settled, non-animating geometry
     var panelRect = panel.getBoundingClientRect();
     // nx_holo_panel_all_boxes: check every node box, not just the last one in DOM order - a narrower
@@ -203,7 +208,6 @@ view.openDeepDive();</pre>
       if (maxBottom == null || r.bottom > maxBottom) maxBottom = r.bottom;
       if (!(r.right <= panelRect.left || r.left >= panelRect.right || r.bottom <= panelRect.top || r.top >= panelRect.bottom)) overlaps = true;
     }
-    topoHost.style.removeProperty('min-height');
     if (overlaps && maxBottom != null) {
       var parent = panel.offsetParent || topoHost;
       var parentRect = parent.getBoundingClientRect();
