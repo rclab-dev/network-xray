@@ -664,11 +664,19 @@ function bgpPrefixFor(s, destination, vrf) {
   return byVrf[vrfs[0]].best;
 }
 
-// the reason stored for a best path (DATA-CONTRACT 4.4 `reason`; `sel_reason` is read as a synonym), '' when none
+// the reason stored for a best path (DATA-CONTRACT 4.4 `reason`; `sel_reason` is read as a synonym), '' when none.
+// nx_ecmp_no_step_name (12-29): "Nothing left to compare" (every attribute tied) names no step - xray-node-panel.js's
+// own storedReason() and xray-core.js's _xrayEcmpReasonHtml already drop it the same way; kept in step here so
+// why()/whyPath() do not disagree with the BGP Table / node-panel about the same best path. "First path received" /
+// "Nothing to select" are deliberately NOT excluded here: why() shows them as-is for a genuine single-path pick
+// (test/xray-query.test.js), and why_path() already excludes them from deciding_step itself while keeping the raw
+// text in device_reason (line below, test/why-path-reason-source.test.js) - excluding them here too would erase
+// device_reason before that check ever runs.
 function storedReason(best) {
   if (!best) return '';
   var r = typeof best.reason === 'string' && best.reason ? best.reason : (typeof best.sel_reason === 'string' ? best.sel_reason : '');
-  return String(r).trim();
+  r = String(r).trim();
+  return /^nothing left to compare$/i.test(r) ? '' : r;
 }
 
 /* nx_plain_line (v1.8): the router (other than `self`) with an interface address equal to `ip`; null when none or more than one */
