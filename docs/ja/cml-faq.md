@@ -2,7 +2,7 @@
 
 # CML で cml-xray を使う時の FAQ (よくある質問)
 
-Cisco Modeling Labs (CML) のラボで X-Ray (`cml-xray.js`) を使う時の よくある質問です。network-xray v1.9.5 の動きです。エラーメッセージは見出しにそのまま書いてあるので、出たメッセージで探してください (Ctrl+F)。`--check` の番号 ([C1]〜[C9]) から引く時は 目次の下の表を。
+Cisco Modeling Labs (CML) のラボで X-Ray (`cml-xray.js`) を使う時の よくある質問です。network-xray v1.9.6 の動きです。エラーメッセージは見出しにそのまま書いてあるので、出たメッセージで探してください (Ctrl+F)。`--check` の番号 ([C1]〜[C9]) から引く時は 目次の下の表を。
 
 自分の CML のラボを配る作り方は [cml-pack](cml-pack.md) を、README の [Cisco CML2](../../README.md#cisco-cml2-cml-free-でも) の節も見てください。
 

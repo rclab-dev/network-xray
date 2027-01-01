@@ -2,7 +2,7 @@
 
 # cml-xray FAQ (Cisco CML)
 
-Frequently asked questions about using X-Ray (`cml-xray.js`) with a lab in Cisco Modeling Labs (CML). This describes network-xray v1.9.5. Error messages appear in the headings exactly as cml-xray prints them, so search for the message you see (Ctrl+F). To look up a `--check` code ([C1]–[C9]), use the table below the contents.
+Frequently asked questions about using X-Ray (`cml-xray.js`) with a lab in Cisco Modeling Labs (CML). This describes network-xray v1.9.6. Error messages appear in the headings exactly as cml-xray prints them, so search for the message you see (Ctrl+F). To look up a `--check` code ([C1]–[C9]), use the table below the contents.
 
 To hand out your own CML lab, see [cml-pack](cml-pack.md), and the [Cisco CML2](../README.md#cisco-cml2-cml-free-works) section of the README.
 

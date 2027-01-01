@@ -22,11 +22,11 @@
       ]
     }
   ],
-  "version": "1.9.5",
+  "version": "1.9.6",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/rclab-dev/network-xray:1.9.5",
+      "identifier": "ghcr.io/rclab-dev/network-xray:1.9.6",
       "transport": {
         "type": "stdio"
       },
