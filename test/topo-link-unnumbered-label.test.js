@@ -6,9 +6,12 @@
 // Fix: a network entry can now carry `unnumbered: true`; each of the 3 layouts shows the literal word
 // "(unnumbered)" in that one link's id-label slot instead (matching the DeepDive interface line's own
 // "(unnumbered)" wording) — the id itself is still used, unchanged, for data-net / DOM-id lookups.
+// Each layout also carries a second, adjacent "..." placeholder meant to later hold the link's real
+// subnet; an unnumbered link has no subnet to fill it with, so it would otherwise sit there forever,
+// un-patched, reading like "(unnumbered)..." - that placeholder is now left blank for a flagged link too.
 // A network with no `unnumbered` field (every pre-existing numbered diagram, in any of the 3 layouts)
-// must keep rendering its id label exactly as before this fix - proven directly below for each layout,
-// not just assumed.
+// must keep rendering its id label and its "..." placeholder exactly as before this fix - proven
+// directly below for each layout, not just assumed.
 // Run: node --test        (from the repo root; Node >= 18, no dependencies)
 'use strict';
 var test = require('node:test');
@@ -51,6 +54,7 @@ test('linear layout, numbered link (no `unnumbered` field): the link-id label is
   };
   var topo = ctx.xrayRenderTopology(cfg);
   assert.ok(topo.indexOf('<div class="topo-link-label">net-r1r2</div>') >= 0, 'numbered link still shows its id label');
+  assert.ok(topo.indexOf('<div class="topo-link-subnet" id="topo-subnet-r1r2">...</div>') >= 0, 'the "..." subnet placeholder is unchanged');
 });
 
 test('linear layout, unnumbered link (`unnumbered: true`): the label says "(unnumbered)", not the internal id', function () {
@@ -63,6 +67,7 @@ test('linear layout, unnumbered link (`unnumbered: true`): the label says "(unnu
   var topo = ctx.xrayRenderTopology(cfg);
   assert.ok(topo.indexOf('<div class="topo-link-label">(unnumbered)</div>') >= 0, 'unnumbered link label says "(unnumbered)"');
   assert.ok(topo.indexOf('net-r1core1-eth1</div>') < 0, 'the internal network id is not drawn as link text');
+  assert.ok(topo.indexOf('<div class="topo-link-subnet" id="topo-subnet-r1core1-eth1"></div>') >= 0, 'the "..." subnet placeholder is left blank, not "(unnumbered)..."');
   // data-net / the subnet DOM id still use the real (unique) name - unaffected, so the subnet patch and
   // the per-link lookups elsewhere keep working exactly as for a numbered link.
   assert.ok(topo.indexOf('data-net="net-r1core1-eth1"') >= 0, 'the real link name is still on data-net for lookups');
@@ -81,6 +86,8 @@ test('linear layout, a diagram mixing a numbered and an unnumbered link only rel
   var topo = ctx.xrayRenderTopology(cfg);
   assert.ok(topo.indexOf('<div class="topo-link-label">(unnumbered)</div>') >= 0, 'the unnumbered link says "(unnumbered)"');
   assert.ok(topo.indexOf('<div class="topo-link-label">net-r1edge2</div>') >= 0, 'the numbered link still shows its id');
+  assert.ok(topo.indexOf('<div class="topo-link-subnet" id="topo-subnet-r1core1"></div>') >= 0, 'the unnumbered link\'s "..." placeholder is blank');
+  assert.ok(topo.indexOf('<div class="topo-link-subnet" id="topo-subnet-r1edge2">...</div>') >= 0, 'the numbered link\'s "..." placeholder is unchanged');
 });
 
 // ---- triangle layout (3 routers, no dual apex) ------------------------------
@@ -104,6 +111,7 @@ test('triangle layout, no network flagged unnumbered: every link-id label render
   assert.ok(topo.indexOf('id="tri-label-tl">net-r2a') >= 0, 'top-left label unchanged');
   assert.ok(topo.indexOf('id="tri-label-tr">net-r2b') >= 0, 'top-right label unchanged');
   assert.ok(topo.indexOf('id="tri-label-bt">net-ab') >= 0, 'bottom label unchanged');
+  assert.ok(topo.indexOf('id="topo-subnet-r2b">...</span>') >= 0, 'the "..." subnet placeholder is unchanged');
 });
 
 test('triangle layout, one network flagged unnumbered: only that label says "(unnumbered)"', function () {
@@ -113,7 +121,8 @@ test('triangle layout, one network flagged unnumbered: only that label says "(un
   assert.ok(topo.indexOf('id="tri-label-tr">(unnumbered)') >= 0, 'the flagged link says "(unnumbered)"');
   assert.ok(topo.indexOf('id="tri-label-bt">net-ab') >= 0, 'the other 2 links are untouched');
   assert.ok(topo.indexOf('net-r2b<') < 0, 'the internal id is not drawn as link text');
-  assert.ok(topo.indexOf('id="topo-subnet-r2b"') >= 0, 'the subnet DOM id still uses the real name');
+  assert.ok(topo.indexOf('id="topo-subnet-r2b">...</span>') < 0, 'the "..." subnet placeholder does not survive next to "(unnumbered)"');
+  assert.ok(topo.indexOf('id="topo-subnet-r2b"></span>') >= 0, 'the subnet DOM id still uses the real name, left blank');
 });
 
 // ---- inverted-V layout (dual apex: self with 2 distinct peers) --------------
@@ -135,6 +144,7 @@ test('inverted-V layout, no network flagged unnumbered: both link-id labels rend
   var topo = ctx.xrayRenderTopology(invertedVCfg(false));
   assert.ok(topo.indexOf('id="iv-label-tl">net-r1r2') >= 0, 'left label unchanged');
   assert.ok(topo.indexOf('id="iv-label-tr">net-r1r3') >= 0, 'right label unchanged');
+  assert.ok(topo.indexOf('id="topo-subnet-r1r3">...</span>') >= 0, 'the "..." subnet placeholder is unchanged');
 });
 
 test('inverted-V layout, one network flagged unnumbered: only that label says "(unnumbered)"', function () {
@@ -143,5 +153,6 @@ test('inverted-V layout, one network flagged unnumbered: only that label says "(
   assert.ok(topo.indexOf('id="iv-label-tl">net-r1r2') >= 0, 'the other link is untouched');
   assert.ok(topo.indexOf('id="iv-label-tr">(unnumbered)') >= 0, 'the flagged link says "(unnumbered)"');
   assert.ok(topo.indexOf('net-r1r3<') < 0, 'the internal id is not drawn as link text');
-  assert.ok(topo.indexOf('id="topo-subnet-r1r3"') >= 0, 'the subnet DOM id still uses the real name');
+  assert.ok(topo.indexOf('id="topo-subnet-r1r3">...</span>') < 0, 'the "..." subnet placeholder does not survive next to "(unnumbered)"');
+  assert.ok(topo.indexOf('id="topo-subnet-r1r3"></span>') >= 0, 'the subnet DOM id still uses the real name, left blank');
 });

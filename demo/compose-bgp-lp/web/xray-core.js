@@ -4770,7 +4770,7 @@ function xrayRenderTopology(config) {
       html += '<div class="topo-link-pipe" data-net="' + linkName + '"></div>';
       html += '<div class="topo-link-pipe pipe-inner" data-net="' + linkName + '"></div>';
       html += '<div class="topo-link-label">' + (_isUnnumberedLink ? "(unnumbered)" : linkName) + "</div>";
-      html += '<div class="topo-link-subnet" id="topo-subnet-' + linkName.replace("net-", "") + '">...</div>';
+      html += '<div class="topo-link-subnet" id="topo-subnet-' + linkName.replace("net-", "") + '">' + (_isUnnumberedLink ? "" : "...") + '</div>';
       html += "</div>";
     }
   }
@@ -4907,9 +4907,9 @@ function _xrayRenderTriangleTopology(config) {
   html += "</div>";
   html += '<svg class="topo-tri-svg" id="topo-tri-svg"></svg>';
   html += '<svg class="topo-tri-svg topo-tri-arrows" id="topo-tri-arrows"></svg>';
-  html += '<div class="topo-tri-link-label" id="tri-label-tl">' + (netTopLeftUn ? "(unnumbered)" : _escapeHtml(netTopLeft)) + '<span class="topo-tri-subnet" id="topo-subnet-' + _escapeHtml(netTopLeft.replace("net-", "")) + '">...</span></div>';
-  html += '<div class="topo-tri-link-label" id="tri-label-tr">' + (netTopRightUn ? "(unnumbered)" : _escapeHtml(netTopRight)) + '<span class="topo-tri-subnet" id="topo-subnet-' + _escapeHtml(netTopRight.replace("net-", "")) + '">...</span></div>';
-  html += '<div class="topo-tri-link-label" id="tri-label-bt">' + (netBottomUn ? "(unnumbered)" : _escapeHtml(netBottom)) + '<span class="topo-tri-subnet" id="topo-subnet-' + _escapeHtml(netBottom.replace("net-", "")) + '">...</span></div>';
+  html += '<div class="topo-tri-link-label" id="tri-label-tl">' + (netTopLeftUn ? "(unnumbered)" : _escapeHtml(netTopLeft)) + '<span class="topo-tri-subnet" id="topo-subnet-' + _escapeHtml(netTopLeft.replace("net-", "")) + '">' + (netTopLeftUn ? "" : "...") + '</span></div>';
+  html += '<div class="topo-tri-link-label" id="tri-label-tr">' + (netTopRightUn ? "(unnumbered)" : _escapeHtml(netTopRight)) + '<span class="topo-tri-subnet" id="topo-subnet-' + _escapeHtml(netTopRight.replace("net-", "")) + '">' + (netTopRightUn ? "" : "...") + '</span></div>';
+  html += '<div class="topo-tri-link-label" id="tri-label-bt">' + (netBottomUn ? "(unnumbered)" : _escapeHtml(netBottom)) + '<span class="topo-tri-subnet" id="topo-subnet-' + _escapeHtml(netBottom.replace("net-", "")) + '">' + (netBottomUn ? "" : "...") + '</span></div>';
   html += "</div>";
   var _triApex = apex.id, _triBL = bLeft.id, _triBR = bRight.id;
   var _triQid = config.id || "q6";
@@ -5300,7 +5300,7 @@ function _xrayRenderInvertedVTopology(config) {
   for (var li = 0; li < ivLinks.length; li++) {
     var lk = ivLinks[li];
     var lblPosCls = li === 0 ? "tl" : li === 1 ? "tr" : "n" + li;
-    html += '<div class="topo-iv-link-label" id="iv-label-' + lblPosCls + '">' + (lk.unnumbered ? "(unnumbered)" : _escapeHtml(lk.netName)) + '<span class="topo-iv-subnet" id="topo-subnet-' + _escapeHtml(lk.netName.replace("net-", "")) + '">...</span></div>';
+    html += '<div class="topo-iv-link-label" id="iv-label-' + lblPosCls + '">' + (lk.unnumbered ? "(unnumbered)" : _escapeHtml(lk.netName)) + '<span class="topo-iv-subnet" id="topo-subnet-' + _escapeHtml(lk.netName.replace("net-", "")) + '">' + (lk.unnumbered ? "" : "...") + '</span></div>';
   }
   html += "</div>";
   var _ivApex = apex.id;
