@@ -366,10 +366,11 @@ A path the router printed with no local preference (FRR and IOS-XE leave the def
 `local_pref_note` says how many paths have none and that BGP then uses the default local preference (100, unless the
 router is configured with another default). The server does not fill a value in.
 
-When 2+ paths are marked `multipath` by FRR (ECMP, `maximum-paths`), `reason` still names the step that made one of
-them the representative (the one with `best: true`) - that has not changed. A `multipath_note` is added in that case,
-saying how many of the paths are used equally in the forwarding table and that the stored reason only decided which
-one is the representative, not which path(s) carry traffic.
+When the representative path (`best: true`) is itself marked `multipath` by FRR, at least one other path shares that
+mark (2+ total, ECMP `maximum-paths`), and a reason is stored for it, a `multipath_note` is added: it says how many
+of the paths are used equally in the forwarding table, and that the stored reason only decided which one is the
+representative, not which path(s) carry traffic. `reason` itself names the step that made that pick either way -
+that has not changed.
 
 ### list_routers
 
@@ -525,9 +526,11 @@ agrees with the router's reason, if there is one); otherwise the router's reason
 "First path received" and "Nothing to Select" are not a step that decided between paths (nothing was compared), so they
 are not a `deciding_step`: the comparison gives it (e.g. `"Only path"`) and the text is kept in `device_reason`.
 
-`multipath` is `true` when the selected path is one of 2+ FRR marked `multipath` (ECMP). In that case `deciding_step`
-still names the step that made it the representative, unchanged, but a `multipath_note` is added saying how many
-paths are used equally in the forwarding table and that the step only decided which one is the representative.
+`multipath` is `true` when the selected path itself is marked `multipath` by FRR - on its own, this does not mean
+there are 2+ such paths. A `multipath_note` is added only when, in addition, a device-reported or collector-derived
+deciding step is known (not just the attribute comparison's own guess) and at least one other path shares that mark
+(2+ total, ECMP): it says how many paths are used equally in the forwarding table, and that the step only decided
+which one is the representative.
 
 ```json
 {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"why_path","arguments":{"path":"test/fixtures/iosxe-q15","router":"r1","prefix":"8.8.8.0/24"}}}
