@@ -585,10 +585,14 @@ if (fromDir) {
         { encoding: 'utf8', maxBuffer: 1024 * 1024 * 32, timeout: 8000, killSignal: 'SIGKILL', stdio: ['ignore', 'pipe', 'pipe'] });
       return JSON.parse(o);
     } catch (e) {
-      /* nx_unread (2026-10-17): the same 3 reasons as the FRR collector (docker's own messages only) */
+      /* nx_unread (2026-10-17): the same reasons as the FRR collector (docker's own messages only) */
       var t = String((e && e.stderr) || '') + ' ' + String((e && e.stdout) || '') + ' ' + String((e && e.message) || '');   /* docker prints "OCI runtime exec failed" on stdout */
       if (e && e.code === 'ETIMEDOUT') nxUnread = ['timeout', 'no answer in 8 s'];
       else if (e && e.code === 'ENOBUFS') nxUnread = ['toolarge', 'the answer is larger than the read limit'];   /* nx_unread_toolarge */
+      /* nx_unread_unavailable (2026-12-27): the container runtime itself unreachable - not one container, every node fails the same way */
+      else if (e && e.code === 'ENOENT') nxUnread = ['unavailable', 'cannot run the container runtime on this host: ' + e.message];
+      else if (/permission denied while trying to connect to the .*daemon socket/i.test(t)) nxUnread = ['unavailable', 'no permission to use the container runtime on this host'];
+      else if (/Cannot connect to the (Docker|Podman) daemon/i.test(t)) nxUnread = ['unavailable', 'the container runtime is not running on this host'];
       else if (/Error response from daemon:.*(is not running|is paused|is restarting)|No such container/i.test(t)) nxUnread = ['stopped', 'the container is not running'];
       else if (/OCI runtime exec failed.*sr_cli|exec: "sr_cli": executable file not found/i.test(t)) nxUnread = ['device', 'no sr_cli in this container'];
       return null;

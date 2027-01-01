@@ -28,6 +28,8 @@ var FAKE = [
   '  partial) printf \'{"eth1": {"operationalStatus": "up", "ipAdd\'; exit 0 ;;',
   '  fail) echo "something went wrong" >&2; exit 1 ;;',
   '  huge) head -c 34000000 /dev/zero | tr "\\0" x; exit 0 ;;',
+  '  denied) echo "docker: permission denied while trying to connect to the Docker daemon socket at unix:///var/run/docker.sock: Get \\"http://%2Fvar%2Frun%2Fdocker.sock/v1.43/containers/$c/json\\": dial unix /var/run/docker.sock: connect: permission denied." >&2; exit 1 ;;',
+  '  daemondown) echo "Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?" >&2; exit 1 ;;',
   'esac',
   'if [ "$(basename "$0")" = ssh ]; then',
   '  if [ "$mode" = sshpartial ]; then printf "r1#show ip interface brief\\nInterface IP-Address OK? Method Status Protocol\\nEthernet0/1 10.0.0.1 YES manual up up\\n"; exit 0; fi',
@@ -129,6 +131,34 @@ test.describe('collector timeouts', { concurrency: true, skip: !POSIX }, functio
     try { r = await run(sb, [FRR, '--node', 'r1', '--exec', 'docker exec r1', '--proto', 'ospf']); } finally { sb.done(); }
     assert.strictEqual(r.code, 3, r.stderr); assert.match(r.stderr, /NX_UNREAD toolarge/);
     assert.ok(!/"success"/.test(r.stdout), 'no state printed: ' + r.stdout.slice(0, 80));
+  });
+
+  // nx_unread_unavailable: the container runtime itself (not one container) could not be reached - every node on the
+  // host would fail the same way. Must be reported like any other unread router, never as a successful empty one.
+  ['denied', 'daemondown'].forEach(function (mode) {
+    test.it('the container runtime itself unreachable (' + mode + ') is a router that could not be read (unavailable), not an empty one', async function () {
+      var sb = sandbox(); sb.set('clab-l-r1', mode);
+      try {
+        var a = await run(sb, [CLAB, '--lab', 'l', '--node', 'r1', '--adj', 'eth1:r2', '--out', path.join(sb.dir, 'a.json')]);
+        assert.strictEqual(a.code, 3, 'clab-collect: ' + a.stderr); assert.match(a.stderr, /NX_UNREAD unavailable/);
+        assert.ok(!fs.existsSync(path.join(sb.dir, 'a.json')), 'no state (no Down peers) written');
+        var s = await run(sb, [SRL, '--lab', 'l', '--node', 'r1', '--adj', 'ethernet-1/1:r2', '--out', path.join(sb.dir, 's.json')]);
+        assert.strictEqual(s.code, 3, 'srl: ' + s.stderr); assert.match(s.stderr, /NX_UNREAD unavailable/);
+        assert.ok(!fs.existsSync(path.join(sb.dir, 's.json')), 'srl: no state written');
+      } finally { sb.done(); }
+    });
+  });
+
+  test.it('docker itself missing from PATH (ENOENT) is a router that could not be read (unavailable), not a success:true empty one', async function () {
+    var sb = sandbox(); fs.rmSync(path.join(sb.dir, 'bin', 'docker'));
+    try {
+      var a = await run(sb, [CLAB, '--lab', 'l', '--node', 'r1', '--adj', 'eth1:r2', '--out', path.join(sb.dir, 'a.json')]);
+      assert.strictEqual(a.code, 3, 'clab-collect: ' + a.stderr); assert.match(a.stderr, /NX_UNREAD unavailable/);
+      assert.ok(!fs.existsSync(path.join(sb.dir, 'a.json')), 'no state written');
+      var s = await run(sb, [SRL, '--lab', 'l', '--node', 'r1', '--adj', 'ethernet-1/1:r2', '--out', path.join(sb.dir, 's.json')]);
+      assert.strictEqual(s.code, 3, 'srl: ' + s.stderr); assert.match(s.stderr, /NX_UNREAD unavailable/);
+      assert.ok(!fs.existsSync(path.join(sb.dir, 's.json')), 'srl: no state written');
+    } finally { sb.done(); }
   });
 
   test.it('a router that answers with half an output or exits non-zero is still a router that answered (no hang, not marked)', async function () {

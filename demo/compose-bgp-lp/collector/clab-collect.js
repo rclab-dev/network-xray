@@ -38,14 +38,22 @@ var fs = (typeof require === 'function') ? require('fs') : null;;
 var _VTY_SOCK = process.env.XRAY_VTY_SOCK_DIR || '';
 /* nx_unread (2026-10-17): a router that cannot be read is reported as such (exit 3 + "NX_UNREAD <why> ..." on stderr)
    instead of an empty router: why = stopped (container not running / gone) | device (no vtysh: linux, cEOS, ...) |
-   timeout (no answer in 8 s). Every docker exec is cut at 8 s, so one hung router cannot hold the whole picture. */
+   timeout (no answer in 8 s) | toolarge (answer over the read limit) | unavailable (the container runtime itself could
+   not be reached - missing, no permission, or not running; see nx_unread_unavailable below). Every docker exec is cut
+   at 8 s, so one hung router cannot hold the whole picture. */
 var NX_EXEC_MS = 8000;
 function _nxErr(why, msg) { var e = new Error(msg || why); e.nxUnread = why; return e; }
 function _nxClassify(e) {
   if (e && e.code === 'ETIMEDOUT') return _nxErr('timeout', 'no answer in ' + (NX_EXEC_MS / 1000) + ' s');
   /* nx_unread_toolarge: an answer over the read limit is not an empty answer (it made every peer Down) */
   if (e && e.code === 'ENOBUFS') return _nxErr('toolarge', 'the answer is larger than the read limit');
+  /* nx_unread_unavailable (2026-12-27): the container runtime itself could not be reached at all - not one container being
+     down, but docker (or its stand-in, e.g. podman via a `docker` alias) missing, refusing this user, or not running. Every
+     node on this host will fail the same way; this is reported like any other unread router, not a successful empty one. */
+  if (e && e.code === 'ENOENT') return _nxErr('unavailable', 'cannot run the container runtime on this host: ' + e.message);
   var t = String((e && e.stderr) || '') + ' ' + String((e && e.stdout) || '') + ' ' + String((e && e.message) || '');   /* docker prints "OCI runtime exec failed" on stdout */
+  if (/permission denied while trying to connect to the .*daemon socket/i.test(t)) return _nxErr('unavailable', 'no permission to use the container runtime on this host');
+  if (/Cannot connect to the (Docker|Podman) daemon/i.test(t)) return _nxErr('unavailable', 'the container runtime is not running on this host');
   /* only docker's own messages: FRR itself says e.g. "ospfd is not running" when a daemon is off - that is a readable router */
   if (/Error response from daemon:.*(is not running|is paused|is restarting)|No such container/i.test(t)) return _nxErr('stopped', 'the container is not running');
   if (/OCI runtime exec failed.*vtysh|exec: "vtysh": executable file not found/i.test(t)) return _nxErr('device', 'no vtysh in this container');

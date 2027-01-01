@@ -99,7 +99,7 @@ test('rejects: wrong shapes are reported with a path', function () {
   assert.deepStrictEqual(errsOf(function (s) { s.r2_has_full = 1; }), ['/r2_has_full expected boolean, got integer']);
   assert.deepStrictEqual(errsOf(function (s) { s.full_count = -1; }), ['/full_count expected >= 0, got -1']);
   assert.deepStrictEqual(errsOf(function (s) { s.routing_table[0].selected = null; }), ['/routing_table/0/selected expected boolean, got null']);
-  assert.deepStrictEqual(errsOf(function (s) { s.nx_unread = 'gone'; }), ['/nx_unread expected one of ["stopped","device","timeout","error"], got "gone"']);
+  assert.deepStrictEqual(errsOf(function (s) { s.nx_unread = 'gone'; }), ['/nx_unread expected one of ["stopped","device","timeout","error","toolarge","unavailable"], got "gone"']);
   // a map: each value is a router
   assert.deepStrictEqual(V.validateStates({ kind: 'map', data: { r1: { target_node: 'r1' } } }, schema).map(function (e) { return e.path + ' ' + e.message; }),
     ['/r1 missing required property "interfaces"']);

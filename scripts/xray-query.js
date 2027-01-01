@@ -233,7 +233,8 @@ function nhWrong(states, names) {
 /* nx_unread_wrong (2026-12-16): a router that cannot be read (stopped, no answer, failed) is itself a problem to say - its
    sessions drop out of the lists, so without this line an answer of only wrong + counts read "nothing is wrong" */
 var UNREAD_WRONG = { stopped: 'the container is not running', timeout: 'no answer in time (what is shown is its last state)',
-  error: 'reading it failed', device: 'this kind of device is not read' };
+  error: 'reading it failed', device: 'this kind of device is not read',
+  unavailable: 'the container runtime itself cannot be used on this host (every node will say the same)' };
 function unreadWrong(n, st) {
   var w = String(st.nx_unread), row = { kind: w === 'device' ? 'warn' : 'down', protocol: 'node', node: n, unread: w, ruleId: 'node_unread' };
   row.text = n + ': cannot be read - ' + (UNREAD_WRONG[w] || w) + (w === 'timeout' ? '' : '; its interfaces and sessions are not known');
