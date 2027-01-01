@@ -66,6 +66,8 @@ function panelAnswer(st) {
   var html = panel.buildBgpView(usable(st), {}).decision;
   var m = /best path by <b>([^<]+)<\/b>/.exec(html);
   if (m) return m[1];
+  m = /was picked by <b>([^<]+)<\/b>/.exec(html);   // ECMP: the representative's reason, same stored FRR reason as elsewhere
+  if (m) return m[1];
   if (/locally originated/.test(html)) return 'local';
   if (/MED not compared/.test(html)) return 'medskip';
   if (/all visible attributes equal/.test(html)) return 'tie';

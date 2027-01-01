@@ -11,12 +11,6 @@
 'use strict';
 
 module.exports = [
-  // ---- ECMP: node-panel's data function has no ECMP/multipath handling at all (no call to the function
-  // that marks multipath next-hops); core and api both mark them.
-  { scene: "bestpath-frr/multipath", dest: "203.0.113.0/24", item: "ecmp", core: true, api: true, node_panel: false },
-  { scene: "bestpath-frr-real/frr-8.4/multipath", dest: "203.0.113.0/24", item: "ecmp", core: true, api: true, node_panel: false },
-  { scene: "bestpath-frr-real/frr-10.7/multipath", dest: "203.0.113.0/24", item: "ecmp", core: true, api: true, node_panel: false },
-
   // ---- VRF grouping: core and api group routes by prefix only - a prefix in two VRFs is one group
   // (its routes merged, as if they were alternatives for the same destination). node-panel groups by
   // VRF + prefix, keeping each VRF's routes separate. A scene with the same prefix in two VRFs shows

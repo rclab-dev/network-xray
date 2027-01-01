@@ -193,7 +193,7 @@ function normNp(data) {
   data.order.forEach(function (k) {
     var g = data.groups[k];
     var dest = g.dest.vrf ? g.dest.key : g.dest.label;   // plain "prefix" when there is no VRF; "vrf|prefix" only when there is one
-    out[dest] = { noMet: false /* node-panel's _bgpTableData always carries a Metric column */, dec: decFacts(g.dec), ecmp: false /* and no ECMP field at all */,
+    out[dest] = { noMet: false /* node-panel's _bgpTableData always carries a Metric column */, dec: decFacts(g.dec), ecmp: ecmpPresent(g.ecmp),
       rows: g.rows.map(function (r) { return { isBest: r.best, weightDisp: String(r.weightDisp), pathDisp: r.pathDisp, locprfShown: r.locprfShown == null ? null : String(r.locprfShown), nexthop: r.nexthop || '' }; }) };
   });
   return out;
