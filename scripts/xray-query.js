@@ -516,7 +516,7 @@ function pathOut(r) {
   if (r.best) o.best = true;
   if (r.multipath) o.multipath = true;
   if (r.valid === false) o.valid = false;
-  if (r.damped) o.damped = true;   /* nx_damp_exclude (worker5, 12-27): the row stays, shown as damped - not deleted */
+  if (r.damped) o.damped = true;   /* nx_damp_exclude: the row stays, shown as damped - not deleted */
   if (r.vrf) o.vrf = r.vrf;
   return o;
 }

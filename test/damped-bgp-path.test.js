@@ -1,15 +1,15 @@
 // damped-bgp-path.test.js — a path FRR has suppressed by route-flap dampening must not be compared as if it
-// were a live alternative (worker5, 2026-12-27, Josh's ask on a point raised in the F review, "read only, not
-// yet built"). FRR confirmed (github.com/FRRouting/frr, stable/10.7, bgpd/bgp_route.c): a path still under
-// dampening suppression (BGP_PATH_DAMPED, not BGP_PATH_HISTORY) keeps `"valid": true` in `show ip bgp json`'s
-// per-route object (route_vty_short_status_out, L11273-11275: valid only looks at HISTORY, not DAMPED) while
-// also carrying `"damped": true` (L11281-11282) - FRR itself excludes a damped path from best-path comparison
-// regardless of VALID (bgp_route.h L553-561: BGP_PATH_UNUSEABLE includes BGP_PATH_DAMPED; BGP_PATH_HOLDDOWN
-// skips it in bgp_best_selection, L3021 of bgp_route.c: `if (BGP_PATH_HOLDDOWN(first)) { ...held aside... }`).
-// Fix (worker5, 12-27): parseBgpRoutes now reads "damped" and forces valid:false on a damped row (the row
-// itself stays - not deleted, "damped":true rides along) - the same valid:false convention xray-core.js,
-// xray-api.js, xray-node-panel.js and scripts/xray-query.js already use to keep an unusable path out of the
-// comparison, so one collector-side fix covers all of them without touching their decision logic.
+// were a live alternative. FRR confirmed (github.com/FRRouting/frr, stable/10.7, bgpd/bgp_route.c): a path
+// still under dampening suppression (BGP_PATH_DAMPED, not BGP_PATH_HISTORY) keeps `"valid": true` in
+// `show ip bgp json`'s per-route object (route_vty_short_status_out, L11273-11275: valid only looks at
+// HISTORY, not DAMPED) while also carrying `"damped": true` (L11281-11282) - FRR itself excludes a damped
+// path from best-path comparison regardless of VALID (bgp_route.h L553-561: BGP_PATH_UNUSEABLE includes
+// BGP_PATH_DAMPED; BGP_PATH_HOLDDOWN skips it in bgp_best_selection, L3021 of bgp_route.c:
+// `if (BGP_PATH_HOLDDOWN(first)) { ...held aside... }`).
+// Fix: parseBgpRoutes now reads "damped" and forces valid:false on a damped row (the row itself stays - not
+// deleted, "damped":true rides along) - the same valid:false convention xray-core.js, xray-api.js,
+// xray-node-panel.js and scripts/xray-query.js already use to keep an unusable path out of the comparison,
+// so one collector-side fix covers all of them without touching their decision logic.
 'use strict';
 var test = require('node:test');
 var assert = require('node:assert');
@@ -113,6 +113,6 @@ test('a history entry (a flap not yet past the suppress threshold) is unaffected
     }
   };
   var st = clab.collectFromJson({ node: 'r1', proto: 'bgp', bgpConfigured: true, bgp: hist });
-  // not part of this ticket (Josh's ask names damping only); recorded so a future change here is a deliberate one, not a surprise.
+  // out of scope here (damping only); recorded so a future change here is a deliberate one, not a surprise.
   assert.notStrictEqual(st.bgp_routes.filter(function (r) { return r.next_hop === '10.0.0.3'; })[0].valid, false);
 });

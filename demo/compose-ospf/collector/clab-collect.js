@@ -393,7 +393,7 @@ function parseBgpRoutes(j) {
         weight: r.weight, metric: r.metric, origin: r.origin,
         peer_type: _frrPeerType(r),   /* nx_peer_type (v1.8) */
         reason: r.selectionReason || (r.bestpath && typeof r.bestpath === 'object' && r.bestpath.selectionReason) || '',   /* nx_bestpath_fix: per-prefix form */ multipath: !!r.multipath,
-        /* nx_damp_exclude (worker5, 12-27): FRR keeps "valid":true on a path it is currently suppressing by route-flap
+        /* nx_damp_exclude: FRR keeps "valid":true on a path it is currently suppressing by route-flap
            dampening (BGP_PATH_VALID only tracks reachability, not damping - bgpd/bgp_route.c route_vty_short_status_out
            checks BGP_PATH_HISTORY for "valid", not BGP_PATH_DAMPED) while also setting "damped":true; FRR's own
            best-path selection excludes a damped path regardless of VALID (BGP_PATH_HOLDDOWN = !VALID || HISTORY|DAMPED|
