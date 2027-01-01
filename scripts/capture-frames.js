@@ -151,8 +151,14 @@ function stateKey(v) {
     return x;
   });
 }
-// a read where a router did not answer in time is not a settled picture of the lab
-function hasTimeout(v) { return Object.keys(v).some(function (n) { return v[n] && v[n].nx_unread === 'timeout'; }); }
+// a read that could not get an answer at all is not a settled picture of the lab: nx_unread:'timeout' (no answer
+// this round) and 'error' (the collector itself failed to read it, for no specific reason) are always a transient
+// collection problem, never settled. 'stopped' (the container is not running) and 'device' (a node kind this tool
+// intentionally never reads, e.g. a switch - or, from the state alone, indistinguishably, a node still booting) are
+// NOT included: a deliberately-stopped router is a real, intentional lab state (e.g. recording a failure scenario)
+// and must be capturable as settled, not treated as a failure forever.
+var UNREAD_ALWAYS_FAILS = ['timeout', 'error'];
+function hasTimeout(v) { return Object.keys(v).some(function (n) { return v[n] && UNREAD_ALWAYS_FAILS.indexOf(v[n].nx_unread) >= 0; }); }
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
