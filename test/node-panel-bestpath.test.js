@@ -84,6 +84,22 @@ test('two lengths of the same address are two destinations, shown with their len
   assert.strictEqual((text(same.decision).match(/★/g) || []).length, 1, 'prefix with the length and prefix + prefixlen are the same destination: ' + text(same.decision));
 });
 
+test('ECMP box: a stored reason of "Nothing left to compare" names no tie-breaker (core/api drop it the same way)', function () {
+  var t = text(np.buildBgpView([
+    row({ next_hop: '10.0.0.1', best: true, status: '*>', multipath: true, reason: 'Nothing left to compare' }),
+    row({ next_hop: '10.0.0.2', status: '*=', multipath: true })
+  ]).decision);
+  assert.doesNotMatch(t, /picked by Nothing left to compare/, 'a reason of "Nothing left to compare" means no step decided - it must not be shown as a named tie-breaker: ' + t);
+  assert.match(t, /was picked by FRR\./, t);
+});
+
+test('non-ECMP box: a stored reason of "Nothing left to compare" also names no tie-breaker (same storedReason() fix)', function () {
+  var same = function (o) { return row(Object.assign({ as_path: '65002', local_pref: 100 }, o)); };
+  var t = text(np.buildBgpView([same({ next_hop: '10.0.0.1', best: true, status: '*>', reason: 'Nothing left to compare' }), same({ next_hop: '10.0.0.2' })]).decision);
+  assert.doesNotMatch(t, /best path by Nothing left to compare/, t);
+  assert.match(t, /a step the table does not show/, t);
+});
+
 test('a MED of 0 is shown as 0 in the Metric column', function () {
   var v = np.buildBgpView([{ prefix: '10.0.0.0/24', metric: 0, best: true, status: '*>' }]);
   var cells = (v.table.match(/<tbody><tr[^>]*>(.*?)<\/tr>/)[1].match(/<td[^>]*>(.*?)<\/td>/g) || []).map(function (c) { return c.replace(/<[^>]+>/g, ''); });
