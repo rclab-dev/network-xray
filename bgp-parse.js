@@ -187,11 +187,14 @@
       var synthetic = 'r' + (i + 2);
       // nx_bgp_unnumbered_paste: an unnumbered neighbor's name AND local interface are both IN the paste
       // ("spine1(eth1)") — used as-is, not invented like the plain-numbered case's synthetic r2/eth0
-      // labels below. There is no address on this link, so no subnet/selfIp is built (none to guess).
+      // labels below. There is no address on this link, so no subnet/selfIp is built (none to guess) —
+      // the literal word "(unnumbered)" is shown on the link in its place, matching the DeepDive
+      // interface line's own "(unnumbered)" wording, instead of leaving the link's internal id as the
+      // only thing displayed there.
       if (n.peerName) {
         var uname = safeName(n.peerName, synthetic);
         peers.push({ name: uname, ip: '', remoteAs: n.remoteAs, established: n.established,
-          pfxRcvd: n.pfxRcvd, state: n.state, iface: n.localIface, selfIp: '', subnet: '', unnumbered: true });
+          pfxRcvd: n.pfxRcvd, state: n.state, iface: n.localIface, selfIp: '', subnet: '(unnumbered)', unnumbered: true });
         ifaceByPeer[uname] = n.localIface;
         estimates.push(uname + ' (' + n.localIface + '): unnumbered BGP — no IPv4 address on this link (not in the paste, not drawn)');
         return;
@@ -288,7 +291,7 @@
     peers.forEach(function (p) { peerNameCount[p.name] = (peerNameCount[p.name] || 0) + 1; });
     var networks = peers.map(function (p) {
       var suffix = peerNameCount[p.name] > 1 ? '-' + p.iface : '';
-      return { name: 'net-' + selfName + p.name + suffix, subnet: p.subnet,
+      return { name: 'net-' + selfName + p.name + suffix, subnet: p.subnet, unnumbered: p.unnumbered,
         members: [{ node: p.name }, { node: selfName }] };
     });
 
@@ -459,7 +462,7 @@
     uck('table: self-originated route next hop kept as "0.0.0.0(leaf1)" (not dropped)', ut.routes.some(function (r) { return r.nexthop === '0.0.0.0(leaf1)' && r.prefix === '10.0.1.1/32'; }));
     uck('build: no longer "no BGP neighbors parsed" — 2 peer nodes + self', ur.config.nodes.length === 3 && ur.config.nodes.map(function (n) { return n.id; }).join(',') === 'spine1,leaf1,spine2');
     uck('build: peer names + local ifaces are the real paste values, not synthetic r2/eth0', ur.config.nodes[0].id === 'spine1' && ur.state.spine1_iface === 'eth1' && ur.state.spine2_iface === 'eth2');
-    uck('build: no address guessed for the unnumbered link (empty ip, no subnet)', ur.state.interfaces.eth1.ip === '' && ur.state.interfaces.eth1.unnumbered === true && !ur.config.networks[0].subnet);
+    uck('build: no address guessed for the unnumbered link (empty ip, subnet shown as the literal word)', ur.state.interfaces.eth1.ip === '' && ur.state.interfaces.eth1.unnumbered === true && ur.config.networks[0].subnet === '(unnumbered)');
     uck('build: unnumbered next hop resolves to the peer by interface, not by IP (best_path_via set)', ur.state.best_path_via === 'spine1');
     uck('build: estimates say "unnumbered BGP", not "is a guess", for these peers', ur.estimates.some(function (e) { return e.indexOf('spine1 (eth1): unnumbered BGP') === 0; }) && !ur.estimates.some(function (e) { return /spine[12].*is a guess/.test(e); }));
     console.log('bgp-parse self-test (real FRR fixture — unnumbered BGP, spine-leaf lab 2026-12-27):');

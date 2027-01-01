@@ -4751,6 +4751,7 @@ function xrayRenderTopology(config) {
     if (i < nodes.length - 1) {
       var _nets = config.networks || config.topology && config.topology.networks || [];
       var linkName = "net-link";
+      var _isUnnumberedLink = false;
       var _n1 = n.id, _n2 = nodes[i + 1].id;
       for (var _li = 0; _li < _nets.length; _li++) {
         var _members = (_nets[_li].members || []).map(function(m) {
@@ -4758,6 +4759,7 @@ function xrayRenderTopology(config) {
         });
         if (_members.indexOf(_n1) !== -1 && _members.indexOf(_n2) !== -1) {
           linkName = _nets[_li].name;
+          _isUnnumberedLink = !!_nets[_li].unnumbered;
           break;
         }
       }
@@ -4767,7 +4769,7 @@ function xrayRenderTopology(config) {
       html += '<div class="topo-link-line"></div>';
       html += '<div class="topo-link-pipe" data-net="' + linkName + '"></div>';
       html += '<div class="topo-link-pipe pipe-inner" data-net="' + linkName + '"></div>';
-      html += '<div class="topo-link-label">' + linkName + "</div>";
+      html += '<div class="topo-link-label">' + (_isUnnumberedLink ? "" : linkName) + "</div>";
       html += '<div class="topo-link-subnet" id="topo-subnet-' + linkName.replace("net-", "") + '">...</div>';
       html += "</div>";
     }

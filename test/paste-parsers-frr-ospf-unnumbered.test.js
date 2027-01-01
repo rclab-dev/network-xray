@@ -29,7 +29,7 @@ test('build(): a borrowed-loopback /32 link is not drawn as a real subnet, and i
   var b = FRR.build(fx('ip_route'), fx('ospf_neighbor'), 'r1');
   assert.deepStrictEqual(plain(b.config.nodes).map(function (n) { return n.id; }), ['r1', 'r2']);
   assert.strictEqual(b.config.networks.length, 1);
-  assert.strictEqual(b.config.networks[0].subnet, '', 'no real subnet - a /32 can only ever hold the one address');
+  assert.strictEqual(b.config.networks[0].subnet, '(unnumbered)', 'no real subnet - a /32 can only ever hold the one address; shown as the literal word instead of the link\'s internal id');
   assert.ok(b.estimates.some(function (e) { return /^eth1: no shared subnet in the paste/.test(e); }));
 });
 

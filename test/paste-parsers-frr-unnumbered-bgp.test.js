@@ -41,7 +41,8 @@ test('build(): a topology comes out (no more "no BGP neighbors parsed"), with no
   assert.strictEqual(b.state.interfaces.eth1.ip, '');
   assert.strictEqual(b.state.interfaces.eth1.unnumbered, true);
   assert.strictEqual(b.state.interfaces.eth2.unnumbered, true);
-  assert.ok(!b.config.networks.some(function (n) { return n.subnet; }), 'no subnet guessed for either link');
+  assert.ok(b.config.networks.every(function (n) { return n.subnet === '(unnumbered)'; }), 'no real subnet guessed for either link - shown as "(unnumbered)" instead');
+  assert.ok(b.config.networks.every(function (n) { return n.unnumbered === true; }), 'both links are flagged unnumbered (for the topology renderer to blank their id label)');
   assert.ok(b.estimates.some(function (t) { return /^r2 \(eth1\): unnumbered BGP/.test(t); }));
   assert.ok(b.estimates.some(function (t) { return /^r3 \(eth2\): unnumbered BGP/.test(t); }));
   assert.ok(!b.estimates.some(function (t) { return /r2.*is a guess|r3.*is a guess/.test(t); }), 'nothing is guessed for an unnumbered link, only disclosed as absent');
