@@ -151,6 +151,9 @@ test.describe('collector timeouts', { concurrency: true, skip: !POSIX }, functio
 
   test.it('docker itself missing from PATH (ENOENT) is a router that could not be read (unavailable), not a success:true empty one', async function () {
     var sb = sandbox(); fs.rmSync(path.join(sb.dir, 'bin', 'docker'));
+    // a host that also has a real docker elsewhere on PATH would otherwise fall through to it and answer
+    // "no such container" (stopped) instead of ENOENT (unavailable) - keep PATH to just the sandbox bin dir.
+    sb.env = Object.assign({}, sb.env, { PATH: path.join(sb.dir, 'bin') });
     try {
       var a = await run(sb, [CLAB, '--lab', 'l', '--node', 'r1', '--adj', 'eth1:r2', '--out', path.join(sb.dir, 'a.json')]);
       assert.strictEqual(a.code, 3, 'clab-collect: ' + a.stderr); assert.match(a.stderr, /NX_UNREAD unavailable/);
