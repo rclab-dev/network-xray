@@ -119,7 +119,7 @@
     r = String(r || '').trim();
     return /^(first path received|nothing to select)$/i.test(r) ? '' : r;
   }
-  function reasonHtml(p, dec, nos, ec) {
+  function reasonHtml(p, dec, nos, ec, nxBadN) {
     if (!dec) return '';
     if (ec) {
       var nhs = Object.keys(ec).sort(), n = nhs.length;
@@ -129,7 +129,7 @@
       return '<div class="xnp-reason"><b>ECMP — ' + n + ' paths forward traffic equally</b> (maximum-paths): ' + esc(p) + ' via ' + joined + ' are equal up to the multipath step. <b>&gt;</b> only marks the representative —' + by + '</div>' + chainHtml(dec.chain);
     }
     if (dec.kind === 'nobest') return '<div class="xnp-reason xnp-note">◦ ' + esc(p) + ' → no valid path</div>';
-    if (dec.kind === 'single') return '<div class="xnp-reason xnp-note">★ ' + esc(p) + ' → <b>only path</b> (no alternatives)</div>';
+    if (dec.kind === 'single') return nxBadN ? '<div class="xnp-reason xnp-note">★ ' + esc(p) + ' → <b>only usable path</b></div>' : '<div class="xnp-reason xnp-note">★ ' + esc(p) + ' → <b>only path</b> (no alternatives)</div>';
     if (dec.kind === 'local') return '<div class="xnp-reason xnp-note">★ ' + esc(p) + ' → <b>locally originated</b> (always preferred)</div>';
     var ch = chainHtml(dec.chain);
     if (dec.kind === 'decided') {
@@ -165,7 +165,9 @@
     order.forEach(function (k) {
       var grp = groups[k].rows, d = groups[k].dest;
       var nxOk = grp.filter(function (r) { return !(r && r.valid === false); });   // decide among usable paths only (same as xray-core.js)
-      var dec = decide(nxOk), decCol = (dec && dec.kind === 'decided') ? dec.col : null;
+      var nxBadN = grp.length - nxOk.length;
+      var dec = nxOk.length ? decide(nxOk) : { kind: 'nobest' };   // nx_bgp_all_invalid: say "no valid path", not silence, when every route here is invalid (same as xray-core.js)
+      var decCol = (dec && dec.kind === 'decided') ? dec.col : null;
       var ec = ecmpOf(grp);   // ECMP is checked on every route of the group, same as xray-core.js / xray-api.js
       var rows = grp.map(function (rt) {
         var best = isBest(rt), w = (rt.weight === 0 || rt.weight) ? rt.weight : '';
@@ -174,7 +176,7 @@
         var locprfShown = (rt.local_pref != null && rt.local_pref !== '') ? rt.local_pref : null;
         return { route: rt, best: best, weightDisp: w, nexthop: nh, pathDisp: pathDisp, locprfShown: locprfShown };
       });
-      out.groups[k] = { dest: d, dec: dec, decCol: decCol, ecmp: ec, rows: rows };
+      out.groups[k] = { dest: d, dec: dec, decCol: decCol, ecmp: ec, nxBadN: nxBadN, rows: rows };
     });
     return out;
   }
@@ -185,6 +187,7 @@
     var reasons = '';
     data.order.forEach(function (k) {
       var g = data.groups[k], d = g.dest, dec = g.dec, decCol = g.decCol, ec = g.ecmp;
+      var nxBadN = g.nxBadN;
       var vrfTag = d.vrf ? ' <span class="xnp-vrf">[vrf ' + esc(d.vrf) + ']</span>' : '';
       g.rows.forEach(function (rowData) {
         var rt = rowData.route, best = rowData.best, w = rowData.weightDisp, nh = rowData.nexthop, pathDisp = rowData.pathDisp;
@@ -197,7 +200,7 @@
           cell('metric', esc(rt.metric == null || rt.metric === '' ? '' : rt.metric)) + cell('locprf', lpDisp) + cell('weight', esc(w)) + cell('path', esc(pathDisp)) +
           '</tr>';
       });
-      reasons += reasonHtml(d.label + (d.vrf ? ' [vrf ' + d.vrf + ']' : ''), dec, nos, ec);
+      reasons += reasonHtml(d.label + (d.vrf ? ' [vrf ' + d.vrf + ']' : ''), dec, nos, ec, nxBadN);
     });
     html += '</tbody></table>';
     if (reasons) reasons += '<div class="xnp-legend">Best-path order: Weight → LocPrf → AS-Path → Origin → MED → eBGP &gt; iBGP</div>';

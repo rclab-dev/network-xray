@@ -13578,7 +13578,7 @@ function _xrayBgpTableData(routes) {
   order.forEach(function(p) {
     var grp = groups[p];
     var nxOk = grp.filter(function(r) { return !(r && r.valid === false); }), nxBad = grp.filter(function(r) { return r && r.valid === false; });
-    var dec = xrayBgpDecision(nxOk);
+    var dec = nxOk.length ? xrayBgpDecision(nxOk) : { kind: "nobest" };   /* nx_bgp_all_invalid: say "no valid path", not silence, when every route here is invalid */
     var cfBest = grp.filter(function(r) { return (r.status || "").indexOf(">") !== -1; })[0], cfBestNh = cfBest ? (cfBest.nexthop || "") : "";
     var decCol = dec && dec.kind === "decided" ? dec.col : null;
     var ecmp = _xrayEcmpOf(grp);

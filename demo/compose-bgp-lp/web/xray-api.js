@@ -148,7 +148,10 @@
     if (!dec) return '';
     var pH = _esc(p);
     if (dec.kind === 'nobest') return '<div class="bgp-reason bgp-reason-note">◦ ' + pH + ' → no valid path</div>';
-    if (dec.kind === 'single') return '<div class="bgp-reason bgp-reason-note">★ ' + pH + ' → <b>only path</b> (no alternatives)</div>';
+    if (dec.kind === 'single') {
+      var nxBadN = (dec._grp || []).filter(function (r) { return r && r.valid === false; }).length;   // nx_bgp_all_invalid: same wording as xray-core.js when invalid siblings are in the same table row group
+      return nxBadN ? '<div class="bgp-reason bgp-reason-note">★ ' + pH + ' → <b>only usable path</b></div>' : '<div class="bgp-reason bgp-reason-note">★ ' + pH + ' → <b>only path</b> (no alternatives)</div>';
+    }
     if (dec.kind === 'local') return '<div class="bgp-reason bgp-reason-note">★ ' + pH + ' → <b>locally originated</b> (always preferred)</div>';
     var ch = _bgpChain(dec.chain);
     if (dec.kind === 'decided') {
@@ -388,7 +391,8 @@
     order.forEach(function (p) {
       var grp = groups[p];
       var nxOk = grp.filter(function (r) { return !(r && r.valid === false); });   // decide among usable paths only (same as xray-core.js)
-      var dec = _bgpDecision(nxOk), decCol = (dec && dec.kind === 'decided') ? dec.col : null;
+      var dec = nxOk.length ? _bgpDecision(nxOk) : { kind: 'nobest' };   // nx_bgp_all_invalid: say "no valid path", not silence, when every route here is invalid (same as xray-core.js)
+      var decCol = (dec && dec.kind === 'decided') ? dec.col : null;
       if (dec) dec._grp = grp;   // Tier3 href needs the candidate routes (min-diff: carry on dec)
       var isSel = (p === sel);
       var ec = (typeof _xrayEcmpOf === 'function') ? _xrayEcmpOf(grp) : null;
