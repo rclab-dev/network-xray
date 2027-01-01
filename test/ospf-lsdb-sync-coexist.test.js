@@ -48,9 +48,19 @@ test('the real-fixture shape (one neighbor, already Full) is unchanged: SYNCHRON
   assert.equal(lsdbLine(st), '> LSDB: SYNCHRONIZED');
 });
 
-test('a lone 2-Way DROther neighbor (never seen in a fixture yet, but reachable): SYNCHRONIZED, not SYNCING', () => {
-  const st = coexistState([{ router_id: '5.5.5.5', state: '2-Way', role: 'DROther', full: false }]);
+// 12-27 rev2 (ospf-sync-no-neighbor): confirming SYNCHRONIZED for a 2-Way neighbor now also requires this
+// router's OWN role (s.ospf_ifaces[iface].role), not just the peer's - a DR/BDR can also be stuck at 2-Way,
+// so "peer is DROther" alone no longer implies "we must be too". These two replace the single test that used
+// to assert SYNCHRONIZED from peer-role alone.
+test('a lone 2-Way DROther neighbor, own role ALSO known DROther: SYNCHRONIZED, not SYNCING', () => {
+  const st = coexistState([{ router_id: '5.5.5.5', state: '2-Way', role: 'DROther', iface: 'eth1', full: false }]);
+  st.ospf_ifaces = { eth1: { role: 'DROther' } };
   assert.equal(lsdbLine(st), '> LSDB: SYNCHRONIZED');
+});
+
+test('a lone 2-Way DROther neighbor, own role NOT reported at all: ? - cannot confirm the DROther-DROther steady state from the peer\'s role alone', () => {
+  const st = coexistState([{ router_id: '5.5.5.5', state: '2-Way', role: 'DROther', iface: 'eth1', full: false }]);
+  assert.equal(lsdbLine(st), '> LSDB: ?');
 });
 
 test('two neighbors, one Full one stuck in ExStart: SYNCING - not hidden behind the Full one', () => {
