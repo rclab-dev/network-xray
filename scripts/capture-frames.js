@@ -53,7 +53,11 @@ var USAGE = 'usage: node scripts/capture-frames.js <topo.clab.yml> <steps.json> 
   '  --min-wait <secs>   wait after a step\'s command before the first read (default: 3; a step\'s "wait" wins)\n' +
   '  --collector <cmd>   collector command, run as <cmd> <topo> <dir> <proto> --exclude-mgmt\n' +
   '                      (default: node clab-xray-collect.js)\n' +
-  '  --force             replace frame*.json / captions.json already in <out-dir>\n' +
+  '  --force             replace frame*.json / captions.json already in <out-dir>; a frame left over from a\n' +
+  '                      longer previous run is only removed once this run has captured a frame of its own,\n' +
+  '                      and only a name the previous captions.json itself listed - never any other file\n' +
+  '                      (if there is a stale-looking frame*.json but no readable previous captions.json to\n' +
+  '                      say so, this refuses rather than guess; move or delete <out-dir> by hand instead)\n' +
   '  --walkthrough       also write walkthrough.json, a draft Walkthrough to play with scripts/xray-walkthrough.js\n' +
   '                      (one scene per frame); a walkthrough.json already in <out-dir> is kept (your edits stay)\n' +
   '  --title <text>      the draft\'s title (a "title" in the steps file wins; default: the lab\'s name, or for a\n' +
@@ -383,11 +387,13 @@ async function main() {
     // and only the names its own captions.json listed, never a bare frame<N>.json filename match (see above)
     if (oldCaptions) {
       var kept = {}; captions.forEach(function (c) { kept[c.frame] = true; });
+      var removed = [];
       oldCaptions.forEach(function (c) {
         if (c && typeof c.frame === 'string' && SAFE_NAME.test(c.frame) && !kept[c.frame]) {
-          try { fs.unlinkSync(path.join(outDir, c.frame)); } catch (e) { /* already gone, or never there */ }
+          try { fs.unlinkSync(path.join(outDir, c.frame)); removed.push(c.frame); } catch (e) { /* already gone, or never there */ }
         }
       });
+      if (removed.length) log('--force: removed ' + removed.length + ' frame(s) from the previous run no longer in this one: ' + removed.join(', '));
     }
     if (o.force) { try { fs.unlinkSync(incompleteFile); } catch (e) { /* not there, or already gone */ } }   // our own marker, never a user file - always safe once a frame of this run is on disk
     fs.writeFileSync(capFile, JSON.stringify(captions, null, 2) + '\n');
