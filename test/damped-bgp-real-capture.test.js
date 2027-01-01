@@ -48,3 +48,16 @@ test('real capture, single-prefix detail form (not what the collector calls): th
   assert.strictEqual(damped.valid, true, 'valid:true persists here too (same FRR behaviour, different command)');
   assert.ok(!('damped' in damped), 'this command does not use the "damped" key the collector reads - parseBgpRoutes never calls this command, so this is not a gap, just a fact worth pinning');
 });
+
+test('real capture, FRR 10.0.0 (the oldest image pinned in this repo\'s clab labs): same "valid":true + "damped":true pair as FRR 10.7.1', function () {
+  var st = clab.collectFromJson({ node: 'r1', proto: 'bgp', bgpConfigured: true, bgp: load('table-form-single-path-damped-frr10.0.0.json') });
+  assert.strictEqual(st.bgp_routes.length, 1);
+  assert.strictEqual(st.bgp_routes[0].valid, false);
+  assert.strictEqual(st.bgp_routes[0].damped, true);
+});
+
+test('real capture, after reuse (penalty decayed below the reuse limit): the "damped" key is gone entirely - both paths compare normally again', function () {
+  var st = clab.collectFromJson({ node: 'r1', proto: 'bgp', bgpConfigured: true, bgp: load('table-form-after-reuse.json') });
+  assert.strictEqual(st.bgp_routes.length, 2);
+  assert.ok(st.bgp_routes.every(function (r) { return r.valid !== false && !r.damped; }), 'no trace of the earlier suppression is left once FRR itself clears it');
+});

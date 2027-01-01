@@ -1,0 +1,9 @@
+{
+ "vrfId": 0,
+ "vrfName": "default",
+ "tableVersion": 2,
+ "routerId": "10.0.12.1",
+ "defaultLocPrf": 100,
+ "localAS": 65001,
+ "routes": { "203.0.113.1/32": [{"valid":true,"damped":true,"pathFrom":"external","prefix":"203.0.113.1","prefixLen":32,"network":"203.0.113.1/32","version":2,"metric":0,"weight":0,"peerId":"10.0.12.2","path":"65002","origin":"IGP","nexthops":[{"ip":"10.0.12.2","hostname":"r2","afi":"ipv4","used":true}]}]
+ }  } 
