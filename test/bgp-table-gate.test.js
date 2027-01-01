@@ -303,3 +303,32 @@ test('every known difference still reproduces (none disappeared silently)', func
   var stale = KNOWN.filter(function (k) { return !found.has(rowKey(k)); });
   assert.deepStrictEqual(stale, [], 'known difference(s) the scenes no longer reproduce - something changed; update test/fixtures/bgp-table-known-diffs.js:\n' + JSON.stringify(stale, null, 2));
 });
+
+// ---- the gate above compares structure (decided-or-not, criterion, ECMP, ...), not the wording of
+// the reason text itself - so a revert of the actual words in nx_bgp_all_invalid / "only usable path"
+// (xray-core.js, xray-api.js, xray-node-panel.js) would pass every test above unnoticed. These two
+// checks read the rendered reason text directly, so they go red on a wording revert by itself.
+// core and api only emit the reason text for the "selected" destination (DeepDive-style accordion),
+// so the destination's prefix is set as selected before rendering; node-panel has no such gating.
+function reasonTexts(scene, prefix) {
+  var st = clab.collectFromJson({ node: 'r1', proto: 'bgp', bgpConfigured: true, bgp: SCENES[scene] });
+  CORE.window._xrayBgpSelPrefix = prefix;
+  var core = CORE.xrayBuildBgpView(JSON.parse(JSON.stringify(st.bgp_routes))).decision;
+  API._bgpSelPrefix = prefix;
+  var api = API._bgpBuildView(JSON.parse(JSON.stringify(st.bgp_routes))).table;
+  var np = panelModule().buildBgpView(JSON.parse(JSON.stringify(st.bgp_routes)), {}).decision;
+  return { core: core, api: api, node_panel: np };
+}
+
+test('all-invalid scene: all three locations say "no valid path" (not silence)', function () {
+  var r = reasonTexts('synth-all-invalid', '203.0.113.0/24');
+  Object.keys(r).forEach(function (loc) { assert.match(r[loc], /no valid path/, loc + ': expected "no valid path"'); });
+});
+
+test('valid-and-invalid scene: all three locations say "only usable path" (not "no alternatives")', function () {
+  var r = reasonTexts('synth-valid-and-invalid', '203.0.113.0/24');
+  Object.keys(r).forEach(function (loc) {
+    assert.match(r[loc], /only usable path/, loc + ': expected "only usable path"');
+    assert.doesNotMatch(r[loc], /no alternatives/, loc + ': should not say "no alternatives" when an invalid route is also present');
+  });
+});
