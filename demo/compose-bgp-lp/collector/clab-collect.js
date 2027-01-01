@@ -50,7 +50,9 @@ function _nxClassify(e) {
   /* nx_unread_unavailable (2026-12-27): the container runtime itself could not be reached at all - not one container being
      down, but docker (or its stand-in, e.g. podman via a `docker` alias) missing, refusing this user, or not running. Every
      node on this host will fail the same way; this is reported like any other unread router, not a successful empty one. */
-  if (e && e.code === 'ENOENT') return _nxErr('unavailable', 'cannot run the container runtime on this host: ' + e.message);
+  /* nx_vty_sock_no_vtysh (12-29): in socket mode (_VTY_SOCK set) this ENOENT is vtysh itself missing on THIS host - there
+     is no container runtime involved here at all, so "cannot run the container runtime" would be a wrong diagnosis. */
+  if (e && e.code === 'ENOENT') return _VTY_SOCK ? _nxErr('device', 'no vtysh on this host') : _nxErr('unavailable', 'cannot run the container runtime on this host: ' + e.message);
   var t = String((e && e.stderr) || '') + ' ' + String((e && e.stdout) || '') + ' ' + String((e && e.message) || '');   /* docker prints "OCI runtime exec failed" on stdout */
   if (/permission denied while trying to connect to the .*daemon socket/i.test(t)) return _nxErr('unavailable', 'no permission to use the container runtime on this host');
   if (/Cannot connect to the (Docker|Podman) daemon/i.test(t)) return _nxErr('unavailable', 'the container runtime is not running on this host');

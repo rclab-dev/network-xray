@@ -270,3 +270,37 @@ test.describe('collector timeouts', { concurrency: true, skip: !POSIX }, functio
     assert.ok(!/r2 cannot be read|r3 cannot be read|COLLECT FAILED/.test(err), err);
   });
 });
+
+// nx_vty_sock_no_vtysh (12-29): in socket mode (XRAY_VTY_SOCK_DIR set, no docker involved at all) vtysh itself
+// missing on this host used to be classified the same as docker being missing ("cannot run the container
+// runtime"), which is the wrong diagnosis when there is no container runtime in the picture. In-process (not
+// spawned) so it needs no shell fake and runs on every OS, unlike the POSIX-only suite above.
+test.describe('collector socket-mode (XRAY_VTY_SOCK_DIR) errors', function () {
+  test.it('vtysh itself not found (ENOENT) in socket mode is reported as no vtysh on this host (device), never "container runtime"', function () {
+    var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-vtysock-'));
+    try {
+      var r = cp.spawnSync(process.execPath, ['-e',
+        "process.env.XRAY_VTY_SOCK_DIR = '" + path.join(dir, 'sock').replace(/\\/g, '/') + "';" +
+        "var c = require(" + JSON.stringify(path.join(ROOT, 'clab-collect.js')) + ");" +
+        "try { c.collectLive({ node: 'r1', proto: 'ospf' }); console.log('NOTHROW'); }" +
+        "catch (e) { console.log('nxUnread=' + e.nxUnread); console.log('message=' + e.message); }"
+      ], { encoding: 'utf8', env: Object.assign({}, process.env, { PATH: dir }) });   // PATH = an empty dir: vtysh cannot be found regardless of the host running this test
+      assert.match(r.stdout, /nxUnread=device/, r.stdout + r.stderr);
+      assert.match(r.stdout, /message=no vtysh on this host/, r.stdout + r.stderr);
+      assert.doesNotMatch(r.stdout, /container runtime/, r.stdout);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  test.it('docker exec mode (no XRAY_VTY_SOCK_DIR) is unaffected: docker itself missing (ENOENT) still says "container runtime"', function () {
+    var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nx-vtysock-'));
+    try {
+      var r = cp.spawnSync(process.execPath, ['-e',
+        "var c = require(" + JSON.stringify(path.join(ROOT, 'clab-collect.js')) + ");" +
+        "try { c.collectLive({ lab: 'l', node: 'r1', proto: 'ospf' }); console.log('NOTHROW'); }" +
+        "catch (e) { console.log('nxUnread=' + e.nxUnread); console.log('message=' + e.message); }"
+      ], { encoding: 'utf8', env: Object.assign({}, process.env, { PATH: dir }) });
+      assert.match(r.stdout, /nxUnread=unavailable/, r.stdout + r.stderr);
+      assert.match(r.stdout, /container runtime/, r.stdout);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+});
