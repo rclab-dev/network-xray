@@ -3201,7 +3201,9 @@ function _xrayOspfNbrSyncState(n, s) {
   var st = n.full ? "Full" : _xrayOspfNbrWord(n.state);
   if (st === "Full") return "synced";
   if (st !== "2-Way") return "bad";
-  var peerRole = n.role || "", ifc = n.iface, ownRole = (s.ospf_ifaces && ifc && s.ospf_ifaces[ifc] && s.ospf_ifaces[ifc].role) || "";
+  var ifc = n.iface, ownIf = (s.ospf_ifaces && ifc && s.ospf_ifaces[ifc]) || {};
+  if (ownIf.network_type === "point-to-point") return "bad";   /* nx_lsdb_p2p_2way: no DR/BDR/DROther on a P2P link, so 2-Way there is never the designed-for steady state - known role data cannot make it "?" */
+  var peerRole = n.role || "", ownRole = ownIf.role || "";
   if (!peerRole || !ownRole) return "unknown";
   return (/^DROther$/i.test(peerRole) && /^DROther$/i.test(ownRole)) ? "synced" : "bad";
 }

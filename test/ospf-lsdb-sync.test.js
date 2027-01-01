@@ -18,6 +18,11 @@
 // stuck at 2-Way), so a 2-Way neighbor whose own-role is DR/BDR is confirmed NOT synced, not "?".
 // Priority with several neighbors: any confirmed-not-synced neighbor wins (SYNCING), else any
 // unconfirmed one wins (?), else SYNCHRONIZED.
+// 12-27 rev3: a 2-Way neighbor on a link this router KNOWS is point-to-point (ospf_ifaces[iface].
+// network_type === 'point-to-point') is always SYNCING, never "?", even with no role data at all:
+// point-to-point has no DR/BDR/DROther, so 2-Way there can never be the designed-for steady state,
+// and role being unreadable does not change that. A link whose network_type is itself unreported
+// still falls back to "?" as before.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -102,6 +107,16 @@ test('one ExStart (confirmed stuck), one 2-Way with unknown role: SYNCING - a co
 test('this router is DR on that link, neighbor at 2-Way with role DROther: SYNCING - a DR stuck at 2-Way is not the normal state, even though the peer is a plain DROther', () => {
   const st = { ospf_neighbors: [{ state: '2-Way', role: 'DROther', iface: 'eth3', router_id: '8.8.8.8' }], ospf_ifaces: { eth3: { role: 'DR' } } };
   assert.equal(lsdbLine(st), '> LSDB: SYNCING');
+});
+
+test('this router\'s link is point-to-point, a neighbor at 2-Way with no role at all: SYNCING, not ? - P2P has no DR/BDR/DROther, so 2-Way there is never the designed-for steady state', () => {
+  const st = { ospf_neighbors: [{ state: '2-Way', role: '', iface: 'eth1', router_id: '9.9.9.9' }], ospf_ifaces: { eth1: { network_type: 'point-to-point', role: 'P2P' } } };
+  assert.equal(lsdbLine(st), '> LSDB: SYNCING');
+});
+
+test('a 2-Way neighbor with no role, on a link whose network_type is not reported either: ? unchanged (only a KNOWN point-to-point link forces SYNCING)', () => {
+  const st = { ospf_neighbors: [{ state: '2-Way', role: '', iface: 'eth1', router_id: '9.9.9.9' }], ospf_ifaces: { eth1: {} } };
+  assert.equal(lsdbLine(st), '> LSDB: ?');
 });
 
 test('the other (BGP-primary / coexist) panel says the same thing: no neighbors = —, unknown role = ?, confirmed DROther-DROther = SYNCHRONIZED', () => {
