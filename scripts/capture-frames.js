@@ -267,7 +267,7 @@ async function main() {
   }
 
   fs.mkdirSync(outDir, { recursive: true });
-  var work = makeWorkDir(), captions = [], unsettled = 0, code = 0;
+  var work = makeWorkDir(), captions = [], unsettled = 0, code = 0, mutations = 0;
   try {
     for (var i = 0; i < s.steps.length; i++) {
       var st = s.steps[i], name = 'frame' + (i + 1) + '.json';
@@ -278,6 +278,7 @@ async function main() {
           log('!! the command failed on ' + st.node + ' (exit ' + r.code + ')' + (r.stderr.trim() ? ': ' + r.stderr.trim() : '') + ' - stopping, no further step is run');
           code = 1; break;
         }
+        mutations++;   // the lab was just changed, whether or not the read below succeeds
         var wait = st.wait != null ? st.wait : o.minWait;
         if (wait > 0) await sleep(wait * 1000);
       } else {
@@ -286,7 +287,11 @@ async function main() {
         if (st.wait > 0) await sleep(st.wait * 1000);
       }
       var w = await waitSettled(o, topo, work, proto, st.settle);
-      if (w.error) { log('!! cannot read the lab: ' + w.error + ' - stopping, no further step is run'); code = 1; break; }
+      if (w.error) {
+        log('!! cannot read the lab: ' + w.error + ' - stopping, no further step is run' +
+          (mutations > captions.length ? ' (its command already ran against the lab)' : ''));
+        code = 1; break;
+      }
       fs.writeFileSync(outFiles[i], JSON.stringify(w.states) + '\n');
       captions.push({ frame: name, name: st.name, settled: w.settled });
       if (!w.settled) unsettled++;
@@ -297,6 +302,10 @@ async function main() {
   }
   if (captions.length) fs.writeFileSync(capFile, JSON.stringify(captions, null, 2) + '\n');
   log('wrote ' + captions.length + ' frame(s)' + (captions.length ? ' + captions.json' : '') + ' to ' + outDir);
+  if (mutations > captions.length) {
+    log('!! ' + mutations + ' step(s)\' command already ran against the lab (it is not back to its starting state), even though only ' +
+      captions.length + ' frame(s) could be read and saved');
+  }
   if (o.walkthrough && captions.length) {
     var walkthroughFile = path.join(outDir, 'walkthrough.json');
     if (fs.existsSync(walkthroughFile)) log('walkthrough.json is already in ' + outDir + ': kept as it is (not replaced)');

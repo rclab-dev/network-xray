@@ -166,6 +166,15 @@ test('a lab that cannot be read stops the run before any command', { skip: SH },
   assert.deepStrictEqual(outFiles(d), []);
 });
 
+test('a step\'s command that already ran is called out when the lab cannot be read afterwards', { skip: SH }, function () {
+  var d = setup({ steps: [{ name: 'write', node: 'r1', run: 'true' }, { name: 'after', run: 'none' }] });
+  var r = capture(d, ['--timeout', '1'], { FAKE_MODE: 'fail' });
+  assert.strictEqual(r.code, 1);
+  assert.strictEqual(lines(path.join(d, 'docker.log')).length, 1, 'the first step\'s command did run');
+  assert.deepStrictEqual(outFiles(d), []);
+  assert.match(r.stderr, /1 step\(s\)' command already ran against the lab/);
+});
+
 test('an empty {} read (no nodes at all) is never a settled frame', { skip: SH }, function () {
   var d = setup({ steps: [{ name: 'only', run: 'none' }] });
   var r = capture(d, ['--timeout', '1'], { FAKE_MODE: 'empty' });
