@@ -57,5 +57,5 @@ test('why: a genuine, named reason (e.g. "Older Path") is unaffected by the excl
   ]);
   var w = q.why(st, 'r1', '10.1.0.0/24');
   assert.strictEqual(w.reason, 'Older Path');
-  assert.match(w.multipath_note, /Older Path only decided which one FRR marks as the representative/);
+  assert.match(w.multipath_note, /Older Path only decided which one the device marks as the representative/);
 });

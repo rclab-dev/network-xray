@@ -26,7 +26,7 @@ test('why: an ECMP pair (2 multipath rows, a stored reason) gets a multipath_not
   var w = q.why(st, 'r1', '203.0.113.0/24');
   assert.strictEqual(w.reason, 'Older Path', 'the reason field itself must not change');
   assert.match(w.multipath_note, /^2 of 2 path\(s\) are used equally in the forwarding table \(ECMP/);
-  assert.match(w.multipath_note, /Older Path only decided which one FRR marks as the representative/);
+  assert.match(w.multipath_note, /Older Path only decided which one the device marks as the representative/);
 });
 
 test('why_path: the same ECMP pair gets a multipath_note; deciding_step (read by code) is unchanged, summary (read by people) leads with ECMP', function () {
@@ -38,7 +38,7 @@ test('why_path: the same ECMP pair gets a multipath_note; deciding_step (read by
   assert.strictEqual(p.deciding_step, 'Older Path', 'the deciding_step field itself must not change');
   assert.strictEqual(p.multipath, true);
   assert.match(p.multipath_note, /^2 of 2 path\(s\) are used equally in the forwarding table \(ECMP/);
-  assert.match(p.multipath_note, /Older Path only decided which one FRR marks as the representative/);
+  assert.match(p.multipath_note, /Older Path only decided which one the device marks as the representative/);
   assert.match(p.summary, /^Both paths are used \(ECMP, 2 next hops\): /, 'the human-facing line must not read as a 1-path pick');
   assert.match(p.summary, /Older Path only picks which one is marked best\.$/);
 });
