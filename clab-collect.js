@@ -392,7 +392,15 @@ function parseBgpRoutes(j) {
         local_pref: (r.locPrf != null ? r.locPrf : (r.localPref != null ? r.localPref : null)),
         weight: r.weight, metric: r.metric, origin: r.origin,
         peer_type: _frrPeerType(r),   /* nx_peer_type (v1.8) */
-        reason: r.selectionReason || (r.bestpath && typeof r.bestpath === 'object' && r.bestpath.selectionReason) || '',   /* nx_bestpath_fix: per-prefix form */ multipath: !!r.multipath, valid: !!(r.valid || _best || r.multipath) });   /* nx_ecmp: FRR marks every installed equal path multipath */   /* nx_frr_bgp_valid: FRR puts "valid": true on usable paths only (missing = invalid, e.g. inaccessible next hop); a best / multipath path is usable by definition (hand-made json without valid stays as before) */
+        reason: r.selectionReason || (r.bestpath && typeof r.bestpath === 'object' && r.bestpath.selectionReason) || '',   /* nx_bestpath_fix: per-prefix form */ multipath: !!r.multipath,
+        /* nx_damp_exclude (worker5, 12-27): FRR keeps "valid":true on a path it is currently suppressing by route-flap
+           dampening (BGP_PATH_VALID only tracks reachability, not damping - bgpd/bgp_route.c route_vty_short_status_out
+           checks BGP_PATH_HISTORY for "valid", not BGP_PATH_DAMPED) while also setting "damped":true; FRR's own
+           best-path selection excludes a damped path regardless of VALID (BGP_PATH_HOLDDOWN = !VALID || HISTORY|DAMPED|
+           REMOVED, checked in bgp_best_selection before any path is compared). Carry damped through (the row stays,
+           shown as damped - not deleted) and treat it like an unusable path (same valid:false convention every
+           consumer already filters on), so a suppressed path is never compared as if it were a live alternative. */
+        damped: !!r.damped, valid: !!((r.valid || _best || r.multipath) && !r.damped) });   /* nx_ecmp: FRR marks every installed equal path multipath */   /* nx_frr_bgp_valid: FRR puts "valid": true on usable paths only (missing = invalid, e.g. inaccessible next hop); a best / multipath path is usable by definition (hand-made json without valid stays as before) */
     });
   });
   return out;
@@ -833,6 +841,7 @@ function buildState(opts) {
       var o = { prefix: r.prefix, next_hop: r.nextHop, as_path: r.as_path || '',
                 best: !!r.best, status: r.valid === false ? '  ' : (r.best ? '*>' : '* ') };   /* nx_frr_bgp_valid: an invalid path (FRR/IOS) gets no '*' - it is not a usable candidate */
       if (r.valid === false) o.valid = false;
+      if (r.damped) o.damped = true;   /* nx_damp_exclude: the row stays, shown as damped - not deleted */
       if (r.valid === false && r.status_raw != null) o.status_raw = r.status_raw;   /* nx_bgp_status_raw: the router's own mark, unusable paths only (IOS "* i") */
       if (r.prefixlen != null) o.prefixlen = r.prefixlen;   /* nx_bgp_prefixlen */
       if (r.local_pref != null) o.local_pref = r.local_pref;
