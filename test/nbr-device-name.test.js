@@ -1,4 +1,4 @@
-// nbr-device-name.test.js — n:54 (②③): an unnumbered BGP neighbor's "ip" and an fe80 (link-local) next
+// nbr-device-name.test.js — an unnumbered BGP neighbor's "ip" and an fe80 (link-local) next
 // hop name only the local interface ("eth1"), not the router on the other end. core.js / node-panel.js /
 // xray-query.js now add the peer_links device name - "spine1 (eth1)" / "(eth1 = spine1)" - but only when
 // peer_links names exactly ONE device for that interface, and only ever as something ADDED: the existing

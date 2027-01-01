@@ -462,7 +462,7 @@ function summarize(states) {
         type: x.ibgp === true ? 'iBGP' : x.ibgp === false ? 'eBGP' : null, state: x.state || '', established: /^established$/i.test(x.state || '') };
       if (x.pfx_rcvd != null) o.pfx_rcvd = x.pfx_rcvd;
       if (x.vrf) o.vrf = x.vrf;
-      /* nx_nbr_device_name (n:54): an unnumbered BGP neighbor's "ip" is really its own local interface
+      /* nx_nbr_device_name: an unnumbered BGP neighbor's "ip" is really its own local interface
          name (no neighbor IP configured) - add the device name as a NEW field (peer_ip itself is never
          changed) when peer_links names exactly one device on that interface; none, or more than one
          (a shared segment), leaves it off rather than guess. */

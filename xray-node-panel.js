@@ -121,7 +121,7 @@
     r = String(r || '').trim();
     return /^(first path received|nothing to select|nothing left to compare)$/i.test(r) ? '' : r;
   }
-  // nx_nbr_device_name (n:54): a fe80 (link-local, unnumbered) next hop has no IPv4 subnet to find its
+  // nx_nbr_device_name: a fe80 (link-local, unnumbered) next hop has no IPv4 subnet to find its
   // interface by - routing_table's own nexthops (ip + iface pairs) already pair them up (DATA-CONTRACT).
   // Only called when the caller passed routingTable / peerLinks (opts.routingTable / opts.peerLinks); old
   // callers that don't pass them see exactly the same text as before (no annotation).
