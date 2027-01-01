@@ -19,6 +19,9 @@ var TOPO = 'name: lab1\ntopology:\n  nodes:\n    r1: { kind: linux, image: frr }
 var FAKE_DOCKER = [
   "var fs = require('fs'), d = process.env.FAKE_DIR;",
   "fs.appendFileSync(d + '/docker.log', JSON.stringify(process.argv.slice(2)) + '\\n');",
+  // an explicit process.exit() right after a big write would truncate it (it does not wait for the pipe to drain) -
+  // let node exit on its own once the writes actually finish instead
+  "if (process.env.FAKE_DOCKER_FLOOD) { var buf = Buffer.alloc(1024 * 1024, 'x'); for (var i = 0; i < 70; i++) process.stdout.write(buf); return; }",
   "process.exit(Number(process.env.FAKE_DOCKER_EXIT || 0));"
 ].join('\n');
 // fake collector: the lab "state" is the number of docker calls so far. FAKE_MODE:
@@ -28,6 +31,7 @@ var FAKE_DOCKER = [
 //   stopped / unread-error = r1 stays as { nx_unread: 'stopped' | 'error' } forever
 //   good_then_error = 1st read genuinely reads r1, every later read is nx_unread:'error' (never settles)
 //   fail_after_cmd = reads before any docker call settle fine; once a docker call has happened, every read fails (exit 4)
+//   hang_after_cmd = reads before any docker call settle fine; once a docker call has happened, every read hangs for 60s
 var FAKE_COLLECT = [
   "var fs = require('fs'), d = process.env.FAKE_DIR, a = process.argv.slice(2), mode = process.env.FAKE_MODE || 'settle';",
   "fs.appendFileSync(d + '/collect.log', JSON.stringify({ argv: a, tmpdir: process.env.TMPDIR }) + '\\n');",
@@ -39,6 +43,7 @@ var FAKE_COLLECT = [
   "if (mode === 'good_then_error') { var gb = 0; try { gb = JSON.parse(fs.readFileSync(d + '/goodbad.json', 'utf8')).n; } catch (e) {} gb++; fs.writeFileSync(d + '/goodbad.json', JSON.stringify({ n: gb })); var st2 = gb === 1 ? { r1: { applied: 1 } } : { r1: { nx_unread: 'error' } }; fs.writeFileSync(a[1] + '/xray-states.js', 'window.LIVE_STATES = ' + JSON.stringify(st2) + ';\\n'); return; }",
   "var n = 0; try { n = fs.readFileSync(d + '/docker.log', 'utf8').split('\\n').filter(Boolean).length; } catch (e) {}",
   "if (mode === 'fail_after_cmd' && n > 0) { process.stderr.write('cannot reach docker\\n'); process.exit(4); }",
+  "if (mode === 'hang_after_cmd' && n > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000);",
   "var k = {}; try { k = JSON.parse(fs.readFileSync(d + '/k.json', 'utf8')); } catch (e) {}",
   "k.reads = (k.reads || 0) + 1; if (k.n !== n) { k.n = n; k.since = 0; } k.since++;",
   "fs.writeFileSync(d + '/k.json', JSON.stringify(k));",
@@ -163,6 +168,13 @@ test('a failed command stops the run: later steps are not run', { skip: SH }, fu
   assert.match(fs.readFileSync(path.join(d, 'out', 'INCOMPLETE.txt'), 'utf8'), /stopped after 1 of 3 step/);
 });
 
+test('a command that floods more than 64MB of output is killed, not left to grow without limit', { skip: SH }, function () {
+  var d = setup(STEPS);
+  var r = capture(d, [], { FAKE_DOCKER_FLOOD: '1' });
+  assert.strictEqual(r.code, 1);
+  assert.match(r.stderr, /produced more than 64MB of output and was killed/);
+});
+
 test('a lab that cannot be read stops the run before any command', { skip: SH }, function () {
   var d = setup(STEPS);
   var r = capture(d, ['--timeout', '1'], { FAKE_MODE: 'fail' });
@@ -203,6 +215,7 @@ test('nx_unread "error" is never a settled frame, same as "timeout"', { skip: SH
   var r = capture(d, ['--timeout', '1'], { FAKE_MODE: 'unread-error' });
   assert.strictEqual(r.code, 1, r.stderr);
   assert.match(r.stderr, /NOT settled within 1s/);
+  assert.match(r.stderr, /itself unread on r1/, 'says which node is the one that never answers, not just that one does');
 });
 
 test('nx_unread "stopped" (a deliberately-down router) DOES settle - that is a real lab state, not a failure', { skip: SH }, function () {
@@ -258,6 +271,20 @@ test('SIGTERM mid-run cleans up this run\'s own work dir, with the conventional 
   var exitInfo = await new Promise(function (resolve) { child.on('close', function (code, signal) { resolve({ code: code, signal: signal }); }); });
   assert.strictEqual(exitInfo.code, 143, JSON.stringify(exitInfo));
   assert.strictEqual(fs.existsSync(work), false, 'the work dir should be removed, same as a normal stop');
+});
+
+test('SIGTERM mid-run writes INCOMPLETE.txt too, same as a run that stops on its own, once a frame is already saved', { skip: SH }, async function () {
+  var d = setup({ steps: [{ name: 'a', run: 'none' }, { name: 'b', node: 'r1', run: 'true' }] });
+  var child = cp.spawn(process.execPath, [SCRIPT, path.join(d, 'lab.clab.yml'), path.join(d, 'steps.json'), path.join(d, 'out')].concat(FAST, ['--interval', '1', '--settle', '2', '--timeout', '30']), {
+    cwd: d, env: Object.assign({}, process.env, { PATH: path.join(d, 'bin'), FAKE_DIR: d, FAKE_MODE: 'hang_after_cmd' })
+  });
+  var frame1 = path.join(d, 'out', 'frame1.json');
+  for (var i = 0; i < 100 && !fs.existsSync(frame1); i++) await new Promise(function (r) { setTimeout(r, 100); });
+  assert.ok(fs.existsSync(frame1), 'step a should have settled and saved its frame before step b starts hanging');
+  child.kill('SIGTERM');
+  var exitInfo = await new Promise(function (resolve) { child.on('close', function (code, signal) { resolve({ code: code, signal: signal }); }); });
+  assert.strictEqual(exitInfo.code, 143, JSON.stringify(exitInfo));
+  assert.match(fs.readFileSync(path.join(d, 'out', 'INCOMPLETE.txt'), 'utf8'), /stopped after 1 of 2 step/);
 });
 
 test('a --settle/--interval/--timeout combination that can never settle is refused upfront', function () {

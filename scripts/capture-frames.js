@@ -15,8 +15,9 @@
 // its own read-only commands on every node (FRR: vtysh show ...; Cisco IOS: an SSH login, terminal settings and
 // show ...). Everything is checked (steps, nodes, out-dir) before the first command runs. The collector writes into
 // a private temporary folder that is removed afterwards; nothing else is written. A step that does not settle in
-// time (--timeout, collector reads included) is saved as the last read, marked "settled": false, and the next step
-// still runs; the exit code is 1 at the end. If the lab cannot be read at all, no further step is run (exit 1).
+// time (--timeout, collector reads included) is saved as the best read seen (an earlier genuinely-read state over
+// a later one the collector could not read at all), marked "settled": false, and the next step still runs; the
+// exit code is 1 at the end. If the lab cannot be read at all, no further step is run (exit 1).
 //
 // steps.json:
 //   { "proto": "bgp",
@@ -49,7 +50,8 @@ var USAGE = 'usage: node scripts/capture-frames.js <topo.clab.yml> <steps.json> 
   '  --interval <secs>   seconds between reads while waiting for the state to settle (default: 2)\n' +
   '  --settle <n>        the same state this many reads in a row = settled (default: 3)\n' +
   '  --timeout <secs>    longest wait for one step to settle, collector reads included (default: 90);\n' +
-  '                      a step that does not settle is saved as its last read, the next step still runs,\n' +
+  '                      a step that does not settle is saved as the best read seen (an earlier genuinely-read\n' +
+  '                      state over a later one that could not be read at all), the next step still runs,\n' +
   '                      and the exit code is 1 at the end\n' +
   '  --min-wait <secs>   wait after a step\'s command before the first read (default: 3; a step\'s "wait" wins)\n' +
   '  --collector <cmd>   collector command, run as <cmd> <topo> <dir> <proto> --exclude-mgmt\n' +
@@ -169,6 +171,10 @@ function stateKey(v) {
 // and must be capturable as settled, not treated as a failure forever.
 var UNREAD_ALWAYS_FAILS = ['timeout', 'error'];
 function hasTimeout(v) { return Object.keys(v).some(function (n) { return v[n] && UNREAD_ALWAYS_FAILS.indexOf(v[n].nx_unread) >= 0; }); }
+// which node(s), by name, are the reason a read is never treated as settled - some of these (an SSH login the
+// node itself refuses, an answer so large the collector gives up on it) never clear up no matter how long this
+// waits, so a frame that ends up saved still carrying one of these says which node, not just that one does.
+function unreadNodes(v) { return Object.keys(v).filter(function (n) { return v[n] && UNREAD_ALWAYS_FAILS.indexOf(v[n].nx_unread) >= 0; }); }
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
@@ -179,24 +185,47 @@ function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 var GROUP_KILL = process.platform !== 'win32';
 // the work dir of the run currently in flight, and the one child process currently running (collector or docker
 // exec) - both null between steps. A SIGINT/SIGTERM/SIGHUP handler uses these to clean up exactly what this run
-// itself started, the same thing the normal finally{} path already does when nothing interrupts it.
-var currentWork = null, currentChild = null;
+// itself started, the same thing the normal finally{} path already does when nothing interrupts it. currentRun
+// (also null between steps) lets that same handler leave an INCOMPLETE.txt behind, the same as a run that stops
+// on its own, when a signal is what ends a run that had already saved at least one frame of its own.
+var currentWork = null, currentChild = null, currentRun = null;
+
+// shared with the normal end-of-run path below: a run that stops partway, by either route, leaves the same marker
+function writeIncomplete(outDir, incompleteFile, done, total) {
+  try {
+    fs.writeFileSync(incompleteFile,
+      'this run stopped after ' + done + ' of ' + total + ' step(s) (see the log above); a frame' +
+      ' file numbered higher than ' + done + ' here, if any, is left over from an earlier --force run and is not part of this one\n');
+  } catch (e) { /* best effort */ }
+}
+
+// execFile (what this used before it needed to kill a whole process group) refused past this much stdout+stderr
+// each; moving to spawn + manual buffering dropped that cap by accident - a runaway command would otherwise be
+// free to fill memory instead of being killed the same way a hung one already is.
+var MAX_OUTPUT = 64 * 1024 * 1024;
 
 function run(cmd, args, opts) {
   opts = opts || {};
   return new Promise(function (resolve) {
     var child = cp.spawn(cmd, args, { env: opts.env, detached: GROUP_KILL });
     currentChild = child;
-    var killed = false, timer = null, out = [], err = [];
-    if (opts.timeout) {
-      timer = setTimeout(function () {
-        killed = true;
-        var sig = opts.killSignal || 'SIGTERM';
-        try { GROUP_KILL ? process.kill(-child.pid, sig) : child.kill(sig); } catch (e) { /* already gone */ }
-      }, opts.timeout);
+    var killed = false, overflow = false, timer = null, out = [], err = [], outBytes = 0, errBytes = 0;
+    function killNow(sig) {
+      try { GROUP_KILL ? process.kill(-child.pid, sig) : child.kill(sig); } catch (e) { /* already gone */ }
     }
-    child.stdout.on('data', function (c) { out.push(c); });
-    child.stderr.on('data', function (c) { err.push(c); });
+    if (opts.timeout) {
+      timer = setTimeout(function () { killed = true; killNow(opts.killSignal || 'SIGTERM'); }, opts.timeout);
+    }
+    child.stdout.on('data', function (c) {
+      if (overflow) return;
+      outBytes += c.length;
+      if (outBytes > MAX_OUTPUT) { overflow = true; killNow('SIGKILL'); } else out.push(c);
+    });
+    child.stderr.on('data', function (c) {
+      if (overflow) return;
+      errBytes += c.length;
+      if (errBytes > MAX_OUTPUT) { overflow = true; killNow('SIGKILL'); } else err.push(c);
+    });
     child.on('error', function (e) {
       if (timer) clearTimeout(timer);
       if (currentChild === child) currentChild = null;
@@ -208,7 +237,7 @@ function run(cmd, args, opts) {
     child.on('close', function (code, signal) {
       if (timer) clearTimeout(timer);
       if (currentChild === child) currentChild = null;
-      resolve({ code: signal ? 1 : code, killed: killed, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') });
+      resolve({ code: signal ? 1 : code, killed: killed, overflow: overflow, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') });
     });
   });
 }
@@ -219,6 +248,7 @@ function run(cmd, args, opts) {
 var SIGNAL_EXIT_CODE = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
 function cleanupAndExit(signal) {
   if (currentChild) { try { GROUP_KILL ? process.kill(-currentChild.pid, 'SIGKILL') : currentChild.kill('SIGKILL'); } catch (e) { /* already gone */ } }
+  if (currentRun && currentRun.captions.length) writeIncomplete(currentRun.outDir, currentRun.incompleteFile, currentRun.captions.length, currentRun.stepsTotal);
   if (currentWork) { try { fs.rmSync(currentWork, { recursive: true, force: true }); } catch (e) { /* best effort */ } }
   process.exit(SIGNAL_EXIT_CODE[signal] || 1);
 }
@@ -249,6 +279,7 @@ async function readLab(o, topo, work, proto, deadline) {
   // one collector round may take up to 120 s, but never past the step's --timeout
   var left = deadline ? Math.max(1000, Math.min(120000, deadline - Date.now())) : 120000;
   var r = await run(c.cmd, c.args, { env: env, timeout: left, killSignal: 'SIGKILL' });
+  if (r.overflow) return { error: 'collector produced more than ' + (MAX_OUTPUT / (1024 * 1024)) + 'MB of output and was killed (its own output, not necessarily the lab, is the problem)' };
   if (r.killed) return { error: 'collector gave no answer within ' + Math.round(left / 1000) + 's (raise --timeout if one read normally takes this long - this is not necessarily a broken lab)' };
   if (r.code !== 0) return { error: 'collector exited ' + r.code + (r.stderr.trim() ? ': ' + r.stderr.trim().split('\n').pop() : '') };
   try {
@@ -277,7 +308,7 @@ async function waitSettled(o, topo, work, proto, settle) {
       // on timeout, a read carrying nx_unread (timeout/error) is never preferred over an earlier read that
       // genuinely read the lab - it would otherwise save as "the last read" an answer that is itself broken
       if (lastGood) return { states: lastGood, settled: false, reads: reads };
-      return last ? { states: last, settled: false, reads: reads, unreadInLast: true } : { error: lastErr || 'no read' };
+      return last ? { states: last, settled: false, reads: reads, unreadInLast: true, unreadNodes: unreadNodes(last) } : { error: lastErr || 'no read' };
     }
     await sleep(o.interval * 1000);
   }
@@ -346,6 +377,7 @@ async function main() {
   }
   var work = makeWorkDir(), captions = [], unsettled = 0, code = 0, stoppedEarly = false, uncapturedChange = false;
   currentWork = work;   // so a SIGINT/SIGTERM/SIGHUP in the middle of this run can still find it to remove
+  currentRun = { outDir: outDir, incompleteFile: incompleteFile, captions: captions, stepsTotal: s.steps.length };
   try {
     for (var i = 0; i < s.steps.length; i++) {
       var st = s.steps[i], name = 'frame' + (i + 1) + '.json';
@@ -357,7 +389,7 @@ async function main() {
           // (a non-zero exit, or the 120s kill) means the command was already running against the node, so the
           // lab may already differ from its last captured frame even though this step's own frame never got saved.
           var reachedNode = !r.err;
-          log('!! the command ' + (r.killed ? 'took longer than 120s and was killed' : 'failed on ' + st.node + ' (exit ' + r.code + ')' + (r.stderr.trim() ? ': ' + r.stderr.trim() : '')) +
+          log('!! the command ' + (r.overflow ? 'produced more than ' + (MAX_OUTPUT / (1024 * 1024)) + 'MB of output and was killed' : r.killed ? 'took longer than 120s and was killed' : 'failed on ' + st.node + ' (exit ' + r.code + ')' + (r.stderr.trim() ? ': ' + r.stderr.trim() : '')) +
             ' - stopping, no further step is run' + (reachedNode ? ' (the lab may already have changed - the command reached ' + st.node + ')' : ''));
           code = 1; stoppedEarly = true; uncapturedChange = reachedNode; break;
         }
@@ -379,11 +411,11 @@ async function main() {
       if (w.unreadInLast) caption.unreadInLast = true;   // every read seen carried nx_unread - no better one to prefer
       captions.push(caption);
       if (!w.settled) unsettled++;
-      log('   ' + name + (w.settled ? ' settled' : ' NOT settled within ' + o.timeout + 's (saved the last read; going on with the next step, exit 1 at the end)') + ' after ' + w.reads + ' read(s)');
+      log('   ' + name + (w.settled ? ' settled' : ' NOT settled within ' + o.timeout + 's (saved the best read seen' + (w.unreadInLast ? ', itself unread on ' + w.unreadNodes.join(', ') : '') + '; going on with the next step, exit 1 at the end)') + ' after ' + w.reads + ' read(s)');
     }
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
-    currentWork = null;
+    currentWork = null; currentRun = null;
   }
   if (captions.length) {
     // --force: only now (a frame of this run's own is actually on disk) remove the previous run's leftovers -
@@ -411,11 +443,7 @@ async function main() {
   if (stoppedEarly && captions.length) {
     // additive to captions.json, never replacing it (a viewer that reads captions.json as a plain array is
     // unaffected); only written when a run stops short, so an older or already-complete out-dir never gets one
-    try {
-      fs.writeFileSync(incompleteFile,
-        'this run stopped after ' + captions.length + ' of ' + s.steps.length + ' step(s) (see the log above); a frame' +
-        ' file numbered higher than ' + captions.length + ' here, if any, is left over from an earlier --force run and is not part of this one\n');
-    } catch (e) { /* best effort */ }
+    writeIncomplete(outDir, incompleteFile, captions.length, s.steps.length);
   }
   if (o.walkthrough && captions.length) {
     var walkthroughFile = path.join(outDir, 'walkthrough.json');
