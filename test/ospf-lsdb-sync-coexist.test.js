@@ -3,9 +3,9 @@
 // whenever a node has both ospf_configured and bgp_configured - see ui/view.js:101 - not a rare case) had
 // its OWN "LSDB: SYNCHRONIZED/SYNCING" line, built from a single scalar (ospf_neighbor_full /
 // ospf_neighbor_state) and never updated when _xrayOspfLsdbSync was added for the plain-OSPF panel
-// (_xrayOspfRtSummaryLines). Same gap, same fix, reused here (12-27, worker5 review of 16cdee8: every
-// demo/test fixture that reaches this panel today has exactly one OSPF neighbor, already Full, so the gap
-// never showed a wrong answer in practice - that does not make it dead code, see F_前後の一覧.md note).
+// (_xrayOspfRtSummaryLines). Same gap, same fix, reused here: every demo/test fixture that reaches this
+// panel today has exactly one OSPF neighbor, already Full, so the gap never showed a wrong answer in
+// practice - that does not make it dead code.
 // Run: node --test        (from the repo root; Node >= 18, no dependencies)
 const test = require('node:test');
 const assert = require('node:assert/strict');

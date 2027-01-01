@@ -1,8 +1,8 @@
 // why-path-ecmp-note.test.js — `why` and `why_path` (scripts/xray-query.js) name the step that made one ECMP path the
 // representative (e.g. "Older Path"), same as before; on an ECMP group (2+ paths FRR marked multipath) that step only
 // picked the representative, not which paths carry traffic - the BGP Table / node-panel already say so, but why()/
-// whyPath() only carried candidates[].multipath with no sentence (worker5, 12-27, Josh's ask on n:54(1) ECMP:
-// real spineleaf_nx_w5/brk_12160531/snap_1797366704.json leaf1 -> 10.0.1.4/32 read exactly this way before the fix).
+// whyPath() only carried candidates[].multipath with no sentence (confirmed against a real spine-leaf capture with a
+// genuine ECMP destination, which read exactly this way before the fix).
 // Run: node --test        (from the repo root; Node >= 18, no dependencies)
 'use strict';
 var test = require('node:test');
