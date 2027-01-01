@@ -3332,11 +3332,12 @@ function _xrayOspfNbrSummaryPushList(lines, s, allowEmpty, legacyAssume) {
     return;
   }
   var _ord = ["?", "Down", "Attempt", "Init", "2-Way", "ExStart", "Exchange", "Loading", "Full"];
-  var _ok = 0, _full = 0, _worst = null, _worstRole = "";
+  var _ok = 0, _full = 0, _bad = 0, _worst = null, _worstRole = "";
   L.forEach(function (_n) {
     var _st = _n.full ? "Full" : _xrayOspfNbrWord(_n.state);
     if (_st === "Full") _full++;
-    if (_xrayOspfNbrOk(_n, s)) _ok++;
+    var _sync = _xrayOspfNbrSyncState(_n, s);
+    if (_sync === "synced") _ok++; else if (_sync === "bad") _bad++;   /* nx_lsdb_own_role: "unknown" is neither - not ok, but not a confirmed problem either */
     var _i = _ord.indexOf(_st); if (_i < 0) _i = 0;
     var _w = _worst === null ? 99 : _ord.indexOf(_worst); if (_w < 0) _w = 0;
     if (_i < _w) { _worst = _st; _worstRole = _n.role || ""; }
@@ -3344,6 +3345,10 @@ function _xrayOspfNbrSummaryPushList(lines, s, allowEmpty, legacyAssume) {
   var _txt;
   if (L.length === 1) _txt = _xrayOspfNbrSpan(_worst, _worstRole);
   else if (_ok === L.length) _txt = _xrayOspfNbrSpan(_worst, _worstRole);   /* nx_ospf_word_color_is_line_color */
+  /* nx_lsdb_own_role (12-29): no neighbor is a CONFIRMED problem, only unconfirmed (own role not known) - the
+     "(n/m Full)" count would read as a fault ("0 are healthy"); say "?" instead, the same mark the LSDB line
+     already uses for this exact situation, not a new form of words. */
+  else if (_bad === 0) _txt = _xrayOspfNbrSpan(_worst, _worstRole) + ' <span style="color:#888">(?)</span>';
   else _txt = _xrayOspfNbrSpan(_worst, _worstRole) + ' <span style="color:#aef5b0">(' + _full + "/" + L.length + " Full)</span>";
   lines.push({ text: "> Neighbor: " + _txt });
 }

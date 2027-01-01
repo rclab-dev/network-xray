@@ -106,12 +106,33 @@ test('the summary line "Neighbor: 2-Way" between DROthers, OWN role also confirm
 // fix, _xrayOspfNbrOk only looked at the peer's role, so this exact input (same 2 neighbors as the test
 // above, minus ospf_ifaces) said "no problem" here while the LSDB line (same input) said "?" - 2 lines
 // disagreeing about the same neighbor on the same screen.
-test('the summary line "Neighbor: 2-Way" with OWN role NOT reported at all: the "(n/m Full)" tail appears (cannot confirm the steady state - matches the LSDB line\'s "?")', function () {
+// nx_lsdb_own_role_tail_wording (12-29, 2nd pass): when NO neighbor is a confirmed problem (only unconfirmed -
+// own role not known), the tail says "(?)" - the LSDB line's own mark for this - not a Full-count ("0/2 Full"
+// could be misread as "0 of 2 are healthy", a real fault, which this is not).
+test('the summary line "Neighbor: 2-Way" with OWN role NOT reported at all: the tail is "(?)" (unconfirmed, the LSDB line\'s own mark - not a Full count, which would read as a fault)', function () {
   var lines = [];
   ctx._xrayOspfNbrSummaryPushList(lines, { ospf_configured: true, ospf_active_on_interface: true,
     ospf_neighbors: [{ router_id: "2.2.2.2", state: "2-Way", role: "DROther", iface: "eth1", full: false }, { router_id: "3.3.3.3", state: "2-Way", role: "DROther", iface: "eth2", full: false }] }, false, false);
   assert.strictEqual(lines.length, 1, JSON.stringify(lines));
+  assert.ok(lines[0].text.indexOf("(?)") > 0 && lines[0].text.indexOf("Full)") < 0, lines[0].text);
+});
+
+test('the summary line "Neighbor:" with a CONFIRMED problem (one Full, one genuinely stuck at ExStart): the "(n/m Full)" tail is unchanged, not "(?)"', function () {
+  var lines = [];
+  ctx._xrayOspfNbrSummaryPushList(lines, { ospf_configured: true, ospf_active_on_interface: true,
+    ospf_neighbors: [{ router_id: "1.1.1.1", state: "Full", role: "DR", full: true }, { router_id: "4.4.4.4", state: "ExStart", role: "DROther", full: false }] }, false, false);
+  assert.strictEqual(lines.length, 1, JSON.stringify(lines));
+  assert.ok(lines[0].text.indexOf("(1/2 Full)") > 0, lines[0].text);
+  assert.ok(lines[0].text.indexOf("(?)") < 0, lines[0].text);
+});
+
+test('the summary line "Neighbor:" with a mix of one CONFIRMED problem and one UNCONFIRMED: the "(n/m Full)" tail wins (a confirmed fault outranks "unconfirmed", same priority the LSDB line uses)', function () {
+  var lines = [];
+  ctx._xrayOspfNbrSummaryPushList(lines, { ospf_configured: true, ospf_active_on_interface: true,
+    ospf_neighbors: [{ router_id: "4.4.4.4", state: "ExStart", role: "DROther", full: false }, { router_id: "2.2.2.2", state: "2-Way", role: "DROther", iface: "eth1", full: false }] }, false, false);
+  assert.strictEqual(lines.length, 1, JSON.stringify(lines));
   assert.ok(lines[0].text.indexOf("(0/2 Full)") > 0, lines[0].text);
+  assert.ok(lines[0].text.indexOf("(?)") < 0, lines[0].text);
 });
 
 // one single-link router facing r2 on eth1
