@@ -21,9 +21,16 @@
     // start row (IP + V + AS) has no Up/Down token yet, fold in the following line(s) until it does,
     // stopping at the next neighbor. Robust to column shifts / prompt / never / Active. (tested)
     var raw = (text || '').split(/\r?\n/);
-    var out = { localAs: null, routerId: null, neighbors: [] };
+    var out = { localAs: null, routerId: null, neighbors: [], vrfNames: [] };
     var mAs = (text || '').match(/local AS(?: number)?\s+(\d+)/i); if (mAs) out.localAs = mAs[1];
     var mRid = (text || '').match(/(?:router identifier|local router ID is)\s+([0-9.]+)/i); if (mRid) out.routerId = mRid[1];
+    // nx_bgp_multi_vrf_paste: `show bgp vrf all summary` repeats this same header line once per VRF
+    // instance ("... VRF default vrf-id 0", then "... VRF CUSTOMER-RED vrf-id 2", ...) — this parser has
+    // no VRF tracking (which neighbor is in which VRF isn't recorded), so it can't tell them apart; it
+    // only counts how many DISTINCT VRF names appear, so build() can tell a single-VRF paste (unchanged)
+    // from a multi-VRF one (same name in 2 VRFs must not merge into 1 box — see build()).
+    var mVrf, vrfRe = /VRF\s+(\S+)\s+vrf-id/g, seenVrf = {};
+    while ((mVrf = vrfRe.exec(text || ''))) { if (!seenVrf[mVrf[1]]) { seenVrf[mVrf[1]] = true; out.vrfNames.push(mVrf[1]); } }
     var ipRe = /^\d{1,3}(?:\.\d{1,3}){3}$/;
     // "name(X)" — FRR's `bgp default show-hostname` prefixes a resolved neighbor with its name; X is
     // either our local interface (unnumbered, e.g. "spine1(eth1)") or the neighbor's own IP (numbered,
@@ -203,6 +210,26 @@
         pfxRcvd: n.pfxRcvd, state: n.state, iface: iface, selfIp: selfIp, subnet: subnet });
       ifaceByPeer[name] = iface;
     });
+
+    // nx_bgp_multi_vrf_paste: this parser can't tell which VRF each peer is in (see parseSummary above),
+    // so when 2+ VRFs are in the paste, the safest thing is to stop the per-name merge below from running
+    // at all — a repeated name might be the SAME device (one VRF, several sessions — the case the merge
+    // was built for) or 2 DIFFERENT devices that just happen to share a name across VRFs (VRF-lite etc.),
+    // and silently merging the latter turns a live session into a misreported "NOT established" (worker1's
+    // 査読, 2026-12-27). Renaming every repeat here — before dedupedPeerNodes/peerNameCount/
+    // establishedByName are built below — makes all of them key off a unique name per session, so a 2+
+    // VRF paste behaves exactly like it did before the per-name merge existed (every session its own box).
+    // A single-VRF paste (named or not) takes vrfNames.length <= 1 and is completely unaffected.
+    // Full per-VRF grouping (which peer is in which VRF) is out of scope — not attempted here.
+    if (sum.vrfNames.length >= 2) {
+      var vrfSeenName = {};
+      peers.forEach(function (p) {
+        vrfSeenName[p.name] = (vrfSeenName[p.name] || 0) + 1;
+        if (vrfSeenName[p.name] > 1) p.name = p.name + '-' + vrfSeenName[p.name];
+      });
+      estimates.push('this paste has ' + sum.vrfNames.length + ' VRFs (' + sum.vrfNames.join(', ') +
+        ') — paste one VRF at a time for an accurate picture; same-named neighbors across different VRFs are shown as separate boxes here, not merged');
+    }
 
     // learned best routes whose next-hop is a known peer → these are what self installs via BGP.
     var bestByPeer = {};   // peer.name -> first best route via it
@@ -488,5 +515,38 @@
     echecks.forEach(function (c) { console.log('  ' + c); });
     var epass = echecks.filter(function (c) { return c.indexOf('PASS') === 0; }).length;
     console.log('SUMMARY: ' + epass + '/' + echecks.length + ' PASS');
+
+    // nx_bgp_multi_vrf_paste self-test (worker1's 査読, 2026-12-27): a `show bgp vrf all summary`-style
+    // paste with 2+ VRFs must not let a same-named peer in a DIFFERENT VRF drag down (or merge with) one
+    // that is actually Established in its own VRF; a single VRF (named or not) must be unaffected.
+    function vsumTop(rid, as, vrfName, vrfId) {
+      return 'IPv4 Unicast Summary:\nBGP router identifier ' + rid + ', local AS number ' + as + ' VRF ' + vrfName + ' vrf-id ' + vrfId + '\nBGP table version 3\n\n' + H + '\n';
+    }
+    var vchecks = [];
+    function vck(name, cond) { vchecks.push((cond ? 'PASS' : 'FAIL') + '  ' + name); }
+
+    // (a) 2 VRFs, same peer name ("core1"), one VRF's session up and the other's down.
+    var vsum = vsumTop('10.9.9.1', 65010, 'CUSTOMER-RED', 1) + sumRow('core1(eth1)', 65020) +
+      '\n' + vsumTop('10.9.9.1', 65010, 'CUSTOMER-BLUE', 2) + sumRow('core1(eth2)', 65020, 'Active');
+    var vr = build(vsum, tblTop, 'me');
+    vck('2 VRFs, same peer name, one down: NOT collapsed into 1 box (2 distinct "core1" nodes)', vr.config.nodes.filter(function (n) { return n.id.indexOf('core1') === 0; }).length === 2);
+    vck('2 VRFs: the Established session is not dragged down by the other VRF\'s down session', vr.state.core1_established === true);
+    vck('2 VRFs: no false "one box, NOT established" merge note', !vr.estimates.some(function (e) { return e.indexOf('shown as NOT established because at least one session is down') >= 0; }));
+    vck('2 VRFs: exactly one "paste one VRF at a time" note', vr.estimates.filter(function (e) { return e.indexOf('paste one VRF at a time') >= 0; }).length === 1);
+
+    // (b) regression — a SINGLE named VRF (not "default") with 2 sessions to 1 peer still merges, same as before.
+    var vsumNamed = vsumTop('10.9.9.1', 65010, 'CUSTOMER-RED', 1) + sumRow('core1(eth1)', 65020) + sumRow('core1(eth2)', 65020, 'Active');
+    var vr2 = build(vsumNamed, tblTop, 'me');
+    vck('1 named VRF, 2 sessions to 1 peer: still merged into 1 box (no regression)', vr2.config.nodes.map(function (n) { return n.id; }).join(',') === 'core1,me');
+    vck('1 named VRF, one session down: still the "NOT established, one box" note (unchanged behavior)', vr2.state.core1_established === false && vr2.estimates.some(function (e) { return e.indexOf('shown as NOT established because at least one session is down') >= 0; }));
+    vck('1 named VRF: no "paste one VRF at a time" note (only 1 VRF present)', !vr2.estimates.some(function (e) { return e.indexOf('paste one VRF at a time') >= 0; }));
+
+    // (c) regression — an unnamed ("VRF default") single-VRF paste is unaffected (same as r2 above).
+    vck('VRF default (1 VRF), 2 sessions to 1 peer: still merged into 1 box (no regression)', r2.config.nodes.map(function (n) { return n.id; }).join(',') === 'core1,me' && !r2.estimates.some(function (e) { return e.indexOf('paste one VRF at a time') >= 0; }));
+
+    console.log('bgp-parse self-test (multi-VRF paste collision — worker1 査読 2026-12-27):');
+    vchecks.forEach(function (c) { console.log('  ' + c); });
+    var vpass = vchecks.filter(function (c) { return c.indexOf('PASS') === 0; }).length;
+    console.log('SUMMARY: ' + vpass + '/' + vchecks.length + ' PASS');
   }
 })();
