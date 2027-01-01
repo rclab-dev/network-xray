@@ -59,7 +59,9 @@ var USAGE = 'usage: node scripts/capture-frames.js <topo.clab.yml> <steps.json> 
   '  --title <text>      the draft\'s title (a "title" in the steps file wins; default: the lab\'s name, or for a\n' +
   '                      netlab lab the name of the folder its clab.yml is in)\n' +
   '  --dry-run           check everything and print the commands, run nothing\n' +
-  '  -h, --help          show this help';
+  '  -h, --help          show this help\n' +
+  '  note: a step\'s "run" command is expected to finish and exit before the next read; this tool does not\n' +
+  '        detect or clean up anything it leaves running in the background (e.g. a backgrounded process)';
 var HINT = "Try 'node scripts/" + ME + " --help'.";
 
 function die(msg, code) { process.stderr.write(ME + ': ' + msg + '\n'); process.exit(code == null ? 2 : code); }
