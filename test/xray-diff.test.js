@@ -79,6 +79,28 @@ test('a next hop now resolved through the management network (B06, real FRR 10.7
   assert.ok(kinds(d).slice(1).every(function (k) { return k === 'best_path_changed'; }), kinds(d).join(','));
 });
 
+test('a best path lost to dampening of that same path: the reason says route dampening', function () {
+  var a = { r1: { bgp_routes: [{ prefix: '203.0.113.1/32', next_hop: '10.0.12.2', best: true, status: '*>' }] } };
+  var b = { r1: { bgp_routes: [{ prefix: '203.0.113.1/32', next_hop: '10.0.12.2', valid: false, damped: true, status: '  ' }] } };
+  var d = xd.diffStates(a, b);
+  var c = d.changes.filter(function (x) { return x.kind === 'best_path_changed'; })[0];
+  assert.deepStrictEqual([c.before, c.after, c.reason], ['via 10.0.12.2', 'no best path', 'route dampening']);
+});
+
+test('a best path lost to something else, while a DIFFERENT path for the same prefix was already (and still is) damped: no dampening reason borrowed from the unrelated path', function () {
+  var a = { r1: { bgp_routes: [
+    { prefix: '203.0.113.1/32', next_hop: '10.0.12.2', best: true, status: '*>' },           // A: the best path, about to be lost
+    { prefix: '203.0.113.1/32', next_hop: '10.0.13.3', valid: false, damped: true, status: '  ' }   // B: unrelated, already damped before and after
+  ] } };
+  var b = { r1: { bgp_routes: [
+    { prefix: '203.0.113.1/32', next_hop: '10.0.13.3', valid: false, damped: true, status: '  ' }   // A withdrawn entirely; B unchanged, still damped
+  ] } };
+  var d = xd.diffStates(a, b);
+  var c = d.changes.filter(function (x) { return x.kind === 'best_path_changed'; })[0];
+  assert.deepStrictEqual([c.before, c.after], ['via 10.0.12.2', 'no best path']);
+  assert.ok(!c.reason, 'A (the lost best path) was never damped - B being damped is unrelated and must not be read as the reason: ' + JSON.stringify(c));
+});
+
 test('ECMP: one of two next hops gone is a change (every next hop is compared, not only the first)', function () {
   var row = function (nhs) { return { prefix: '10.9.9.0/24', protocol: 'ospf', selected: true, next_hop: nhs[0].ip, out_iface: nhs[0].iface, nexthops: nhs }; };
   var a = { r1: { routing_table: [row([{ ip: '10.0.12.2', iface: 'eth1' }, { ip: '10.0.13.3', iface: 'eth2' }])] } };

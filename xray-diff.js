@@ -193,17 +193,20 @@
       // BGP best paths
       function bests(st) {
         var o = Object.create(null);
-        arr(st.bgp_routes).forEach(function (r) { if (r && (r.best === true || /^\*\s*>/.test(str(r.status)))) o[bgpKey(r)] = { via: str(r.next_hop), reason: r.reason || r.sel_reason || null }; });
+        arr(st.bgp_routes).forEach(function (r) { if (r && (r.best === true || /^\*\s*>/.test(str(r.status)))) o[bgpKey(r)] = { via: str(r.next_hop), as_path: str(r.as_path), reason: r.reason || r.sel_reason || null }; });
         return o;
       }
       var bb = both('bgp_routes') ? bests(B) : {}, ba = has(B, 'bgp_routes') && has(A, 'bgp_routes') ? bests(A) : {};
       Object.keys(bb).concat(Object.keys(ba)).filter(function (k, i, l) { return l.indexOf(k) === i; }).sort().forEach(function (k) {
         var b = bb[k], a = ba[k];
         if (b && a && b.via === a.via) return;
-        // a best path lost with none taking its place, where the "after" side's own route for this prefix is
-        // damped, is route dampening withholding it - not a reachability loss; say so the same way a device
-        // selectionReason is said (the FROM column / page line both already read c.reason)
-        var dampedNow = !a && arr(A.bgp_routes).some(function (r) { return r && bgpKey(r) === k && r.damped; });
+        // a best path lost with none taking its place is route dampening withholding it, not a reachability
+        // loss - but only when the SAME path (same next hop, and as_path when the before side had one) is the
+        // one now damped; some other path for this prefix being damped (independently, before and after) must
+        // not borrow this reason
+        var dampedNow = !a && b && arr(A.bgp_routes).some(function (r) {
+          return r && r.damped && bgpKey(r) === k && str(r.next_hop) === b.via && (!b.as_path || str(r.as_path) === b.as_path);
+        });
         add('best_path_changed', n, k, b ? 'via ' + b.via : 'no best path', a ? 'via ' + a.via : 'no best path',
           a && a.reason ? { reason: a.reason } : (dampedNow ? { reason: 'route dampening' } : null));
       });
