@@ -156,6 +156,19 @@ does not guess. If a router answers but the page stays empty, the steps in
 
 ## Security
 
+### Does it send my router configs to a server or an AI?
+
+Not by itself. network-xray has no telemetry, no analytics and no account. It reads the routers and shows the result
+on the machine where you started it; the paste pages run in your browser and upload nothing. That machine is not
+always the one in front of you — if you opened the page to another interface, or started it on GitHub Codespaces,
+"your browser" is wherever you reached that page from. See the next question, **How do I keep the page to my own
+machine?**
+
+The exception is one you set up yourself: if you connect an AI assistant through the [MCP server](mcp.md), or instead
+run a script such as `scripts/xray-query.js` and show an AI assistant its output, that assistant gets the result, and a
+hosted model receives it outside your network. If your rules do not allow that, do not connect or run one that way, or
+use a local model ([local.md](local.md)). Every connection network-xray itself makes is listed in [network.md](network.md).
+
 ### Does the page have a login?
 
 No. Anyone who can reach the port can see the lab's state. `xray.sh` listens on `127.0.0.1` (this machine) by default;
