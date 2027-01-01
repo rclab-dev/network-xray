@@ -23,6 +23,8 @@
   var _lastConfig = null; // last rendered config (so openDeepDiveFor can re-target the cylinder)
   var _bgpSelPrefix = null; // per-prefix Best-Path Decision: which prefix's decision is expanded (accordion)
   var _bgpSelTgt = null;    // DeepDive target the selection belongs to (reset selection when target changes)
+  var _topoHost = null;     // last renderTopology() container (so _fitHoloPanel can re-measure it)
+  var _holoResizeWired = false; // window 'resize' listener for _fitHoloPanel, wired once
 
   function _need(name) {
     if (typeof window[name] !== 'function') {
@@ -757,6 +759,108 @@
     openDeepDive();
   }
 
+  // nx_holo_panel_dodge: the [[Process]] panel (#xray-holo-panel) sits at a fixed spot (its page's own
+  // CSS: top-right on the paste/gallery pages via #demo-wrap, top-left by default elsewhere) - that only
+  // holds when the diagram stays narrow enough to clear it. A long link label, more neighbors, or a
+  // narrow viewport alone can grow or shift a node box into it. Rather than guess a safe width or label
+  // length in advance, re-measure the real boxes after every render/state update and on every resize,
+  // and move the panel below the diagram (centered) whenever it would actually overlap - the fixed spot
+  // only when it does not, and also the fixed spot when the diagram's own container cannot actually show
+  // the panel once moved (see nx_holo_panel_revert_if_clipped below). One shared place for every page
+  // that renders a topology through this facade (was duplicated per-page in frr-paste.html before
+  // v1.9.7).
+  // nx_holo_panel_inline_important: the move is applied as inline styles with 'important' priority, not
+  // through a CSS class + rule - a page's own positioning rule (e.g. `#demo-wrap .xray-holo-panel{top:
+  // 12px!important;right:14px!important;left:auto!important}`) is itself !important, and beats a class
+  // rule on specificity alone (an ID beats any number of classes, !important or not) - checked: with a
+  // class-based rule instead, the class got added but the panel visually stayed put. An inline
+  // !important declaration always wins over any stylesheet rule regardless of specificity, so this is
+  // the one way to move it that works on every page no matter what positioning CSS it ships with. The
+  // 'holo-below' class is still added/removed as a plain marker (tests/future CSS can still key off it).
+  function _fitHoloPanel() {
+    var panel = document.getElementById('xray-holo-panel');
+    var topoHost = _topoHost;
+    if (!panel || !topoHost) return;
+    // nx_holo_panel_freeze_measure: .xray-holo-panel carries `transition:all 0.5s` - toggling the class
+    // and reading getBoundingClientRect() right after can return a position mid-transition instead of
+    // where the panel will actually rest, both on the first render and on a later resize (e.g. rotating
+    // a phone). Freeze the transition while measuring and deciding, then restore it so the real move
+    // still animates for the reader.
+    var prevTransition = panel.style.getPropertyValue('transition');
+    panel.style.setProperty('transition', 'none');
+    panel.classList.remove('holo-below');
+    ['top', 'right', 'left', 'transform', 'max-width'].forEach(function (p) { panel.style.removeProperty(p); });
+    // nx_holo_panel_clear_frame_first: also drop any extra room a previous call added below the topo
+    // host before measuring the boxes - on a later resize/state update, measuring while that room is
+    // still there would read stale geometry instead of the diagram's real, current one.
+    var spacer = document.getElementById('xray-holo-spacer');
+    if (spacer) spacer.style.height = '0px';
+    void panel.offsetHeight;   // flush layout so the next read reflects settled, non-animating geometry
+    var panelRect = panel.getBoundingClientRect();
+    // nx_holo_panel_all_boxes: check every node box, not just the last one in DOM order - a narrower
+    // viewport can stack or reorder boxes so the last one in markup is not the lowest-hanging one.
+    var boxes = topoHost.querySelectorAll('.topo-box');
+    var overlaps = false, maxBottom = null;
+    for (var i = 0; i < boxes.length; i++) {
+      var r = boxes[i].getBoundingClientRect();
+      if (maxBottom == null || r.bottom > maxBottom) maxBottom = r.bottom;
+      if (!(r.right <= panelRect.left || r.left >= panelRect.right || r.bottom <= panelRect.top || r.top >= panelRect.bottom)) overlaps = true;
+    }
+    if (overlaps && maxBottom != null) {
+      var parent = panel.offsetParent || topoHost;
+      var parentRect = parent.getBoundingClientRect();
+      var newTop = Math.round(maxBottom - parentRect.top + 14);
+      panel.classList.add('holo-below');
+      panel.style.setProperty('top', newTop + 'px', 'important');
+      panel.style.setProperty('right', 'auto', 'important');
+      panel.style.setProperty('left', '50%', 'important');
+      panel.style.setProperty('transform', 'translateX(-50%)', 'important');
+      panel.style.setProperty('max-width', '92%', 'important');
+      void panel.offsetHeight;   // panel's box now reflects its (still frozen) below-the-diagram size
+      var panelH = panel.getBoundingClientRect().height;
+      // nx_holo_panel_grow_frame: moving the panel below the diagram can push it past the bottom of its
+      // own container, overlapping whatever comes after it on the page - add room for it below. The
+      // topo host commonly centers its own content, so growing the host itself (min-height, padding, or
+      // its own align-items) would recentre the diagram *lower* inside the taller box - pushing the same
+      // boxes right back down into the panel, and shifting link lines/labels off their boxes' centers
+      // along the way (they are centered the same way). A plain sibling spacer, placed after the topo
+      // host and outside its flexbox, adds the room in normal document flow without touching the host's
+      // own box or alignment at all, so the diagram (boxes, lines, labels) stays exactly as it was.
+      if (!spacer) {
+        spacer = document.createElement('div');
+        spacer.id = 'xray-holo-spacer';
+        spacer.style.width = '100%';
+        topoHost.parentNode.insertBefore(spacer, topoHost.nextSibling);
+      }
+      var neededTotal = newTop + panelH + 14;
+      spacer.style.height = Math.max(0, Math.round(neededTotal - topoHost.getBoundingClientRect().height)) + 'px';
+      // nx_holo_panel_revert_if_clipped (v1.9.7): the spacer only adds room in normal document flow - if
+      // some ancestor between the panel and the page clips its own content (a fixed height, or anything
+      // not tall enough, with overflow hidden/clip), growing the spacer does not make the clipped area
+      // any bigger, and the moved panel is cut off below that ancestor's edge instead of overlapping a
+      // box - worse for the reader than the overlap this whole dodge exists to avoid (checked: an
+      // embedding host that fixes the topology container's height clips the moved panel this way).
+      // Undo the move in that case: back to the original spot, overlapping as v1.9.5 always did - the
+      // one place this dodge cannot help, rather than silently hiding part of the panel instead.
+      void panel.offsetHeight;
+      var movedRect = panel.getBoundingClientRect();
+      var clipped = false;
+      for (var anc = panel.parentElement; anc && anc !== document.documentElement; anc = anc.parentElement) {
+        var ov = getComputedStyle(anc);
+        if (ov.overflowY === 'hidden' || ov.overflowY === 'clip' || ov.overflow === 'hidden' || ov.overflow === 'clip') {
+          var ancRect = anc.getBoundingClientRect();
+          if (movedRect.bottom > ancRect.bottom + 1) { clipped = true; break; }
+        }
+      }
+      if (clipped) {
+        panel.classList.remove('holo-below');
+        ['top', 'right', 'left', 'transform', 'max-width'].forEach(function (p) { panel.style.removeProperty(p); });
+        spacer.style.height = '0px';
+      }
+    }
+    if (prevTransition) panel.style.setProperty('transition', prevTransition); else panel.style.removeProperty('transition');
+  }
+
   // Apply one state snapshot to the rendered view (see DATA-CONTRACT.md §4).
   function applyState(state) {
     if (typeof window.applyXrayState !== 'function') {
@@ -765,6 +869,7 @@
     _rebuildDeepFor(state);   /* nx_facade_deep_rebuild */
     window.applyXrayState(state);
     _lastState = state;
+    _fitHoloPanel();   // content can change the panel's height/estimate lines - re-check after every state
     _paintBgpTable();   // Seam C: keep the BGP table in sync with the snapshot
     _localize(document.body);
     _maybeDeepLink();   // nx_deeplink: ?node= / ?deepdive=1 / ?prefix= once, after the first state is on screen
@@ -810,6 +915,8 @@
     opts = opts || {};
     var host = typeof selector === 'string' ? document.querySelector(selector) : selector;
     if (!host) throw new Error('xrayCore.renderTopology: container not found: ' + selector);
+    _topoHost = host;   // nx_holo_panel_dodge: remembered so _fitHoloPanel can re-measure it
+    if (!_holoResizeWired) { window.addEventListener('resize', _fitHoloPanel); _holoResizeWired = true; }
 
     applyTheme(opts.theme || 'troubleshoot');
 
@@ -854,6 +961,8 @@
         });
       }
     }
+
+    _fitHoloPanel();   // nx_holo_panel_dodge: also check right after the initial paint (before any applyState)
 
     return {
       target: target.id,

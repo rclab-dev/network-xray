@@ -403,6 +403,19 @@
     if (numberedPeers.length) estimates.push('interface names (' + numberedPeers.map(function (p) { return p.iface; }).join(', ') + ') and the /24 link lengths are labels, not from the paste');
     if (peers.length) estimates.push('each neighbor\'s own interface name(s) (eth0, eth1, …, on its side of the link) are labels, not from the paste');
 
+    // nx_bgp_row_layout_note (v1.9.7): 3+ distinct neighbors are drawn in a single row (e.g. r2 - r3 -
+    // r4 - r1), never a star around self - every link is really self-to-one-neighbor, so a reader can
+    // otherwise misread it as neighbor-to-neighbor links too (isDual's 2-peer inverted-V, above, is the
+    // only other layout and never reaches here: it requires exactly 2). Drawing fix is out of scope for
+    // now; name the shape and any neighbor that is not established (a down one drawn in the row, with no
+    // colour difference from the others, reads as if it were live).
+    if (dedupedPeerNodes.length >= 3) {
+      var rowNote = '3 or more neighbors are drawn in a row. Each one connects to ' + selfName + ', not to the box next to it.';
+      var rowDownNames = dedupedPeerNodes.filter(function (node) { return establishedByName[node.id] === false; }).map(function (node) { return node.id; });
+      if (rowDownNames.length) rowNote += ' Not established: ' + rowDownNames.join(', ') + '.';
+      estimates.push(rowNote);
+    }
+
     // trace (Seam B) suppressed — this is a session/route view, not a ping path
     var trace = { success: true, reached: false, hops: [] };
 
