@@ -4729,10 +4729,12 @@ function xrayRenderTopology(config) {
     html += '<div class="topo-node" id="topo-node-' + nodeId + '">';
     var _dotHtml = !n.target ? ' <span class="xray-link-dot" data-node="' + nodeId + '" style="width:8px;height:8px;border-radius:50%;margin-left:6px;vertical-align:middle;background:#39ff14;box-shadow:0 0 4px rgba(57,255,20,0.6)"></span>' : "";
     // an unnumbered peer has no address to ever fill this placeholder with (nothing is patched in for
-    // a peer box - see xrayApplyHierarchy, which only ever patches the target's own); leave it blank
-    // rather than a "..." that can never resolve. The target keeps "..." here unconditionally - its
-    // own patch always overwrites it regardless.
-    var _ifacePlaceholder = !n.target && _nodeIsUnnumbered(n.id) ? "" : "...";
+    // a peer box - see xrayApplyHierarchy, which only ever patches the target's own). The row itself
+    // (not just its text) is a padded, backgrounded div, so leaving it in with empty text draws an
+    // empty band - the whole row is left out instead. The target keeps "..." here unconditionally -
+    // its own patch always overwrites it regardless.
+    var _skipIfaceRow = !n.target && _nodeIsUnnumbered(n.id);
+    var _ifaceRow = _skipIfaceRow ? "" : '<div class="topo-iface"><span class="label">...</span>' + _dotHtml + "</div>";
     if (n.readonly) {
       html += '<div class="topo-box ' + cls + '" style="position:relative" data-name="' + nodeId + '">';
       html += "<h4>" + nodeId + "</h4>";
@@ -4740,7 +4742,7 @@ function xrayRenderTopology(config) {
       if (n.loopback) {
         html += '<div class="topo-iface"><span class="label">Lo:</span> <span class="ip">' + _escapeHtml(n.loopback) + "</span>" + _dotHtml + "</div>";
       }
-      html += '<div class="topo-iface"><span class="label">' + _ifacePlaceholder + '</span>' + _dotHtml + "</div>";
+      html += _ifaceRow;
       html += '<div class="terminal-hint" style="color:#e74c3c">🔒 アクセス不可</div>';
     } else {
       var ttydPath = n.ttyd_path ? _escapeHtml(n.ttyd_path) : nodeId;
@@ -4751,7 +4753,7 @@ function xrayRenderTopology(config) {
       if (n.loopback) {
         html += '<div class="topo-iface"><span class="label">Lo:</span> <span class="ip">' + _escapeHtml(n.loopback) + "</span>" + _dotHtml + "</div>";
       }
-      html += '<div class="topo-iface"><span class="label">' + _ifacePlaceholder + '</span>' + _dotHtml + "</div>";
+      html += _ifaceRow;
       html += '<div class="terminal-hint">Click to open terminal</div>';
     }
     html += '<div class="xray-ospf-unit"><div class="xray-ospf-dot"></div></div>';
@@ -4845,15 +4847,16 @@ function _xrayRenderTriangleTopology(config) {
     if (n.target) cls += " target";
     var nodeId = _escapeHtml(n.id);
     // an unnumbered peer has no address to ever fill this placeholder with - see the comment at the
-    // equivalent spot in the default-linear renderer above.
-    var ifacePlaceholder = !n.target && nodeIsUnnumbered(n.id) ? "" : "...";
+    // equivalent spot in the default-linear renderer above. The row is a padded, backgrounded div, so
+    // leaving it in with empty text draws an empty band - the whole row is left out instead.
+    var ifaceRow = (!n.target && nodeIsUnnumbered(n.id)) ? "" : '<div class="topo-iface"><span class="label">...</span></div>';
     var h = '<div class="topo-node" id="topo-node-' + nodeId + '">';
     if (n.readonly) {
       h += '<div class="topo-box ' + cls + '" style="position:relative" data-name="' + nodeId + '">';
       h += "<h4>" + nodeId + "</h4>";
       h += '<div class="role">' + _escapeHtml(n.role || "") + "</div>";
       if (n.loopback) h += '<div class="topo-iface"><span class="label">Lo:</span> <span class="ip">' + _escapeHtml(n.loopback) + "</span></div>";
-      h += '<div class="topo-iface"><span class="label">' + ifacePlaceholder + '</span></div>';
+      h += ifaceRow;
       h += '<div class="terminal-hint" style="color:#e74c3c">🔒 参照専用</div>';
       h += '<div class="xray-ospf-unit"><div class="xray-ospf-dot"></div></div>';
       h += '<div class="xray-logic"></div>';
@@ -4865,7 +4868,7 @@ function _xrayRenderTriangleTopology(config) {
       h += "<h4>" + nodeId + "</h4>";
       h += '<div class="role">' + _escapeHtml(n.role || "") + "</div>";
       if (n.loopback) h += '<div class="topo-iface"><span class="label">Lo:</span> <span class="ip">' + _escapeHtml(n.loopback) + "</span></div>";
-      h += '<div class="topo-iface"><span class="label">' + ifacePlaceholder + '</span></div>';
+      h += ifaceRow;
       h += '<div class="terminal-hint">Click to open terminal</div>';
       h += '<div class="xray-ospf-unit"><div class="xray-ospf-dot"></div></div>';
       if (n.target) {
@@ -5251,15 +5254,16 @@ function _xrayRenderInvertedVTopology(config) {
     if (n.target) cls += " target";
     var nodeId = _escapeHtml(n.id);
     // an unnumbered peer has no address to ever fill this placeholder with - see the comment at the
-    // equivalent spot in the default-linear renderer above.
-    var ifacePlaceholder = !n.target && nodeIsUnnumbered(n.id) ? "" : "...";
+    // equivalent spot in the default-linear renderer above. The row is a padded, backgrounded div, so
+    // leaving it in with empty text draws an empty band - the whole row is left out instead.
+    var ifaceRow = (!n.target && nodeIsUnnumbered(n.id)) ? "" : '<div class="topo-iface"><span class="label">...</span></div>';
     var h = '<div class="topo-node" id="topo-node-' + nodeId + '">';
     if (n.readonly) {
       h += '<div class="topo-box ' + cls + '" style="position:relative" data-name="' + nodeId + '">';
       h += "<h4>" + nodeId + "</h4>";
       h += '<div class="role">' + _escapeHtml(n.role || "") + "</div>";
       if (n.loopback) h += '<div class="topo-iface"><span class="label">Lo:</span> <span class="ip">' + _escapeHtml(n.loopback) + "</span></div>";
-      h += '<div class="topo-iface"><span class="label">' + ifacePlaceholder + '</span></div>';
+      h += ifaceRow;
       h += '<div class="terminal-hint" style="color:#e74c3c">🔒 参照専用</div>';
       h += '<div class="xray-ospf-unit"><div class="xray-ospf-dot"></div></div>';
       h += '<div class="xray-logic"></div>';
@@ -5271,7 +5275,7 @@ function _xrayRenderInvertedVTopology(config) {
       h += "<h4>" + nodeId + "</h4>";
       h += '<div class="role">' + _escapeHtml(n.role || "") + "</div>";
       if (n.loopback) h += '<div class="topo-iface"><span class="label">Lo:</span> <span class="ip">' + _escapeHtml(n.loopback) + "</span></div>";
-      h += '<div class="topo-iface"><span class="label">' + ifacePlaceholder + '</span></div>';
+      h += ifaceRow;
       h += '<div class="terminal-hint">Click to open terminal</div>';
       h += '<div class="xray-ospf-unit"><div class="xray-ospf-dot"></div></div>';
       if (n.target) {
