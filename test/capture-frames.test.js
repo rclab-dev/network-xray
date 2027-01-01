@@ -24,11 +24,13 @@ var FAKE_DOCKER = [
 // fake collector: the lab "state" is the number of docker calls so far. FAKE_MODE:
 //   settle (default) = stable at once · slow = changes for the first 3 reads after each docker call
 //   flap = changes on every read · fail = exits 4 · hang = gives no answer for 60 s
+//   empty = always "window.LIVE_STATES = {}" (no nodes at all)
 var FAKE_COLLECT = [
   "var fs = require('fs'), d = process.env.FAKE_DIR, a = process.argv.slice(2), mode = process.env.FAKE_MODE || 'settle';",
   "fs.appendFileSync(d + '/collect.log', JSON.stringify({ argv: a, tmpdir: process.env.TMPDIR }) + '\\n');",
   "if (mode === 'fail') { process.stderr.write('cannot reach docker\\n'); process.exit(4); }",
   "if (mode === 'hang') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000);",
+  "if (mode === 'empty') { fs.writeFileSync(a[1] + '/xray-states.js', 'window.LIVE_STATES = {};\\n'); return; }",
   "var n = 0; try { n = fs.readFileSync(d + '/docker.log', 'utf8').split('\\n').filter(Boolean).length; } catch (e) {}",
   "var k = {}; try { k = JSON.parse(fs.readFileSync(d + '/k.json', 'utf8')); } catch (e) {}",
   "k.reads = (k.reads || 0) + 1; if (k.n !== n) { k.n = n; k.since = 0; } k.since++;",
@@ -159,6 +161,14 @@ test('a lab that cannot be read stops the run before any command', { skip: SH },
   assert.strictEqual(r.code, 1);
   assert.match(r.stderr, /cannot read the lab: collector exited 4: cannot reach docker/);
   assert.deepStrictEqual(lines(path.join(d, 'docker.log')), []);
+  assert.deepStrictEqual(outFiles(d), []);
+});
+
+test('an empty {} read (no nodes at all) is never a settled frame', { skip: SH }, function () {
+  var d = setup({ steps: [{ name: 'only', run: 'none' }] });
+  var r = capture(d, ['--timeout', '1'], { FAKE_MODE: 'empty' });
+  assert.strictEqual(r.code, 1, r.stderr);
+  assert.match(r.stderr, /collector output has no nodes/);
   assert.deepStrictEqual(outFiles(d), []);
 });
 

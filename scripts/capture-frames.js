@@ -194,7 +194,9 @@ async function readLab(o, topo, work, proto, deadline) {
   if (r.code !== 0) return { error: 'collector exited ' + r.code + (r.stderr.trim() ? ': ' + r.stderr.trim().split('\n').pop() : '') };
   try {
     var v = parseStates(fs.readFileSync(dest, 'utf8'));
-    return v ? { states: v } : { error: 'collector output has no window.LIVE_STATES' };
+    if (!v) return { error: 'collector output has no window.LIVE_STATES' };
+    if (!Object.keys(v).length) return { error: 'collector output has no nodes (an empty {}) - never treated as a settled read' };
+    return { states: v };
   } catch (e) { return { error: 'cannot read collector output: ' + e.message }; }
 }
 
