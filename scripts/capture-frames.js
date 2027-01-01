@@ -101,6 +101,7 @@ function readTopology(file) {
   try { y = parseYaml(fs.readFileSync(file, 'utf8')); } catch (e) { die('cannot read topology ' + file + ': ' + e.message); }
   if (!y || typeof y.name !== 'string' || !SAFE_NAME.test(y.name)) die('topology ' + file + ': no usable lab name (name:)');
   if (y.prefix != null && y.prefix !== 'clab') die('topology ' + file + ': only the default container names (clab-<lab>-<node>) are supported, not prefix: ' + JSON.stringify(y.prefix));
+  if (y.topology && Array.isArray(y.topology.nodes)) die('topology ' + file + ': topology.nodes must be a mapping of node name to its settings, not a list');
   var nodes = y.topology && y.topology.nodes && typeof y.topology.nodes === 'object' ? Object.keys(y.topology.nodes) : [];
   if (!nodes.length) die('topology ' + file + ': no nodes under topology.nodes');
   return { lab: y.name, nodes: nodes };
@@ -111,7 +112,7 @@ function readSteps(file, nodes) {
   try { j = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { die('cannot read steps file ' + file + ': ' + e.message); }
   var steps = Array.isArray(j) ? j : (j && j.steps);
   if (!Array.isArray(steps) || !steps.length) die('steps file ' + file + ': needs a non-empty "steps" list');
-  var seen = {};
+  var seen = Object.create(null);
   steps.forEach(function (s, i) {
     var where = 'steps file ' + file + ', step ' + (i + 1) + ': ';
     if (!s || typeof s !== 'object') die(where + 'must be an object');

@@ -297,6 +297,22 @@ test('bad steps are refused before anything runs', function () {
   });
 });
 
+test('a step named "constructor" (or another Object.prototype property) is not mistaken for a duplicate name', { skip: SH }, function () {
+  var d = setup({ steps: [{ name: 'constructor', run: 'none' }, { name: 'toString', run: 'none' }] });
+  var r = capture(d);
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.deepStrictEqual(outFiles(d), ['captions.json', 'frame1.json', 'frame2.json']);
+});
+
+test('topology.nodes given as a list (not a mapping) is refused with a clear message, not silently read as indexes', function () {
+  var d = setup({ steps: [{ name: 'a', run: 'none' }] });
+  fs.writeFileSync(path.join(d, 'lab.clab.yml'), 'name: lab1\ntopology:\n  nodes:\n    - r1\n    - r2\n');
+  var r = capture(d);
+  assert.strictEqual(r.code, 2, r.stderr);
+  assert.match(r.stderr, /topology\.nodes must be a mapping of node name to its settings, not a list/);
+  assert.ok(!fs.existsSync(path.join(d, 'out')));
+});
+
 test('frames already in out-dir are kept unless --force', { skip: SH }, function () {
   var d = setup({ steps: [{ name: 'a', run: 'none' }] });
   fs.mkdirSync(path.join(d, 'out'));
