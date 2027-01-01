@@ -1674,6 +1674,27 @@ function _xrayCfIfaceForNh(nh) {
   Object.keys(ifs).forEach(function(k) { if (k !== "lo") { var ip = (ifs[k].ip || "").split("/")[0]; if (ip && ip.split(".").slice(0, 3).join(".") === base3) wif = k; } });
   return wif;
 }
+/* nx_nbr_device_name (n:54): an unnumbered BGP neighbor's "ip" / a fe80 (link-local) next hop names no
+   device by itself - only the local interface. When state.peer_links says exactly one device sits on that
+   interface, add its name; peer_links missing, or more than one device on the same interface (a shared
+   segment), leaves the caller's text exactly as it was - never guess. */
+function _xrayIfaceDevice(s, iface) {
+  if (!s || !iface || !Array.isArray(s.peer_links)) return null;
+  var hits = s.peer_links.filter(function (l) { return l && l.iface === iface && l.peer; });
+  return hits.length === 1 ? hits[0].peer : null;
+}
+// _xrayCfIfaceForNh only matches an IPv4 next hop to its interface by subnet - an unnumbered (fe80) next
+// hop has no such subnet. routing_table's own nexthops (ip + iface pairs, DATA-CONTRACT) already pair
+// them up for the routing-table ECMP cells (_xrayEcmpRtCells / _xrayEcmpPaintBeams) - the same source here.
+function _xrayFe80Iface(s, nh) {
+  if (!s || !/^fe80:/i.test(String(nh || "")) || !Array.isArray(s.routing_table)) return null;
+  for (var i = 0; i < s.routing_table.length; i++) {
+    var nhs = s.routing_table[i] && s.routing_table[i].nexthops;
+    if (!Array.isArray(nhs)) continue;
+    for (var j = 0; j < nhs.length; j++) { if (nhs[j] && nhs[j].ip === nh && nhs[j].iface) return nhs[j].iface; }
+  }
+  return null;
+}
 // Best-row click: point the purple FORWARD arrow (with its prefix label) at this prefix's winner, using the
 // same selection state as a Routing-table row click, so the two stay consistent (the last click wins).
 function _xrayBestArrowFor(pfx) {
@@ -4400,7 +4421,12 @@ function xrayBgpDeepLines(s, opts) {
     s.bgp_neighbors.forEach(function (_nb) {
       var _kind = _nb.ibgp ? "iBGP" : "eBGP";
       var _kc = _nb.ibgp ? "#7facc9" : "#ffb74d";
-      lines.push({ text: '<span style="color:#aef5b0">&nbsp;&nbsp;&nbsp;&nbsp;' + _escapeHtml(_nb.ip) + '&nbsp;&nbsp;AS ' + _escapeHtml(_nb.remote_as) + ' </span><span style="color:' + _kc + '">(' + _kind + ')</span>', cls: "re-bgp-nbr", style: _nbHide });
+      /* nx_nbr_device_name: an unnumbered BGP neighbor's "ip" is its own out-interface (no neighbor IP) -
+         "eth1" names nothing to a learner; add the peer_links device name when exactly one is known. */
+      var _nbIp = (s.interfaces && Object.prototype.hasOwnProperty.call(s.interfaces, _nb.ip)) ? (function () {
+        var dev = _xrayIfaceDevice(s, _nb.ip); return dev ? dev + " (" + _nb.ip + ")" : _nb.ip;
+      })() : _nb.ip;
+      lines.push({ text: '<span style="color:#aef5b0">&nbsp;&nbsp;&nbsp;&nbsp;' + _escapeHtml(_nbIp) + '&nbsp;&nbsp;AS ' + _escapeHtml(_nb.remote_as) + ' </span><span style="color:' + _kc + '">(' + _kind + ')</span>', cls: "re-bgp-nbr", style: _nbHide });
       if (_nb.state) { var _sc = /establ/i.test(_nb.state) ? "#a855f7" : "#ffb74d"; var _ud = (_nb.up_down != null ? '&nbsp;&nbsp;<span style="color:#9ab">Up/Down</span> ' + _escapeHtml(_nb.up_down) : '') + (_nb.pfx_rcvd != null ? '&nbsp;&nbsp;<span style="color:#9ab">PfxRcd</span> ' + _escapeHtml(_nb.pfx_rcvd) : ''); /* nx_bgp_nbr_fold_any_state */ lines.push({ text: '<span style="color:' + _sc + '">&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;' + _escapeHtml(_nb.state) + '</span>', cls: "re-bgp-nbr", style: _nbHide }); if (_ud) lines.push({ text: '&nbsp;&nbsp;&nbsp;' + _ud, cls: "re-bgp-nbr", style: _nbHide }); /* nx_bgp_nbr_detail_line2 (2026-10-06): Up/Down + PfxRcd on their own indented line = no wrap to the left edge */ }
     });
   }
@@ -13328,7 +13354,20 @@ function _xrayEcmpReasonHtml(p, dec, grp, cmap) {
   var ifOf = function (nh) { try { return (typeof _xrayCfIfaceForNh === "function" && _xrayCfIfaceForNh(nh)) || ""; } catch (e) { return ""; } };
   var nhs = Object.keys(cmap);
   nhs.sort(function (x, y) { return _xrayEcmpIpNum(x) - _xrayEcmpIpNum(y); });
-  var list = nhs.map(function (nh) { var i = ifOf(nh); return '<span style="color:' + cmap[nh] + '">' + _escapeHtml(nh) + (i ? " (" + _escapeHtml(i) + ")" : "") + "</span>"; });
+  var list = nhs.map(function (nh) {
+    var i = ifOf(nh), label = i;
+    if (!i) {
+      /* nx_nbr_device_name: _xrayCfIfaceForNh only matches an IPv4 next hop to its interface by subnet - a
+         fe80 (unnumbered) next hop never does, so i is "" here exactly as before this change for every
+         numbered scene; only then look it up via routing_table and add the peer_links device name.
+         (typeof-guarded like ifOf above: some callers VM-extract only a subset of this file's functions.) */
+      try {
+        var fe = typeof _xrayFe80Iface === "function" && _xrayFe80Iface(window._lastXrayState, nh);
+        if (fe) { var dev = typeof _xrayIfaceDevice === "function" && _xrayIfaceDevice(window._lastXrayState, fe); label = dev ? fe + " = " + dev : fe; }
+      } catch (e) {}
+    }
+    return '<span style="color:' + cmap[nh] + '">' + _escapeHtml(nh) + (label ? " (" + _escapeHtml(label) + ")" : "") + "</span>";
+  });
   var n = list.length;
   var joined = ja ? list.join(" と ") : (n === 2 ? list.join(" and ") : list.slice(0, -1).join(", ") + " and " + list[n - 1]);
   var fr = "";

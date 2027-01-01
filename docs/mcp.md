@@ -431,6 +431,10 @@ Input: `path`, and `router` (optional; leave it out to get all routers).
 
 `prefixes_received` is `null` when the data has no count. A router with no BGP is listed with `"peers": []`.
 
+For an unnumbered peer (`peer` is a local interface name, e.g. `"eth1"`, not an address), `peer_device` names the
+router on the other end when the collected data says exactly one device sits on that interface; it is left out
+when that is not known (no such data, or more than one device on the same interface).
+
 ### route_lookup
 
 Input: `path`, `router`, `destination` (an IPv4 or IPv6 address with no prefix length), and `vrf` (optional; the

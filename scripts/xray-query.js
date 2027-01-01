@@ -461,6 +461,14 @@ function summarize(states) {
         type: x.ibgp === true ? 'iBGP' : x.ibgp === false ? 'eBGP' : null, state: x.state || '', established: /^established$/i.test(x.state || '') };
       if (x.pfx_rcvd != null) o.pfx_rcvd = x.pfx_rcvd;
       if (x.vrf) o.vrf = x.vrf;
+      /* nx_nbr_device_name (n:54): an unnumbered BGP neighbor's "ip" is really its own local interface
+         name (no neighbor IP configured) - add the device name as a NEW field (peer_ip itself is never
+         changed) when peer_links names exactly one device on that interface; none, or more than one
+         (a shared segment), leaves it off rather than guess. */
+      if (x.ip && s.interfaces && Object.prototype.hasOwnProperty.call(s.interfaces, x.ip)) {
+        var devHits = (s.peer_links || []).filter(function (r) { return r && r.iface === x.ip && r.peer; });
+        if (devHits.length === 1) o.peer_device = devHits[0].peer;
+      }
       bgp.push(o);
     });
   });
@@ -954,6 +962,7 @@ function bgpNeighbors(states, node) {
       var o = { peer: x.peer_ip, remote_as: x.remote_as, type: x.type, state: x.state, established: x.established,
         prefixes_received: x.pfx_rcvd != null ? x.pfx_rcvd : null };
       if (x.vrf) o.vrf = x.vrf;
+      if (x.peer_device) o.peer_device = x.peer_device;   /* nx_nbr_device_name */
       return o;
     }) };
   });

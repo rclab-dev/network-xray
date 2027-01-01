@@ -121,11 +121,36 @@
     r = String(r || '').trim();
     return /^(first path received|nothing to select|nothing left to compare)$/i.test(r) ? '' : r;
   }
-  function reasonHtml(p, dec, nos, ec, nxBadN) {
+  // nx_nbr_device_name (n:54): a fe80 (link-local, unnumbered) next hop has no IPv4 subnet to find its
+  // interface by - routing_table's own nexthops (ip + iface pairs) already pair them up (DATA-CONTRACT).
+  // Only called when the caller passed routingTable / peerLinks (opts.routingTable / opts.peerLinks); old
+  // callers that don't pass them see exactly the same text as before (no annotation).
+  function ifaceForNexthop(routingTable, nh) {
+    if (!/^fe80:/i.test(String(nh || '')) || !Array.isArray(routingTable)) return null;
+    for (var i = 0; i < routingTable.length; i++) {
+      var nhs = routingTable[i] && routingTable[i].nexthops;
+      if (!Array.isArray(nhs)) continue;
+      for (var j = 0; j < nhs.length; j++) { if (nhs[j] && nhs[j].ip === nh && nhs[j].iface) return nhs[j].iface; }
+    }
+    return null;
+  }
+  // exactly one device on that interface (peer_links) -> its name; none, or more than one (a shared
+  // segment) -> null, so the caller leaves the text as it was rather than guess.
+  function ifaceDevice(peerLinks, iface) {
+    if (!iface || !Array.isArray(peerLinks)) return null;
+    var hits = peerLinks.filter(function (l) { return l && l.iface === iface && l.peer; });
+    return hits.length === 1 ? hits[0].peer : null;
+  }
+  function reasonHtml(p, dec, nos, ec, nxBadN, peerLinks, routingTable) {
     if (!dec) return '';
     if (ec) {
       var nhs = Object.keys(ec).sort(), n = nhs.length;
-      var joined = n === 2 ? (esc(nhs[0]) + ' and ' + esc(nhs[1])) : nhs.slice(0, -1).map(esc).join(', ') + ' and ' + esc(nhs[n - 1]);
+      var labeled = nhs.map(function (nh) {
+        var iface = ifaceForNexthop(routingTable, nh), dev = iface ? ifaceDevice(peerLinks, iface) : null;
+        var suffix = iface ? (' (' + esc(iface) + (dev ? ' = ' + esc(dev) : '') + ')') : '';
+        return esc(nh) + suffix;
+      });
+      var joined = n === 2 ? (labeled[0] + ' and ' + labeled[1]) : labeled.slice(0, -1).join(', ') + ' and ' + labeled[n - 1];
       var fr = storedReason(dec.best);
       var by = fr ? (' was picked by <b>' + esc(fr) + '</b> (the tie-breaker FRR reported).') : ' was picked by FRR.';
       return '<div class="xnp-reason"><b>ECMP — ' + n + ' paths forward traffic equally</b> (maximum-paths): ' + esc(p) + ' via ' + joined + ' are equal up to the multipath step. <b>&gt;</b> only marks the representative —' + by + '</div>' + chainHtml(dec.chain);
@@ -183,7 +208,7 @@
     return out;
   }
   function bgpView(routes, opts) {
-    var nos = opts && opts.nos;
+    var nos = opts && opts.nos, peerLinks = (opts && opts.peerLinks) || null, routingTable = (opts && opts.routingTable) || null;
     var data = _bgpTableData(routes);
     var html = '<table class="xnp-bgp"><thead><tr><th>St</th><th>Network</th><th>Next-Hop</th><th>Metric</th><th>LocPrf</th><th>Weight</th><th>Path</th></tr></thead><tbody>';
     var reasons = '';
@@ -202,7 +227,7 @@
           cell('metric', esc(rt.metric == null || rt.metric === '' ? '' : rt.metric)) + cell('locprf', lpDisp) + cell('weight', esc(w)) + cell('path', esc(pathDisp)) +
           '</tr>';
       });
-      reasons += reasonHtml(d.label + (d.vrf ? ' [vrf ' + d.vrf + ']' : ''), dec, nos, ec, nxBadN);
+      reasons += reasonHtml(d.label + (d.vrf ? ' [vrf ' + d.vrf + ']' : ''), dec, nos, ec, nxBadN, peerLinks, routingTable);
     });
     html += '</tbody></table>';
     if (reasons) reasons += '<div class="xnp-legend">Best-path order: Weight → LocPrf → AS-Path → Origin → MED → eBGP &gt; iBGP</div>';
@@ -581,7 +606,7 @@
       if (state.protocol !== 'bgp' && !state.bgp_configured) return '';
       return panel('BGP Table', '<div class="xnp-dim">no routes (BGP session not established)</div>');
     }
-    var v = bgpView(routes, { nos: state.nos });
+    var v = bgpView(routes, { nos: state.nos, peerLinks: state.peer_links, routingTable: state.routing_table });
     var tgt = state.target_node ? ' (' + state.target_node + ')' : '';
     return panel('BGP Table — show ip bgp' + tgt, '<div class="xnp-scroll xnp-bgp-box">' + v.table + '</div>') +
       (v.decision ? panel('Best-Path Decision', v.decision) : '');

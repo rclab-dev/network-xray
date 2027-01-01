@@ -420,6 +420,10 @@ r2–r3 のリンクが `ospf_state: "Down"` なのは、r3 に向けて OSPF �
 
 データに数が無い時、`prefixes_received` は `null` です。BGP の無いルータは `"peers": []` で出ます。
 
+番号なしの隣 (`peer` が `"eth1"` のような自分の IF 名で、アドレスでない時) は、収集したデータでその IF に
+乗っている機器がちょうど 1 つと分かる時だけ `peer_device` にその名を出します。分からない時 (そのデータが無い・
+同じ IF に 2 台いる) は出しません。
+
 ### route_lookup
 
 入力: `path`・`router`・`destination` (プレフィックス長の無い IPv4 か IPv6 のアドレス)・`vrf` (省略可。既定は
