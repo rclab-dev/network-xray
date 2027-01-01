@@ -338,3 +338,16 @@ test('more password-like names are not read by reference', function () {
   }
   assert.strictEqual(nv.evalValue(nv.parseCall('bgp_prefix(nodes.r2.bgp.ipv4)').args[0], ctx), '10.1.0.2');
 });
+
+/* ---------- best=False against a real FRR non-best path (no `bestpath` key at all, not `overall:false`) ---------- */
+test('best=False matches a path with no bestpath key at all (FRR leaves it out for a path that is not the best)', async function () {
+  const show = 'bgp vrf default ipv4 unicast 10.0.0.0/24 json';
+  // real FRR (10.7.1+) output for a path that lost the best-path race: no "bestpath" field is printed at all -
+  // netlab 26.11+ reads this the same as overall=False (p.get('bestpath',{}).get('overall',False)).
+  const notBest = { prefix: '10.0.0.0/24', paths: [{ valid: true, peer: { routerId: '10.0.0.2', peerId: '10.1.0.2' }, nexthops: [{ ip: '10.1.0.2' }] }] };
+  // best=False is a "not there" style check (nx_validate_settle): it is only trusted once BGP has been up
+  // at least SETTLE_S (30s) - give it a peer long since Established, or it reads as "settling", not "pass".
+  const longUp = { ipv4Unicast: { peers: { '10.1.0.2': { state: 'Established', peerUptimeMsec: 600000 } } } };
+  const res = await judge(topo([{ name: 'notbest', nodes: ['r2'], plugin: 'bgp_prefix(nodes.r1.bgp.originate[0], best=False)' }]), { [show]: notBest, [SUMMARY]: longUp });
+  assert.deepStrictEqual(statuses(res), ['pass'], JSON.stringify(res));
+});

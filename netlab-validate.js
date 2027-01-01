@@ -234,7 +234,7 @@ var CHECKS = {
     if (!res.length && state !== 'missing') throw new Fail('The next hop(s) for prefix ' + pfx + ' is/are ' + found.join(',') + ', not ' + v);
     return res;
   },
-  best: function (d, v) { return d.filter(function (p) { return (p.bestpath || {}).overall === v; }); },   // netlab: p.get('bestpath',{}).get('overall',None) == value
+  best: function (d, v) { return d.filter(function (p) { var o = (p.bestpath || {}).overall; return (o === undefined ? false : o) === v; }); },   // netlab 26.11 and later: p.get('bestpath',{}).get('overall',False) == value (FRR leaves `overall` out of a path that is not the best)
   clusterid: function (d, v, pfx, state) {
     var res = d.filter(function (p) { return p.clusterList && (p.clusterList.list || []).indexOf(v) >= 0; });
     if (!res.length && state !== 'missing') throw new Fail('Cannot find cluster ID ' + v + ' in the paths of prefix ' + pfx);
