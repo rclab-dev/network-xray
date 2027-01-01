@@ -1,0 +1,20 @@
+BGP table version is 19, local router ID is 10.1.1.1, vrf id 0
+Default local pref 100, local AS 65001
+Status codes:  s suppressed, d damped, h history, u unsorted, * valid, > best, = multipath,
+               i internal, r RIB-failure, S Stale, R Removed
+Nexthop codes: @NNN nexthop's vrf id, < announce-nh-self
+Origin codes:  i - IGP, e - EGP, ? - incomplete
+RPKI validation codes: V valid, I invalid, N Not found
+
+     Network          Next Hop            Metric LocPrf Weight Path
+ *>  10.2.0.2/32      eth1                     0             0 65002 ?
+ *>  10.2.0.3/32      eth2                     0             0 65002 ?
+ *>  10.2.1.1/32      0.0.0.0(r1)              0         32768 ?
+ *>  10.2.1.2/32      eth1                                   0 65002 65010 ?
+ *=                   eth2                                   0 65002 65010 ?
+ *>  10.2.1.3/32      eth2                                   0 65002 65011 ?
+ *=                   eth1                                   0 65002 65011 ?
+ *>  10.2.1.4/32      eth2                                   0 65002 65012 ?
+ *=                   eth1                                   0 65002 65012 ?
+
+Displayed 6 routes and 9 total paths
