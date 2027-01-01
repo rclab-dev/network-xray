@@ -454,30 +454,40 @@
     });
     return out;
   }
-  function wrongHtml(state, opts) {
+  /* nx_wrong_rule_id: the row data for What's wrong, each row tagged with the rule that found it (ruleId) -
+     internal use (gate tests, future tooling) only. wrongHtml strips it before building the same HTML as before. */
+  function _wrongRowsRuleId(state) {
     var ifs = state.interfaces || {}, o = state.ospf_ifaces, nb = Array.isArray(state.bgp_neighbors) ? state.bgp_neighbors : null;
-    var hasO = !!(o && typeof o === 'object' && !Array.isArray(o));
-    if (!hasO && !nb) return '';
     var items = [];
-    Object.keys(ifs).forEach(function (k) { if (!/^lo/i.test(k) && ifs[k] && ifs[k].up === false) items.push(['down', esc(k) + ': interface down']); });
+    Object.keys(ifs).forEach(function (k) { if (!/^lo/i.test(k) && ifs[k] && ifs[k].up === false) items.push({ kind: 'down', ruleId: 'iface_down', text: esc(k) + ': interface down' }); });
     var nbrState = function (ifn) { var l = Array.isArray(state.ospf_neighbors) ? state.ospf_neighbors : []; for (var i = 0; i < l.length; i++) if (l[i] && l[i].iface === ifn && l[i].state) return String(l[i].state).split('/')[0]; return ''; };
     var lbl = { mtu: 'MTU', hello: 'hello', dead: 'dead', network_type: 'network type', area: 'area', auth: 'auth', passive: 'passive' };
     var val = function (f, v) { return v == null || v === '' ? '?' : f === 'passive' ? (v ? 'yes' : 'no') : String(v); };
-    if (hasO) Object.keys(o).forEach(function (ifn) {
+    if (o && typeof o === 'object' && !Array.isArray(o)) Object.keys(o).forEach(function (ifn) {
       var r = o[ifn]; if (!r || typeof r !== 'object' || Array.isArray(r) || (ifs[ifn] && ifs[ifn].up === false)) return;
       var mm = Array.isArray(r.mismatch) ? r.mismatch : [], st = nbrState(ifn), adj = r.neighbors_adjacent > 0 || /^full/i.test(st);
       var rem = r.remote && typeof r.remote === 'object' ? r.remote : {};
       var pairs = mm.map(function (f) { return (lbl[f] || f) + ' ' + val(f, r[f]) + ' \u21d4 ' + val(f, rem[f]); }).join(' · ');
       var head = esc(ifn) + (r.peer ? ' \u2192 ' + esc(r.peer) : '') + ': OSPF ';
-      if (mm.length && adj) items.push(['warn', head + 'Full, but ' + esc(pairs)]);
-      else if (mm.length) items.push(['down', head + 'no adjacency \u2014 ' + esc(pairs)]);
-      else if (!adj && r.peer && r.passive !== true && (r.neighbors_adjacent === 0 || (st && !/^full/i.test(st)))) items.push(['down', head + 'no adjacency' + (st ? ' (' + esc(st) + ')' : '')]);
+      if (mm.length && adj) items.push({ kind: 'warn', ruleId: 'ospf_mismatch', text: head + 'Full, but ' + esc(pairs) });
+      else if (mm.length) items.push({ kind: 'down', ruleId: 'ospf_no_adjacency', text: head + 'no adjacency \u2014 ' + esc(pairs) });
+      else if (!adj && r.peer && r.passive !== true && (r.neighbors_adjacent === 0 || (st && !/^full/i.test(st)))) items.push({ kind: 'down', ruleId: 'ospf_no_adjacency', text: head + 'no adjacency' + (st ? ' (' + esc(st) + ')' : '') });
     });
     (nb || []).forEach(function (b) {
       if (!b || /^established/i.test(String(b.state || ''))) return;
-      items.push(['down', 'BGP ' + esc(b.ip || b.peer_ip || '?') + (b.remote_as ? ' (AS ' + esc(b.remote_as) + ')' : '') + ': ' + esc(b.state || 'not established')]);
+      items.push({ kind: 'down', ruleId: 'bgp_not_established', text: 'BGP ' + esc(b.ip || b.peer_ip || '?') + (b.remote_as ? ' (AS ' + esc(b.remote_as) + ')' : '') + ': ' + esc(b.state || 'not established') });
     });
-    var body = items.length ? items.map(function (it) { return '<div class="xnp-wrong-' + it[0] + '">' + (it[0] === 'warn' ? '\u26a0 ' : '\u2715 ') + it[1] + '</div>'; }).join('')
+    return items;
+  }
+  function _stripRuleId(row) {
+    var o = {}; Object.keys(row).forEach(function (k) { if (k !== 'ruleId') o[k] = row[k]; }); return o;
+  }
+  function wrongHtml(state, opts) {
+    var ifs = state.interfaces || {}, o = state.ospf_ifaces, nb = Array.isArray(state.bgp_neighbors) ? state.bgp_neighbors : null;
+    var hasO = !!(o && typeof o === 'object' && !Array.isArray(o));
+    if (!hasO && !nb) return '';
+    var items = _wrongRowsRuleId(state).map(_stripRuleId);
+    var body = items.length ? items.map(function (it) { return '<div class="xnp-wrong-' + it.kind + '">' + (it.kind === 'warn' ? '\u26a0 ' : '\u2715 ') + it.text + '</div>'; }).join('')
       : '<div class="xnp-wrong-clear">No adjacency or value mismatch (check the routes and BGP attributes)</div>';   /* grey words, not a green tick (as the Full DeepDive) */
     /* nx_no_ospf_link: a link where neither end runs OSPF, in grey under the list (not a wrong) - as the Full DeepDive */
     noOspfLinks(state, labStates(opts)).forEach(function (l) { body += '<div class="xnp-wrong-noospf" style="color:#90a4ae">\u00b7 ' + esc(l.iface) + ' \u2192 ' + esc(l.peer) + ': neither end runs OSPF on this link</div>'; });

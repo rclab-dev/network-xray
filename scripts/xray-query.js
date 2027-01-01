@@ -162,8 +162,15 @@ function ospfExpected(states) {
   });
   return out;
 }
+/* nx_wrong_rule_id: wrongListBase / ospfDbWrong / nhWrong tag each row with the rule that found it (ruleId), for
+   internal use (gate tests, future tooling) only - it never reaches the CLI / MCP JSON. wrongList, the one function
+   other code calls, strips it before returning, so today's output is unchanged. */
+function _stripRuleId(row) {
+  if (!row || row.ruleId === undefined) return row;
+  var o = {}; Object.keys(row).forEach(function (k) { if (k !== 'ruleId') o[k] = row[k]; }); return o;
+}
 function wrongList(states, names) {
-  return wrongListBase(states, names).concat(ospfDbWrong(states, names), nhWrong(states, names));
+  return wrongListBase(states, names).concat(ospfDbWrong(states, names), nhWrong(states, names)).map(_stripRuleId);
 }
 /* nx_nh_wrong (v1.8): routes that cannot be used because the next hop is not reachable - read from what the state already has.
    - a BGP prefix whose paths are all marked not valid by the router (FRR / IOS: the next hop is inaccessible) and that has no
@@ -189,7 +196,7 @@ function nhWrong(states, names) {
       var g = byPfx[k];
       if (inRib[k] || g.rows.some(function (r) { return r.valid !== false; })) return;
       g.rows.forEach(function (r) {
-        var row = { kind: 'down', protocol: 'bgp', node: n, prefix: g.prefix, next_hop: r.next_hop || '' };
+        var row = { kind: 'down', protocol: 'bgp', node: n, prefix: g.prefix, next_hop: r.next_hop || '', ruleId: 'bgp_next_hop_unreachable' };
         if (g.vrf) row.vrf = g.vrf;
         row.text = n + ' ' + g.prefix + ' via ' + (r.next_hop || '?') + ': BGP next hop not reachable (the path is not used)';
         out.push(row);
@@ -200,7 +207,7 @@ function nhWrong(states, names) {
       var k = (r.vrf || '') + '|' + r.prefix;
       if (!r.selected) {
         if (inRib[k] || (r.out_iface && ifs[r.out_iface] && ifs[r.out_iface].up === false)) return;
-        var row = { kind: 'down', protocol: 'route', node: n, prefix: r.prefix, next_hop: r.next_hop || '' };
+        var row = { kind: 'down', protocol: 'route', node: n, prefix: r.prefix, next_hop: r.next_hop || '', ruleId: 'static_route_not_installed' };
         if (r.vrf) row.vrf = r.vrf;
         row.text = n + ' ' + r.prefix + (r.next_hop ? ' via ' + r.next_hop : '') + ': static route not installed (next hop not reachable)';
         out.push(row);
@@ -208,7 +215,7 @@ function nhWrong(states, names) {
     });
     rt.forEach(function (r) {
       if (!r || !r.selected || !r.resolved_via || !r.resolved_via.via_mgmt) return;
-      var row = { kind: 'warn', protocol: 'route', node: n, prefix: r.prefix, next_hop: r.next_hop || '' };
+      var row = { kind: 'warn', protocol: 'route', node: n, prefix: r.prefix, next_hop: r.next_hop || '', ruleId: 'route_via_mgmt_only' };
       if (r.vrf) row.vrf = r.vrf;
       row.text = n + ' ' + r.prefix + ' via ' + (r.next_hop || '?') + ': the next hop is reached only through the containerlab management network (not inside the lab)';
       out.push(row);
@@ -221,7 +228,7 @@ function nhWrong(states, names) {
 var UNREAD_WRONG = { stopped: 'the container is not running', timeout: 'no answer in time (what is shown is its last state)',
   error: 'reading it failed', device: 'this kind of device is not read' };
 function unreadWrong(n, st) {
-  var w = String(st.nx_unread), row = { kind: w === 'device' ? 'warn' : 'down', protocol: 'node', node: n, unread: w };
+  var w = String(st.nx_unread), row = { kind: w === 'device' ? 'warn' : 'down', protocol: 'node', node: n, unread: w, ruleId: 'node_unread' };
   row.text = n + ': cannot be read - ' + (UNREAD_WRONG[w] || w) + (w === 'timeout' ? '' : '; its interfaces and sessions are not known');
   return row;
 }
@@ -275,7 +282,7 @@ function wrongListBase(states, names) {
     Object.keys(ifs).sort().forEach(function (i) {
       if (/^lo/i.test(i) || !ifs[i] || ifs[i].up !== false) return;
       down[i] = true;
-      out.push({ kind: 'down', protocol: 'interface', node: n, iface: i, text: n + ' ' + i + ': interface down' });
+      out.push({ kind: 'down', protocol: 'interface', node: n, iface: i, ruleId: 'iface_down', text: n + ' ' + i + ': interface down' });
     });
     var o = ospfIfRows(st);
     Object.keys(o).sort().forEach(function (i) {
@@ -293,6 +300,7 @@ function wrongListBase(states, names) {
       var ends = n + ' ' + i + (r.peer_iface ? ' \u21d4 ' + peer + ' ' + r.peer_iface : ' \u2192 ' + peer);
       var nst = ospfIfNbrState(st, i);
       var row = { kind: mm.length && full ? 'warn' : 'down', protocol: 'ospf', node: n, iface: i, peer: peer };
+      row.ruleId = row.kind === 'warn' ? 'ospf_mismatch' : 'ospf_no_adjacency';
       if (r.peer_iface) row.peer_iface = r.peer_iface;
       if (mm.length) row.mismatch = mm.slice();
       /* nx_dup_rid: no adjacency and both ends have the same OSPF router ID = that is why (said on the line) */
@@ -310,12 +318,12 @@ function wrongListBase(states, names) {
        table that is not Full is still a problem to say. 2-Way is normal between two DROthers, so it is not listed. */
     (Array.isArray(st.ospf_neighbors) ? st.ospf_neighbors : []).forEach(function (x) {
       if (!x || !x.iface || ospfSaid[x.iface] || down[x.iface] || /^(full|2-?way)/i.test(x.state || '')) return;
-      out.push({ kind: 'down', protocol: 'ospf', node: n, iface: x.iface, neighbor_id: x.router_id || '', state: x.state || '',
+      out.push({ kind: 'down', protocol: 'ospf', node: n, iface: x.iface, neighbor_id: x.router_id || '', state: x.state || '', ruleId: 'ospf_neighbor_not_full',
         text: n + ' ' + x.iface + ': OSPF neighbor ' + (x.router_id || x.address || '?') + ' is ' + String(x.state || '?').split('/')[0] + ', not Full (the other end is not known)' });
     });
     (Array.isArray(st.bgp_neighbors) ? st.bgp_neighbors : []).forEach(function (x) {
       if (!x || /^established$/i.test(x.state || '')) return;
-      var row = { kind: 'down', protocol: 'bgp', node: n, peer_ip: x.ip || '', state: x.state || '' };
+      var row = { kind: 'down', protocol: 'bgp', node: n, peer_ip: x.ip || '', state: x.state || '', ruleId: 'bgp_not_established' };
       var asKnown = x.remote_as != null && Number(x.remote_as) !== 0;   /* nx_as0: AS 0 = not known yet (a session that is coming up) */
       if (asKnown) row.remote_as = x.remote_as;
       if (x.vrf) row.vrf = x.vrf;
@@ -335,7 +343,7 @@ function ospfDbWrong(states, names) {
   names.forEach(function (n) { var rid = states[n].ospf_router_id; if (rid) (byRid[rid] = byRid[rid] || []).push(n); });
   Object.keys(byRid).sort().forEach(function (rid) {
     var ns = byRid[rid]; if (ns.length < 2) return;
-    out.push({ kind: 'down', protocol: 'ospf', node: ns[0], nodes: ns.slice(), router_id: rid,
+    out.push({ kind: 'down', protocol: 'ospf', node: ns[0], nodes: ns.slice(), router_id: rid, ruleId: 'ospf_duplicate_router_id',
       text: ns.join(' and ') + ': the same OSPF router ID ' + rid + ' (one router LSA replaces the other, so the prefixes of one of them are lost)' });
   });
   names.forEach(function (n) {
@@ -348,7 +356,7 @@ function ospfDbWrong(states, names) {
       var rows = rt.filter(function (r) { return r && r.prefix === p && (r.vrf || 'default') === 'default'; });
       var ospf = rows.filter(function (r) { return /^ospf$/i.test(r.protocol || ''); })[0];
       if (!ospf || ospf.selected !== false || rows.some(function (r) { return r.selected; })) return;
-      out.push({ kind: 'warn', protocol: 'ospf', node: n, prefix: p,
+      out.push({ kind: 'warn', protocol: 'ospf', node: n, prefix: p, ruleId: 'ospf_route_filtered',
         text: n + ' ' + p + ': OSPF has this route but it is not in the routing table (no better route either: filtered)' });
     });
   });

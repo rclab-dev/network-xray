@@ -3576,7 +3576,17 @@ function _xrayNoOspfLinks(s, all) {
   });
   return out;
 }
+/* nx_wrong_rule_id: _xrayWrongLinesRuleId is the one place the rows are built; each problem row carries the rule
+   that found it (ruleId), for internal use (gate tests, future tooling) only. _xrayWrongLines, the function every
+   caller uses, strips it before returning, so the rendered page is unchanged. */
+function _xrayStripRuleId(row) {
+  if (!row || row.ruleId === undefined) return row;
+  var o = {}; Object.keys(row).forEach(function (k) { if (k !== "ruleId") o[k] = row[k]; }); return o;
+}
 function _xrayWrongLines(s) {
+  return _xrayWrongLinesRuleId(s).map(_xrayStripRuleId);
+}
+function _xrayWrongLinesRuleId(s) {
   if (!s) return [];
   var ja = _xrayOspfIfJa(), items = [];
   var ifs = s.interfaces && typeof s.interfaces === "object" ? s.interfaces : {};
@@ -3585,16 +3595,16 @@ function _xrayWrongLines(s) {
   if (!hasOspfIfs && !nbrs) return [];
   Object.keys(ifs).forEach(function (ifn) {
     if (/^lo/i.test(ifn) || !ifs[ifn] || ifs[ifn].up !== false) return;
-    items.push({ kind: "down", n: -1, text: _escapeHtml(ifn) + ": " + (ja ? "インターフェースが down" : "interface down") });
+    items.push({ kind: "down", n: -1, ruleId: "iface_down", text: _escapeHtml(ifn) + ": " + (ja ? "インターフェースが down" : "interface down") });
   });
   _xrayOspfIfList(s).forEach(function (e, n) {
     var p = _xrayOspfIfProblem(s, e[0], e[1], ja); if (!p) return;
     if (ifs[e[0]] && ifs[e[0]].up === false) return;   // said above
-    items.push({ kind: p.kind, n: n, text: _escapeHtml(e[0]) + (e[1].peer ? " → " + _escapeHtml(e[1].peer) : "") + ": OSPF " + _escapeHtml(p.what) });
+    items.push({ kind: p.kind, n: n, ruleId: p.kind === "warn" ? "ospf_mismatch" : "ospf_no_adjacency", text: _escapeHtml(e[0]) + (e[1].peer ? " → " + _escapeHtml(e[1].peer) : "") + ": OSPF " + _escapeHtml(p.what) });
   });
   (nbrs || []).forEach(function (b) {
     if (!b || /^established/i.test(String(b.state || ""))) return;
-    items.push({ kind: "down", n: -1, text: "BGP " + _escapeHtml(b.ip || b.peer_ip || "?") + (b.remote_as ? " (AS " + _escapeHtml(b.remote_as) + ")" : "") + ": " + _escapeHtml(b.state || (ja ? "未確立" : "not established")) + _escapeHtml(_xrayBgpPeerCause(s, b, ja)) });   /* nx_wrong_cause */
+    items.push({ kind: "down", n: -1, ruleId: "bgp_not_established", text: "BGP " + _escapeHtml(b.ip || b.peer_ip || "?") + (b.remote_as ? " (AS " + _escapeHtml(b.remote_as) + ")" : "") + ": " + _escapeHtml(b.state || (ja ? "未確立" : "not established")) + _escapeHtml(_xrayBgpPeerCause(s, b, ja)) });   /* nx_wrong_cause */
   });
   var out = [{ cls: "re-wrong-title", style: "color:#e0a84d;font-weight:700", text: ja ? "問題のある所" : "What's wrong" }];
   /* nx_wrong_none_neutral (v1.9.3): grey words, not a green tick - the routes or BGP attributes can still be the problem */
@@ -3605,10 +3615,10 @@ function _xrayWrongLines(s) {
   items.forEach(function (it) {
     var col = it.kind === "warn" ? "#ffcc00" : "#ff4444", mark = it.kind === "warn" ? "⚠ " : "✕ ";
     var go = it.n >= 0 ? ' style="cursor:pointer;text-decoration:underline dotted" onclick="window._xrayReGoIf && window._xrayReGoIf(' + it.n + ')"' : "";
-    out.push({ cls: "re-wrong", style: "padding-left:1.2em;color:" + col, text: "<span" + go + ">" + mark + it.text + "</span>" });
+    out.push({ cls: "re-wrong", style: "padding-left:1.2em;color:" + col, ruleId: it.ruleId, text: "<span" + go + ">" + mark + it.text + "</span>" });
   });
   _xrayNoOspfLinks(s, typeof window !== "undefined" ? window.LIVE_STATES : null).forEach(function (l) {   /* nx_no_ospf_link */
-    out.push({ cls: "re-wrong-noospf", style: "padding-left:1.2em;color:#90a4ae", text: "· " + _escapeHtml(l.iface) + " → " + _escapeHtml(l.peer) + ": " + (ja ? "この線はどちらの端も OSPF でない" : "neither end runs OSPF on this link") });
+    out.push({ cls: "re-wrong-noospf", style: "padding-left:1.2em;color:#90a4ae", ruleId: "no_ospf_link", text: "· " + _escapeHtml(l.iface) + " → " + _escapeHtml(l.peer) + ": " + (ja ? "この線はどちらの端も OSPF でない" : "neither end runs OSPF on this link") });
   });
   return out;
 }
