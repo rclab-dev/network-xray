@@ -25,18 +25,22 @@
     var mAs = (text || '').match(/local AS(?: number)?\s+(\d+)/i); if (mAs) out.localAs = mAs[1];
     var mRid = (text || '').match(/(?:router identifier|local router ID is)\s+([0-9.]+)/i); if (mRid) out.routerId = mRid[1];
     var ipRe = /^\d{1,3}(?:\.\d{1,3}){3}$/;
-    var unnumRe = /^([A-Za-z0-9_.-]+)\(([A-Za-z0-9_./-]+)\)$/;   // "spine1(eth1)" -> peer name + our local iface
+    // "name(X)" — FRR's `bgp default show-hostname` prefixes a resolved neighbor with its name; X is
+    // either our local interface (unnumbered, e.g. "spine1(eth1)") or the neighbor's own IP (numbered,
+    // name just ALSO shown, e.g. "edge2(10.0.0.2)" — not unnumbered, read the IP as the real address).
+    var hostParenRe = /^([A-Za-z0-9_.-]+)\(([A-Za-z0-9_./-]+)\)$/;
     var timeRe = /^(?:\d+:\d{2}:\d{2}|(?:\d+[ywdhms]){1,3}|never)$/i;  // Up/Down as FRR prints it: hh:mm:ss / 1d02h03m / 02w3d04h / 01y02w3d / never
+    function looksLikeNeighborToken(tok) { return ipRe.test(tok) || hostParenRe.test(tok); }
     var rows = [], section = null;
     for (var i = 0; i < raw.length; i++) {
       var sh = raw[i].length < 80 && /^\s*([A-Za-z0-9 -]{3,40}?) Summary:?\s*$/.exec(raw[i]); if (sh) { section = sh[1]; continue; }   // "IPv4 Unicast Summary:" / "IPv6 Unicast Summary:" (a long line is never a header)
       if (section && !/^IPv4 Unicast$/i.test(section)) continue;   // other address families list the same neighbors again
       var t = raw[i].trim().split(/\s+/).filter(Boolean);
-      if (t.length >= 3 && (ipRe.test(t[0]) || unnumRe.test(t[0])) && /^\d+$/.test(t[1]) && /^\d+$/.test(t[2])) {
+      if (t.length >= 3 && looksLikeNeighborToken(t[0]) && /^\d+$/.test(t[1]) && /^\d+$/.test(t[2])) {
         var joined = t.slice(), guard = 0;                       // fold wrapped continuation line(s)
         while (!joined.some(function (x) { return timeRe.test(x); }) && i + 1 < raw.length && guard < 2) {
           var nx = raw[i + 1].trim().split(/\s+/).filter(Boolean);
-          if (nx.length && (ipRe.test(nx[0]) || unnumRe.test(nx[0])) && /^\d+$/.test(nx[1] || '')) break;   // next row is another neighbor → stop
+          if (nx.length && looksLikeNeighborToken(nx[0]) && /^\d+$/.test(nx[1] || '')) break;   // next row is another neighbor → stop
           joined = joined.concat(nx); i++; guard++;
         }
         rows.push(joined);
@@ -50,16 +54,35 @@
       var state = si >= 0 && si < t.length ? t[si] : 'unknown';
       var policy = state === '(Policy)';   // Established, but nothing accepted: no policy for this eBGP neighbor (ebgp-requires-policy)
       var established = /^\d+$/.test(state) || policy;
-      var um = unnumRe.exec(t[0]);
-      var nb = um
-        ? { ip: '', peerName: um[1], localIface: um[2], remoteAs: t[2], established: established,
-            pfxRcvd: /^\d+$/.test(state) ? parseInt(state, 10) : 0, state: established ? 'Established' : state, up: si >= 1 ? t[si - 1] : '' }
-        : { ip: t[0], remoteAs: t[2], established: established,
-            pfxRcvd: /^\d+$/.test(state) ? parseInt(state, 10) : 0, state: established ? 'Established' : state, up: si >= 1 ? t[si - 1] : '' };
+      var common = { remoteAs: t[2], established: established,
+        pfxRcvd: /^\d+$/.test(state) ? parseInt(state, 10) : 0, state: established ? 'Established' : state, up: si >= 1 ? t[si - 1] : '' };
+      var hp = hostParenRe.exec(t[0]);
+      var nb;
+      if (hp && ipRe.test(hp[2])) {
+        // numbered, hostname shown: name(ip) — a real address, just with its resolved name alongside.
+        nb = Object.assign({ ip: hp[2], peerDisplayName: hp[1] }, common);
+      } else if (hp) {
+        nb = Object.assign({ ip: '', peerName: hp[1], localIface: hp[2] }, common);   // unnumbered: name(iface)
+      } else {
+        nb = Object.assign({ ip: t[0] }, common);   // plain numbered, no hostname shown
+      }
       if (policy) nb.note = '(Policy)';
       out.neighbors.push(nb);
     });
     return out;
+  }
+
+  // nx_bgp_unresolved_unnumbered: FRR has not yet resolved an unnumbered neighbor to a name (interface
+  // up but the BGP open / hostname exchange has not completed) — the Neighbor column is a bare
+  // interface, no name, no parens (e.g. "swp1 ... Active"). parseSummary correctly can't read this (there
+  // is no name to draw), but it is a different, more specific situation than an unparseable paste — this
+  // only looks for it so bgp-paste.html can say so, it changes nothing about what gets parsed.
+  function looksUnresolvedUnnumbered(text) {
+    var ifaceOnlyRe = /^[A-Za-z][\w./-]*\d[\w./-]*$/;   // "swp1" / "eth1" — shaped like an interface, not an IP or name(X)
+    return (text || '').split(/\r?\n/).some(function (ln) {
+      var t = ln.trim().split(/\s+/).filter(Boolean);
+      return t.length >= 3 && ifaceOnlyRe.test(t[0]) && /^\d+$/.test(t[1]) && /^\d+$/.test(t[2]);
+    });
   }
 
   // `show ip bgp` -> { localAs, routerId, routes:[{prefix, nexthop, best, aspath:[..], origin}] }
@@ -85,6 +108,11 @@
     // loopback) prints "0.0.0.0(name)". Both are read as-is; build() resolves the interface against the
     // peer list from parseSummary (same paste), it does not guess an address for either.
     var nhIfaceRe = /^[A-Za-z][\w./-]*\d[\w./-]*$/, nhSelfRe = /^0\.0\.0\.0\([^)]*\)$/;   // "eth1" (needs a digit — rules out footer words like "Displayed")
+    var nhIpHostRe = /^(\d{1,3}(?:\.\d{1,3}){3})\([A-Za-z0-9_.-]+\)$/;   // `show-nexthop-hostname`: "10.0.0.2(edge2)" -> the IP is the real next hop
+    function nhToken(tok) {   // the next-hop value to use for matching/display, or null if this is not one of the 4 shapes we know
+      if (ipRe.test(tok) || nhSelfRe.test(tok) || nhIfaceRe.test(tok)) return tok;
+      var ih = nhIpHostRe.exec(tok); return ih ? ih[1] : null;
+    }
     function num(s, d) { s = (s || '').trim(); return s === '' ? d : (isNaN(parseInt(s, 10)) ? d : parseInt(s, 10)); }
     function words(ln, from) { var o = [], m, re = /\S+/g; while ((m = re.exec(ln))) if (m.index >= from) o.push({ s: m.index, e: m.index + m[0].length, t: m[0] }); return o; }
     function near(a, b) { return Math.abs(a - b) <= 2; }   // a wrapped row's next line sits one column to the left
@@ -97,11 +125,12 @@
       if (w.length === 1 && pfxRe.test(w[0].t) && flags) { pending = { prefix: w[0].t, flags: flags }; return; }   // a long prefix: the rest is on the next line
       var prefix, k;
       if (pfxRe.test(w[0].t)) { prefix = w[0].t; k = 1; pending = null; }
-      else if (ipRe.test(w[0].t) || nhIfaceRe.test(w[0].t) || nhSelfRe.test(w[0].t)) { k = 0; if (pending) { prefix = pending.prefix; flags = pending.flags; pending = null; } else prefix = lastPrefix; }   // blank Network = the wrapped prefix, or another path of the previous prefix
+      else if (nhToken(w[0].t) != null) { k = 0; if (pending) { prefix = pending.prefix; flags = pending.flags; pending = null; } else prefix = lastPrefix; }   // blank Network = the wrapped prefix, or another path of the previous prefix
       else return;                                             // not a route row (preamble/footer)
       var nhw = w[k];
-      if (!prefix || !nhw || !(ipRe.test(nhw.t) || nhIfaceRe.test(nhw.t) || nhSelfRe.test(nhw.t))) return;
-      var nh = nhw.t; lastPrefix = prefix;
+      var nh = nhw && nhToken(nhw.t);
+      if (!prefix || !nhw || nh == null) return;
+      lastPrefix = prefix;
       var rest = w.slice(k + 1), metric = '', locprf = '', weight = '', pathFrom = 0;
       rest.forEach(function (x, j) {   // the numbers end under the end of their header word
         if (!/^\d+$/.test(x.t) || pathFrom) return;
@@ -136,21 +165,34 @@
     var localAs = sum.localAs || tbl.localAs || '';
     var routerId = sum.routerId || tbl.routerId || '';
 
-    // peers: one per BGP neighbor. Placed to the LEFT of self (cylinder-to-left), so self is last.
+    // peers: one per BGP neighbor ROW (a peer can repeat a name — see the node-dedup step below).
+    // Placed to the LEFT of self (cylinder-to-left), so self is last.
     var peers = [], estimates = [];   // peers: { name, ip, remoteAs, established, pfxRcvd, state, iface, selfIp, subnet, unnumbered }
     var ifaceByPeer = {};
+    // nx_bgp_self_name_collision: a resolved peer name that happens to equal selfName can't be used for
+    // the node (two nodes with the same id confuse the renderer's per-id lookups) — fall back to the
+    // synthetic label and say so, rather than silently drawing a wrong/duplicate box.
+    function safeName(resolved, syntheticName) {
+      if (resolved === selfName) { estimates.push('a neighbor named "' + resolved + '" is the same as this router\'s own name (' + selfName + ') — shown as ' + syntheticName + ' instead, to avoid two nodes with the same name'); return syntheticName; }
+      return resolved;
+    }
     sum.neighbors.forEach(function (n, i) {
+      var synthetic = 'r' + (i + 2);
       // nx_bgp_unnumbered_paste: an unnumbered neighbor's name AND local interface are both IN the paste
-      // ("spine1(eth1)") — used as-is, not invented like the numbered case's synthetic r2/eth0 labels
-      // below. There is no address on this link, so no subnet/selfIp is built (none to guess).
+      // ("spine1(eth1)") — used as-is, not invented like the plain-numbered case's synthetic r2/eth0
+      // labels below. There is no address on this link, so no subnet/selfIp is built (none to guess).
       if (n.peerName) {
-        peers.push({ name: n.peerName, ip: '', remoteAs: n.remoteAs, established: n.established,
+        var uname = safeName(n.peerName, synthetic);
+        peers.push({ name: uname, ip: '', remoteAs: n.remoteAs, established: n.established,
           pfxRcvd: n.pfxRcvd, state: n.state, iface: n.localIface, selfIp: '', subnet: '', unnumbered: true });
-        ifaceByPeer[n.peerName] = n.localIface;
-        estimates.push(n.peerName + ' (' + n.localIface + '): unnumbered BGP — no IPv4 address on this link (not in the paste, not drawn)');
+        ifaceByPeer[uname] = n.localIface;
+        estimates.push(uname + ' (' + n.localIface + '): unnumbered BGP — no IPv4 address on this link (not in the paste, not drawn)');
         return;
       }
-      var name = 'r' + (i + 2);
+      // nx_bgp_show_hostname: numbered, but FRR's `bgp default show-hostname` also gave us the real name
+      // ("edge2(10.0.0.2)") — use it instead of the synthetic r2 label; the address itself is still real,
+      // so the subnet/selfIp guess below still applies exactly as the plain-numbered case.
+      var name = n.peerDisplayName ? safeName(n.peerDisplayName, synthetic) : synthetic;
       var iface = i === 0 ? 'eth0' : 'eth' + i;
       var subnet = net24(n.ip) + '/24';
       // self's address on this link: router-id if it sits on the same /24, else .254 of the peer net
@@ -180,22 +222,36 @@
       for (var i = 0; i < peers.length; i++) { if (bestByPeer[peers[i].name]) { primaryRoute = bestByPeer[peers[i].name]; primaryPeer = peers[i]; break; } }
     }
 
+    // nx_bgp_multi_session_same_peer: 2+ BGP sessions can land on the SAME real device (e.g. 2 unnumbered
+    // links to one neighbor) — peers[] still has one row per SESSION, but it must become ONE node, not
+    // one per row (a repeated name is one box with several links, never two boxes of the same name).
+    var dedupedPeerNodes = [], seenNodeName = {};
+    peers.forEach(function (p) {
+      if (seenNodeName[p.name]) return; seenNodeName[p.name] = true;
+      dedupedPeerNodes.push({ id: p.name, role: 'AS ' + p.remoteAs, type: 'router' });
+    });
+
     // ---- config ----
-    // A self with EXACTLY 2 BGP peers is a dual-link apex: emit the engine's inverted_v contract so
-    // the Overview draws r1 at the apex with both peer sessions as spokes (inverted-V), and the
-    // DeepDive shows both tunnels (#de-tunnel-left / -right). others[] order decides left/right, so
-    // peers are placed iface-ascending (eth0 = left, eth1 = right). Single-peer / 3+ peers keep the
-    // linear layout ([peers…, self]) unchanged — no regression. (inverted_v spec)
-    var isDual = peers.length === 2;
+    // A self with EXACTLY 2 BGP peers, to 2 DIFFERENT devices, is a dual-link apex: emit the engine's
+    // inverted_v contract so the Overview draws r1 at the apex with both peer sessions as spokes
+    // (inverted-V), and the DeepDive shows both tunnels (#de-tunnel-left / -right). others[] order
+    // decides left/right, so peers are placed iface-ascending (eth0 = left, eth1 = right). Single-peer /
+    // 3+ peers / 2 sessions to 1 device keep the linear layout ([peers…, self]) unchanged — no
+    // regression. (inverted_v spec)
+    var isDual = peers.length === 2 && dedupedPeerNodes.length === 2;
     var peerL = isDual ? peers[0] : null, peerR = isDual ? peers[1] : null;   // iface-ascending: eth0=left, eth1=right
     var selfNode = { id: selfName, role: 'AS ' + localAs, type: 'router', target: true };
-    var peerNodes = peers.map(function (p) { return { id: p.name, role: 'AS ' + p.remoteAs, type: 'router' }; });
     var nodes = isDual
-      ? [peerNodes[0], selfNode, peerNodes[1]]   // [peerL(eth0), self(apex/target), peerR(eth1)]
-      : peerNodes.concat([selfNode]);            // single peer / other: observed router last (right)
+      ? [dedupedPeerNodes[0], selfNode, dedupedPeerNodes[1]]   // [peerL(eth0), self(apex/target), peerR(eth1)]
+      : dedupedPeerNodes.concat([selfNode]);                   // single peer / other: observed router last (right)
 
+    // a repeated node name gets 2+ links: suffix each one's network name with its local interface so the
+    // renderer (which looks links up by member-pair) does not get 2 distinctly-drawn links with the same name.
+    var peerNameCount = {};
+    peers.forEach(function (p) { peerNameCount[p.name] = (peerNameCount[p.name] || 0) + 1; });
     var networks = peers.map(function (p) {
-      return { name: 'net-' + selfName + p.name, subnet: p.subnet,
+      var suffix = peerNameCount[p.name] > 1 ? '-' + p.iface : '';
+      return { name: 'net-' + selfName + p.name + suffix, subnet: p.subnet,
         members: [{ node: p.name }, { node: selfName }] };
     });
 
@@ -236,8 +292,15 @@
         : { target: '', resolved: false, protocol: '', out_iface: '', next_hop: '', matched_prefix: '' },
       ping_ok: false, cleared: false, is_passive: false
     };
-    // per-peer established flags (engine reads `<peerNode>_established`)
-    peers.forEach(function (p) { state[p.name + '_established'] = p.established; });
+    // per-peer established flags (engine reads `<peerNode>_established`). 2+ sessions sharing one node
+    // name collapse to a single per-node flag (the engine has no per-link established state) — "up" wins
+    // over "down" (if any session to the device is up, the box reads established), and this is disclosed.
+    peers.forEach(function (p) {
+      if (!(p.name + '_established' in state) || p.established) state[p.name + '_established'] = p.established;
+    });
+    Object.keys(peerNameCount).forEach(function (nm) {
+      if (peerNameCount[nm] > 1) estimates.push(nm + ': ' + peerNameCount[nm] + ' BGP sessions to this device shown as one box — its established/iface fields reflect one of them, not each session separately');
+    });
     // dual-link apex (2 peers): the inverted-V DeepDive reads per-peer iface for the left/right tunnels
     // and best_path_via for the FORWARD arrow direction (tunnel colour comes from per-peer _established).
     if (isDual) {
@@ -253,21 +316,30 @@
     topo.nodes[selfName] = peers.map(function (p) {
       return p.unnumbered ? { name: p.iface, ip: '', unnumbered: true, state: 'UP' } : { name: p.iface, ip: p.selfIp, prefix: 24, state: 'UP' };
     });
+    // one peer-side interface list PER NODE (not per session): 2 sessions to the same device get 2
+    // entries in the SAME array (eth0, eth1, …), not 2 separate arrays where the later one erases the
+    // earlier one. The stub-network guess (below) is likewise added once per node, not once per session.
+    var peerIfs = {}, stubAdded = {};
     peers.forEach(function (p) {
-      var ifs = [{ name: 'eth0', ip: p.ip, prefix: 24, state: 'UP' }];
+      var arr = peerIfs[p.name] || (peerIfs[p.name] = []);
+      arr.push({ name: 'eth' + arr.length, ip: p.ip, prefix: 24, state: 'UP' });
       // if this peer advertises the representative prefix, show it as a stub network on the peer
-      if (bestByPeer[p.name]) {
+      if (bestByPeer[p.name] && !stubAdded[p.name]) {
+        stubAdded[p.name] = true;
         var pfx = bestByPeer[p.name].prefix;
-        ifs.push({ name: 'eth1', ip: pfx.split('/')[0].replace(/\.0$/, '.1'), prefix: parseInt(pfx.split('/')[1], 10) || 24, state: 'UP' });
+        arr.push({ name: 'eth' + arr.length, ip: pfx.split('/')[0].replace(/\.0$/, '.1'), prefix: parseInt(pfx.split('/')[1], 10) || 24, state: 'UP' });
         estimates.push(p.name + ': the network ' + pfx + ' is drawn on it with address .1 (a guess)');
       }
-      topo.nodes[p.name] = ifs;
     });
+    Object.keys(peerIfs).forEach(function (name) { topo.nodes[name] = peerIfs[name]; });
 
-    // numbered peers only: their interface name + /24 length are labels (not from the paste). An
-    // unnumbered peer's interface IS from the paste ("spine1(eth1)") — already noted above, per peer.
+    // numbered peers' own interface name (self side, eth0/eth1/…) + the /24 link length are labels (not
+    // from the paste). An unnumbered peer's own interface IS from the paste ("spine1(eth1)") — already
+    // noted above, per peer. Either way, each NEIGHBOR's interface name (peer side, drawn above) is
+    // always invented — the paste never says how the far end names its own ports.
     var numberedPeers = peers.filter(function (p) { return !p.unnumbered; });
     if (numberedPeers.length) estimates.push('interface names (' + numberedPeers.map(function (p) { return p.iface; }).join(', ') + ') and the /24 link lengths are labels, not from the paste');
+    if (peers.length) estimates.push('each neighbor\'s own interface name(s) (eth0, eth1, …, on its side of the link) are labels, not from the paste');
 
     // trace (Seam B) suppressed — this is a session/route view, not a ping path
     var trace = { success: true, reached: false, hops: [] };
@@ -292,7 +364,7 @@
       _debug: { summary: sum, table: tbl, peers: peers } };
   }
 
-  if (typeof window !== 'undefined') window.BGPFRR = { parseSummary: parseSummary, parseBgpTable: parseBgpTable, build: build };
+  if (typeof window !== 'undefined') window.BGPFRR = { parseSummary: parseSummary, parseBgpTable: parseBgpTable, build: build, looksUnresolvedUnnumbered: looksUnresolvedUnnumbered };
 
   // Node self-test — real FRR fixture (live multipath data). Run: `node bgp-parse.js`.
   // Browser: typeof process is undefined → skipped. (Not fabricated: this is a captured FRR paste.)

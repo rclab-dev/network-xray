@@ -169,9 +169,17 @@ view.openDeepDive();</pre>
   document.addEventListener('xraycore:deepdive', function (e) { setDeepLabel(!!(e.detail && e.detail.open)); });
   window.__render = function () {
     try {
-      var r = window.BGPFRR.build(document.getElementById('summary').value, document.getElementById('table').value, 'r1');
+      var summaryVal = document.getElementById('summary').value;
+      var r = window.BGPFRR.build(summaryVal, document.getElementById('table').value, 'r1');
       // self node (r1) is always present; require at least one parsed BGP neighbor, otherwise show the hint.
-      if (r.config.nodes.length < 2) throw new Error('no BGP neighbors parsed — is this FRR `show bgp summary` + `show ip bgp`?');
+      if (r.config.nodes.length < 2) {
+        // an unnumbered neighbor FRR hasn't resolved to a name yet (bare interface, no parens) can't be
+        // drawn — say so specifically, instead of the generic "is this FRR?" guess.
+        if (window.BGPFRR.looksUnresolvedUnnumbered(summaryVal)) {
+          throw new Error('an unnumbered BGP neighbor here has not come up yet (no name resolved) — nothing to draw until it does');
+        }
+        throw new Error('no BGP neighbors parsed — is this FRR `show bgp summary` + `show ip bgp`?');
+      }
       document.getElementById('err').style.display = 'none';
       // If a DeepDive is open, return to the overview first (same reset as the "Back to overview"
       // button) — otherwise the freshly rendered overview stays hidden behind the DeepDive overlay.
