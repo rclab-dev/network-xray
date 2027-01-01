@@ -13652,7 +13652,9 @@ function xrayBuildBgpView(routes) {
       if (dec && dec.kind === "single" && _nxBad.length) reasons += '<div class="bgp-reason bgp-reason-note">★ ' + _escapeHtml(p) + ' → <b>' + (_nxJa ? '使える道は 1 本だけ' : 'only usable path') + '</b></div>';
       else if (dec) reasons += xrayBgpReasonHtml(p, dec, _nxOk);
       else if (_nxBad.length) reasons += '<div class="bgp-reason bgp-reason-note">◦ ' + _escapeHtml(p) + ' → ' + (_nxJa ? '使える道が無い' : 'no usable path') + '</div>';
-      _nxBad.forEach(function(r) { reasons += '<div class="bgp-reason bgp-reason-note nx-bgp-invalid-note">✕ ' + _escapeHtml(p) + ' via ' + String(r.nexthop || '?').replace(/[<>&"]/g, '') + ' → ' + (_nxJa ? '使えない (next hop に届かない)' : 'not usable (next hop unreachable)') + '</div>'; });
+      /* nx_damp_exclude: a damped path is not "next hop unreachable" (it is reachable - FRR is holding it down for
+         flapping), so it gets its own wording; everything else keeps the unreachable-next-hop text as before. */
+      _nxBad.forEach(function(r) { reasons += '<div class="bgp-reason bgp-reason-note nx-bgp-invalid-note">✕ ' + _escapeHtml(p) + ' via ' + String(r.nexthop || '?').replace(/[<>&"]/g, '') + ' → ' + (r.damped ? (_nxJa ? '使えない (フラッピングで抑制中 / damped)' : 'not usable (suppressed by dampening)') : (_nxJa ? '使えない (next hop に届かない)' : 'not usable (next hop unreachable)')) + '</div>'; });
     }   /* decision only for the currently selected prefix (hidden by default) */
   });
   html += "</tbody></table>";
