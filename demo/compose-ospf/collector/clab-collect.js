@@ -876,7 +876,7 @@ function buildState(opts) {
     // PfxRcd. NOT filtered by best: a received route can be non-best/unusable (Q15 next-hop-self
     // missing -> received but 'no valid path') yet it WAS received. Exclude locally-originated
     // (next-hop 0.0.0.0/empty = self). Dedup by prefix (multiple paths per prefix count once).
-    s.pfx_rcvd = (function(){ var seen={}; s.bgp_routes.forEach(function(r){ if(r.next_hop && r.next_hop!=='0.0.0.0') seen[(r.vrf || '') + '|' + r.prefix + '/' + (r.prefixlen != null ? r.prefixlen : '')]=1; }); return Object.keys(seen).length; })();   /* nx_bgp_prefixlen: /24 and /25 are 2 */
+    s.pfx_rcvd = (function(){ var seen={}; s.bgp_routes.forEach(function(r){ if(r.next_hop && r.next_hop!=='0.0.0.0' && r.next_hop!=='::') seen[(r.vrf || '') + '|' + r.prefix + '/' + (r.prefixlen != null ? r.prefixlen : '')]=1; }); return Object.keys(seen).length; })();   /* nx_bgp_prefixlen: /24 and /25 are 2 */   /* "::" is FRR 8's own-aggregate next hop (self-originated, same as 0.0.0.0) - exclude it too */
   } else {
     s.has_ospf_route = routeOk && fullCount > 0;
     s.ping_ok = routeOk && fullCount > 0;

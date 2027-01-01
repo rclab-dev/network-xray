@@ -116,8 +116,8 @@
     // peer list from parseSummary (same paste), it does not guess an address for either.
     var nhIfaceRe = /^[A-Za-z][\w./-]*\d[\w./-]*$/, nhSelfRe = /^0\.0\.0\.0\([^)]*\)$/;   // "eth1" (needs a digit — rules out footer words like "Displayed")
     var nhIpHostRe = /^(\d{1,3}(?:\.\d{1,3}){3})\([A-Za-z0-9_.-]+\)$/;   // `show-nexthop-hostname`: "10.0.0.2(edge2)" -> the IP is the real next hop
-    function nhToken(tok) {   // the next-hop value to use for matching/display, or null if this is not one of the 4 shapes we know
-      if (ipRe.test(tok) || nhSelfRe.test(tok) || nhIfaceRe.test(tok)) return tok;
+    function nhToken(tok) {   // the next-hop value to use for matching/display, or null if this is not one of the 5 shapes we know
+      if (ipRe.test(tok) || nhSelfRe.test(tok) || nhIfaceRe.test(tok) || tok === '::') return tok;   // "::" - FRR 8's own aggregate (self-originated, no real next hop) prints this, not "0.0.0.0"
       var ih = nhIpHostRe.exec(tok); return ih ? ih[1] : null;
     }
     function num(s, d) { s = (s || '').trim(); return s === '' ? d : (isNaN(parseInt(s, 10)) ? d : parseInt(s, 10)); }
