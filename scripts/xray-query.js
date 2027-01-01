@@ -689,6 +689,14 @@ function plainLine(out, dec, rows) {
   function nbrAs(c) { var t = String(c.as_path || '').replace(/[(){}]/g, ' ').split(/\s+/).filter(Boolean); return t.length ? ', AS ' + t[0] : ''; }
   var own = +sel.weight === 32768;   // a route the router originates itself (FRR / IOS give it weight 32768; FRR names the win "Weight")
   var line = own ? head + ': ' + out.router + ' originates it itself' : head + ' uses the path ' + via(sel) + nbrAs(sel);
+  /* nx_why_ecmp_summary (worker5, 12-27, Josh's ask): reason/deciding_step stay unchanged (read by code), but `summary`
+     is the line a person (or an AI relaying it) actually reads - on an ECMP group it must not read as a 1-path pick. */
+  var mpRows = [sel].concat(out.candidates || []).filter(function (c) { return c && c.multipath; });
+  if (mpRows.length > 1) {
+    var ecmpLead = (mpRows.length === 2 ? 'Both paths are used' : 'All ' + mpRows.length + ' paths are used') + ' (ECMP, ' + mpRows.length + ' next hops): ';
+    var ecmpTail = out.deciding_step ? out.deciding_step + ' only picks which one is marked best.' : 'no single path is preferred.';
+    return ecmpLead + line + ': ' + ecmpTail;
+  }
   if (out.deciding_step === 'Only path' || out.comparison === 'Only path') return line + ': the only path';
   if (out.deciding_step === 'Locally originated' || out.comparison === 'Locally originated') return line + ': originated by ' + out.router + ' itself';
   var FRR_WORD = { 'Weight': 'weight', 'LocPrf': 'local pref', 'AS-Path': 'as path', 'Origin': 'origin', 'MED': 'med', 'eBGP > iBGP': 'peer type' };

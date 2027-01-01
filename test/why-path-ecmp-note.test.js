@@ -29,7 +29,7 @@ test('why: an ECMP pair (2 multipath rows, a stored reason) gets a multipath_not
   assert.match(w.multipath_note, /Older Path only decided which one FRR marks as the representative/);
 });
 
-test('why_path: the same ECMP pair gets a multipath_note; deciding_step and summary are unchanged', function () {
+test('why_path: the same ECMP pair gets a multipath_note; deciding_step (read by code) is unchanged, summary (read by people) leads with ECMP', function () {
   var st = state(undefined, [
     row({ next_hop: '10.0.0.1', best: true, status: '*>', sel_reason: 'Older Path', multipath: true }),
     row({ next_hop: '10.0.0.2', status: '*=', multipath: true })
@@ -39,6 +39,30 @@ test('why_path: the same ECMP pair gets a multipath_note; deciding_step and summ
   assert.strictEqual(p.multipath, true);
   assert.match(p.multipath_note, /^2 of 2 path\(s\) are used equally in the forwarding table \(ECMP/);
   assert.match(p.multipath_note, /Older Path only decided which one FRR marks as the representative/);
+  assert.match(p.summary, /^Both paths are used \(ECMP, 2 next hops\): /, 'the human-facing line must not read as a 1-path pick');
+  assert.match(p.summary, /Older Path only picks which one is marked best\.$/);
+});
+
+test('why_path: 3+ ECMP paths say "All N paths are used" in summary, with the real count', function () {
+  var st = state(undefined, [
+    row({ next_hop: '10.0.0.1', best: true, status: '*>', sel_reason: 'Older Path', multipath: true }),
+    row({ next_hop: '10.0.0.2', status: '*=', multipath: true }),
+    row({ next_hop: '10.0.0.3', status: '*=', multipath: true })
+  ]);
+  var p = q.whyPath(st, 'r1', '203.0.113.0/24');
+  assert.match(p.summary, /^All 3 paths are used \(ECMP, 3 next hops\): /);
+  assert.match(p.multipath_note, /^3 of 3 path\(s\) are used equally/);
+});
+
+test('why_path: an ECMP pair with no stored reason still gets an ECMP-led summary, not a bare "deciding step not in the data"', function () {
+  var st = state('ios-xe', [
+    row({ next_hop: '10.0.0.1', best: true, status: '*>', multipath: true }),
+    row({ next_hop: '10.0.0.2', status: '*=', multipath: true })
+  ]);
+  var p = q.whyPath(st, 'r1', '203.0.113.0/24');
+  assert.strictEqual(p.deciding_step, null);
+  assert.match(p.summary, /^Both paths are used \(ECMP, 2 next hops\): /);
+  assert.match(p.summary, /no single path is preferred\.$/);
 });
 
 test('why / why_path: a normal (non-ECMP) 2-path tie is byte-identical to before this change - no multipath_note anywhere', function () {
