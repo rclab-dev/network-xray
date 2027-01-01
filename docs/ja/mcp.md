@@ -355,6 +355,10 @@ r2–r3 のリンクが `ospf_state: "Down"` なのは、r3 に向けて OSPF �
 `local_pref_note` が、無い経路の数と、その時 BGP は既定の local preference を使うこと (100。ルータで別の既定を設定していればその値)
 を示します。サーバが値を埋めることはありません。
 
+FRR が `multipath` を付けた経路が 2 本以上ある時 (ECMP)、`reason` はそれでも代表 (`best: true` の方) を決めた段を
+そのまま示しますが (変わりません)、`multipath_note` が加わり、何本が転送表で対等に使われているか、その段は代表を
+決めただけでどの経路が実際に転送に使われるかは決めていない事を示します。
+
 ### list_routers
 
 入力: `path`。
@@ -500,6 +504,10 @@ MaxAge (消える途中) の LSA は数えません。`lab_state` の `wrong` �
 各経路の `peer` は next hop のアドレスを持つルータの名前です (データの中でそのアドレスを持つルータが 1 つだけの時)。`summary` は
 答えの 1 行です: どの経路か、と、比べた結果が段を言える時 (ルータのわけがあればそれと同じ時) はその段と 2 つの値。そうでなければ
 ルータのわけ、またはわけがデータに無いこと。
+
+選ばれた経路がFRRの`multipath` (ECMP) 2本以上のうちの1つの時は `multipath` が `true` になります。この時も
+`deciding_step` はそのまま代表を決めた段を示します (変わりません) が、`multipath_note` が加わり、何本が転送表で
+対等に使われているか、その段は代表を決めただけである事を示します。
 
 ```json
 {"jsonrpc":"2.0","id":11,"method":"tools/call","params":{"name":"why_path","arguments":{"path":"test/fixtures/iosxe-q15","router":"r1","prefix":"8.8.8.0/24"}}}

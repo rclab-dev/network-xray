@@ -590,6 +590,15 @@ function why(states, node, prefix, vrf) {
   var noLp = paths.filter(function (r) { return r.local_pref == null || r.local_pref === ''; }).length;
   if (noLp) out.local_pref_note = noLp + ' of ' + paths.length + ' path(s) ' + (noLp === 1 ? 'has' : 'have') + ' no local_pref: the router did not print one. ' +
     'BGP then uses the default local preference (100, unless the router is configured with another default); network-xray does not fill it in.';
+  /* nx_why_ecmp_note (worker5, 12-27): reason/deciding_step name the step that made ONE path the representative
+     (FRR's ">"); when 2+ paths are multipath (ECMP), that step did not decide which paths carry traffic - all of
+     them do. The BGP Table / node-panel already say so (xrayBgpReasonHtml / reasonHtml's ecmp branch); why()/whyPath()
+     only carried candidates[].multipath, with no sentence saying so - reason alone read as a 1-path pick. */
+  var mpCount = paths.filter(function (r) { return r.multipath; }).length;
+  if (out.reason && best.multipath && mpCount > 1) {
+    out.multipath_note = mpCount + ' of ' + paths.length + ' path(s) are used equally in the forwarding table (ECMP, FRR\'s maximum-paths); ' +
+      out.reason + ' only decided which one FRR marks as the representative (best=true), not which path(s) carry traffic.';
+  }
   out.candidates = paths.map(pathOut);
   return out;
 }
@@ -787,6 +796,13 @@ function whyPath(states, router, destination, vrf) {
   out.summary = plainLine(out, dec, rows);
   if (out.selected && out.selected.multipath) out.multipath = true;
   if (w.local_pref_note) out.local_pref_note = w.local_pref_note;   /* nx_why_lp_note (v1.7.0): the comparison takes a missing local_pref as the default - say so, as why_best_path does */
+  /* nx_why_ecmp_note (worker5, 12-27): same gap as why() - deciding_step/summary name a device-reported tie-breaker
+     (e.g. "Older Path"); on an ECMP group that step only picked the representative, not which paths carry traffic. */
+  if (out.multipath && out.deciding_step && (out.reason_source === 'device' || out.reason_source === 'derived')) {
+    var mpCount2 = w.candidates.filter(function (r) { return r.multipath; }).length;
+    if (mpCount2 > 1) out.multipath_note = mpCount2 + ' of ' + w.candidates.length + ' path(s) are used equally in the forwarding table (ECMP, FRR\'s maximum-paths); ' +
+      out.deciding_step + ' only decided which one FRR marks as the representative, not which path(s) carry traffic.';
+  }
   return out;
 }
 
