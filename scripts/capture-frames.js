@@ -253,9 +253,10 @@ async function main() {
 
   var outFiles = s.steps.map(function (_, i) { return path.join(outDir, 'frame' + (i + 1) + '.json'); });
   var capFile = path.join(outDir, 'captions.json');
+  var incompleteFile = path.join(outDir, 'INCOMPLETE.txt');
   if (fs.existsSync(outDir) && !fs.statSync(outDir).isDirectory()) die('out-dir is not a directory: ' + outDir);
   if (!o.force) {
-    var there = outFiles.concat(capFile).filter(function (f) { return fs.existsSync(f); });
+    var there = outFiles.concat(capFile, incompleteFile).filter(function (f) { return fs.existsSync(f); });
     if (there.length) die('already in out-dir (use --force to replace): ' + there.map(function (f) { return path.basename(f); }).join(', '));
   }
 
@@ -271,7 +272,17 @@ async function main() {
   }
 
   fs.mkdirSync(outDir, { recursive: true });
-  var work = makeWorkDir(), captions = [], unsettled = 0, code = 0, mutations = 0;
+  if (o.force) {
+    // a previous, longer run's frameN.json beyond this run's step count would otherwise sit next to this
+    // run's (shorter) captions.json forever, looking like part of it; a previous incomplete run's marker
+    // would otherwise also survive even once this run completes every step successfully
+    fs.readdirSync(outDir).forEach(function (f) {
+      var m = /^frame(\d+)\.json$/.exec(f);
+      if (m && Number(m[1]) > s.steps.length) { try { fs.unlinkSync(path.join(outDir, f)); } catch (e) { /* best effort */ } }
+    });
+    try { fs.unlinkSync(incompleteFile); } catch (e) { /* not there, or already gone */ }
+  }
+  var work = makeWorkDir(), captions = [], unsettled = 0, code = 0, mutations = 0, stoppedEarly = false;
   try {
     for (var i = 0; i < s.steps.length; i++) {
       var st = s.steps[i], name = 'frame' + (i + 1) + '.json';
@@ -280,7 +291,7 @@ async function main() {
         var r = await run('docker', execs[i], { timeout: 120000 });
         if (r.code !== 0) {
           log('!! the command failed on ' + st.node + ' (exit ' + r.code + ')' + (r.stderr.trim() ? ': ' + r.stderr.trim() : '') + ' - stopping, no further step is run');
-          code = 1; break;
+          code = 1; stoppedEarly = true; break;
         }
         mutations++;   // the lab was just changed, whether or not the read below succeeds
         var wait = st.wait != null ? st.wait : o.minWait;
@@ -294,7 +305,7 @@ async function main() {
       if (w.error) {
         log('!! cannot read the lab: ' + w.error + ' - stopping, no further step is run' +
           (mutations > captions.length ? ' (its command already ran against the lab)' : ''));
-        code = 1; break;
+        code = 1; stoppedEarly = true; break;
       }
       fs.writeFileSync(outFiles[i], JSON.stringify(w.states) + '\n');
       var caption = { frame: name, name: st.name, settled: w.settled };
@@ -311,6 +322,15 @@ async function main() {
   if (mutations > captions.length) {
     log('!! ' + mutations + ' step(s)\' command already ran against the lab (it is not back to its starting state), even though only ' +
       captions.length + ' frame(s) could be read and saved');
+  }
+  if (stoppedEarly && captions.length) {
+    // additive to captions.json, never replacing it (a viewer that reads captions.json as a plain array is
+    // unaffected); only written when a run stops short, so an older or already-complete out-dir never gets one
+    try {
+      fs.writeFileSync(incompleteFile,
+        'this run stopped after ' + captions.length + ' of ' + s.steps.length + ' step(s) (see the log above); a frame' +
+        ' file numbered higher than ' + captions.length + ' here, if any, is left over from an earlier --force run and is not part of this one\n');
+    } catch (e) { /* best effort */ }
   }
   if (o.walkthrough && captions.length) {
     var walkthroughFile = path.join(outDir, 'walkthrough.json');

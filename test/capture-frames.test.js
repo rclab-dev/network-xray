@@ -156,7 +156,8 @@ test('a failed command stops the run: later steps are not run', { skip: SH }, fu
   assert.strictEqual(r.code, 1);
   assert.match(r.stderr, /the command failed on r1/);
   assert.strictEqual(lines(path.join(d, 'docker.log')).length, 1);
-  assert.deepStrictEqual(outFiles(d), ['captions.json', 'frame1.json']);
+  assert.deepStrictEqual(outFiles(d), ['INCOMPLETE.txt', 'captions.json', 'frame1.json']);
+  assert.match(fs.readFileSync(path.join(d, 'out', 'INCOMPLETE.txt'), 'utf8'), /stopped after 1 of 3 step/);
 });
 
 test('a lab that cannot be read stops the run before any command', { skip: SH }, function () {
@@ -268,6 +269,26 @@ test('frames already in out-dir are kept unless --force', { skip: SH }, function
   r = capture(d, ['--force']);
   assert.strictEqual(r.code, 0, r.stderr);
   assert.strictEqual(frame(d, 1).r1.applied, 0);
+});
+
+test('an INCOMPLETE.txt alone (no frames/captions) also blocks a rerun without --force', { skip: SH }, function () {
+  var d = setup({ steps: [{ name: 'a', run: 'none' }] });
+  fs.mkdirSync(path.join(d, 'out'));
+  fs.writeFileSync(path.join(d, 'out', 'INCOMPLETE.txt'), 'old');
+  var r = capture(d);
+  assert.strictEqual(r.code, 2);
+  assert.match(r.stderr, /already in out-dir \(use --force to replace\): INCOMPLETE\.txt/);
+});
+
+test('--force into a smaller run than before removes only this run\'s own stale frame*.json, and a stale INCOMPLETE.txt', { skip: SH }, function () {
+  var d = setup(STEPS);
+  var r = capture(d, [], { FAKE_DOCKER_EXIT: '1' });   // step 2's command fails -> stops after 1 frame, writes INCOMPLETE.txt
+  assert.strictEqual(r.code, 1, r.stderr);
+  assert.deepStrictEqual(outFiles(d), ['INCOMPLETE.txt', 'captions.json', 'frame1.json']);
+  fs.writeFileSync(path.join(d, 'steps.json'), JSON.stringify({ steps: [{ name: 'a', run: 'none' }] }));
+  r = capture(d, ['--force']);
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.deepStrictEqual(outFiles(d), ['captions.json', 'frame1.json']);
 });
 
 test('--walkthrough also writes a draft walkthrough of the frames, and keeps a walkthrough.json that is already there', { skip: SH }, function () {
