@@ -7,9 +7,9 @@
 // them must be either Full or the designed-for steady state (2-Way between two DROthers) for the
 // line to say SYNCHRONIZED - one neighbor stuck lower (e.g. ExStart) must not be hidden behind
 // another neighbor's Full.
-// Confirmed on real FRR (.201, containerlab, 2026-12-27): broadcast and point-to-point both reach
-// Full with no learned prefixes at all (only the directly-connected transit network); ExStart stays
-// stuck there on an MTU mismatch (RFC 2328 §10.1, see F_前後の一覧.md item 5).
+// Confirmed on real FRR (containerlab, 2026-12-27): broadcast and point-to-point both reach Full
+// with no learned prefixes at all (only the directly-connected transit network); ExStart stays
+// stuck there on an MTU mismatch.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');

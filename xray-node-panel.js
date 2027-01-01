@@ -114,8 +114,8 @@
   // The reason the collector stored for the best path (DATA-CONTRACT 4.4 `reason`; `sel_reason` is read as a synonym):
   // FRR's own selectionReason, or the step the IOS-XE collector worked out from the printed columns. "First path
   // received" / "Nothing to select" name no step, so they are not used; nor does "Nothing left to compare" (every
-  // attribute tied - xray-core.js drops it the same way, nx_fable_1227_nltc: the ECMP box must not show it as if it
-  // were a named tie-breaker).
+  // attribute tied - xray-core.js drops it the same way: the ECMP box must not show it as if it were a named
+  // tie-breaker).
   function storedReason(best) {
     var r = best && (typeof best.reason === 'string' ? best.reason : (typeof best.sel_reason === 'string' ? best.sel_reason : ''));
     r = String(r || '').trim();
