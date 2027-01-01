@@ -29,7 +29,7 @@
     // no VRF tracking (which neighbor is in which VRF isn't recorded), so it can't tell them apart; it
     // only counts how many DISTINCT VRF names appear, so build() can tell a single-VRF paste (unchanged)
     // from a multi-VRF one (same name in 2 VRFs must not merge into 1 box — see build()).
-    var mVrf, vrfRe = /VRF\s+(\S+)\s+vrf-id/g, seenVrf = {};
+    var mVrf, vrfRe = /VRF\s+(\S+)\s+vrf-id/g, seenVrf = Object.create(null);
     while ((mVrf = vrfRe.exec(text || ''))) { if (!seenVrf[mVrf[1]]) { seenVrf[mVrf[1]] = true; out.vrfNames.push(mVrf[1]); } }
     var ipRe = /^\d{1,3}(?:\.\d{1,3}){3}$/;
     // "name(X)" — FRR's `bgp default show-hostname` prefixes a resolved neighbor with its name; X is
@@ -53,7 +53,7 @@
         rows.push(joined);
       }
     }
-    var seenIp = {};
+    var seenIp = Object.create(null);
     rows.forEach(function (t) {
       if (seenIp[t[0]]) return; seenIp[t[0]] = true;
       var si = -1; for (var k = 3; k < t.length; k++) { if (timeRe.test(t[k])) { si = k + 1; break; } }
@@ -175,7 +175,14 @@
     // peers: one per BGP neighbor ROW (a peer can repeat a name — see the node-dedup step below).
     // Placed to the LEFT of self (cylinder-to-left), so self is last.
     var peers = [], estimates = [];   // peers: { name, ip, remoteAs, established, pfxRcvd, state, iface, selfIp, subnet, unnumbered }
-    var ifaceByPeer = {};
+    var ifaceByPeer = Object.create(null);
+    // nx_bgp_synth_iface_collision: a numbered peer's synthetic self-side interface name (eth0/eth1/…,
+    // assigned below purely by its position in the paste) must not reuse a REAL interface name an
+    // unnumbered peer read straight off the paste ("spine1(eth1)") — 2 peers would then collapse onto 1
+    // interfaces[]/topo entry. Collected up front (order-independent) so it doesn't matter whether the
+    // real name appears before or after the numbered peer in the paste.
+    var reservedIfaces = Object.create(null);
+    sum.neighbors.forEach(function (n) { if (n.peerName) reservedIfaces[n.localIface] = true; });
     // nx_bgp_self_name_collision: a resolved peer name that happens to equal selfName can't be used for
     // the node (two nodes with the same id confuse the renderer's per-id lookups) — fall back to the
     // synthetic label and say so, rather than silently drawing a wrong/duplicate box.
@@ -204,6 +211,8 @@
       // so the subnet/selfIp guess below still applies exactly as the plain-numbered case.
       var name = n.peerDisplayName ? safeName(n.peerDisplayName, synthetic) : synthetic;
       var iface = i === 0 ? 'eth0' : 'eth' + i;
+      if (reservedIfaces[iface]) { var k = 0; while (reservedIfaces['eth' + k]) k++; iface = 'eth' + k; }
+      reservedIfaces[iface] = true;   // claim it so a later numbered peer can't pick the same synthetic name either
       var subnet = net24(n.ip) + '/24';
       // self's address on this link: router-id if it sits on the same /24, else .254 of the peer net
       var selfIp = sameNet24(routerId, n.ip) ? routerId : (net24(n.ip).replace(/\.0$/, '.254'));
@@ -227,9 +236,9 @@
     // IN the paste (not just a counter), so it can't collide with a real, distinctly-named peer that
     // happens to already use that exact suffixed name (e.g. a real "core1-2" alongside 2 "core1"s).
     if (sum.vrfNames.length >= 2) {
-      var usedPeerNames = {};
+      var usedPeerNames = Object.create(null);
       peers.forEach(function (p) { usedPeerNames[p.name] = true; });
-      var vrfSeenName = {};
+      var vrfSeenName = Object.create(null);
       peers.forEach(function (p) {
         vrfSeenName[p.name] = (vrfSeenName[p.name] || 0) + 1;
         if (vrfSeenName[p.name] <= 1) return;
@@ -245,8 +254,8 @@
     }
 
     // learned best routes whose next-hop is a known peer → these are what self installs via BGP.
-    var bestByPeer = {};   // peer.name -> first best route via it
-    var peerByNh = {};
+    var bestByPeer = Object.create(null);   // peer.name -> first best route via it
+    var peerByNh = Object.create(null);
     // nx_bgp_unnumbered_paste: an unnumbered route's next hop IS the local interface name (e.g. "eth1"),
     // the same string parseSummary read off "spine1(eth1)" — so this join needs no address, either.
     peers.forEach(function (p) { peerByNh[p.unnumbered ? p.iface : p.ip] = p.name; });
@@ -265,7 +274,7 @@
     // nx_bgp_multi_session_same_peer: 2+ BGP sessions can land on the SAME real device (e.g. 2 unnumbered
     // links to one neighbor) — peers[] still has one row per SESSION, but it must become ONE node, not
     // one per row (a repeated name is one box with several links, never two boxes of the same name).
-    var dedupedPeerNodes = [], seenNodeName = {};
+    var dedupedPeerNodes = [], seenNodeName = Object.create(null);
     peers.forEach(function (p) {
       if (seenNodeName[p.name]) return; seenNodeName[p.name] = true;
       dedupedPeerNodes.push({ id: p.name, role: 'AS ' + p.remoteAs, type: 'router' });
@@ -287,7 +296,7 @@
 
     // a repeated node name gets 2+ links: suffix each one's network name with its local interface so the
     // renderer (which looks links up by member-pair) does not get 2 distinctly-drawn links with the same name.
-    var peerNameCount = {};
+    var peerNameCount = Object.create(null);
     peers.forEach(function (p) { peerNameCount[p.name] = (peerNameCount[p.name] || 0) + 1; });
     var networks = peers.map(function (p) {
       var suffix = peerNameCount[p.name] > 1 ? '-' + p.iface : '';
@@ -310,7 +319,7 @@
     // ---- state ----
     var anyEst = peers.some(function (p) { return p.established; });
     var totalPfx = peers.reduce(function (a, p) { return a + (p.pfxRcvd || 0); }, 0);
-    var stIfaces = {};
+    var stIfaces = Object.create(null);
     // nx_bgp_unnumbered_paste: no selfIp to show for an unnumbered link — `ip: ""` + `unnumbered: true`
     // is the same shape the collector already uses for a borrowed-loopback IF (DATA-CONTRACT.md).
     peers.forEach(function (p) { stIfaces[p.iface] = p.unnumbered ? { up: true, ip: '', unnumbered: true } : { up: true, ip: p.selfIp + '/24' }; });
@@ -339,7 +348,7 @@
     // the Overview's generic multi-link renderer keys its one up/down lookup off wan_iface/lan_iface,
     // singular, so a 2nd+ link to the same box can't get its own colour there). "down" wins over "up" —
     // one failed session must not hide behind a healthy one — and which session is down is named in a note.
-    var establishedByName = {};
+    var establishedByName = Object.create(null);
     peers.forEach(function (p) {
       establishedByName[p.name] = (p.name in establishedByName ? establishedByName[p.name] : true) && p.established;
     });
@@ -363,16 +372,16 @@
     }
 
     // ---- topology snapshot (Seam A) ----
-    var subnets = {};
+    var subnets = Object.create(null);
     networks.forEach(function (nw) { subnets[nw.name] = nw.subnet; });
-    var topo = { success: true, subnets: subnets, nodes: {} };
+    var topo = { success: true, subnets: subnets, nodes: Object.create(null) };
     topo.nodes[selfName] = peers.map(function (p) {
       return p.unnumbered ? { name: p.iface, ip: '', unnumbered: true, state: 'UP' } : { name: p.iface, ip: p.selfIp, prefix: 24, state: 'UP' };
     });
     // one peer-side interface list PER NODE (not per session): 2 sessions to the same device get 2
     // entries in the SAME array (eth0, eth1, …), not 2 separate arrays where the later one erases the
     // earlier one. The stub-network guess (below) is likewise added once per node, not once per session.
-    var peerIfs = {}, stubAdded = {};
+    var peerIfs = Object.create(null), stubAdded = Object.create(null);
     peers.forEach(function (p) {
       var arr = peerIfs[p.name] || (peerIfs[p.name] = []);
       arr.push(p.unnumbered ? { name: 'eth' + arr.length, ip: '', unnumbered: true, state: 'UP' } : { name: 'eth' + arr.length, ip: p.ip, prefix: 24, state: 'UP' });
@@ -584,5 +593,53 @@
     vchecks.forEach(function (c) { console.log('  ' + c); });
     var vpass = vchecks.filter(function (c) { return c.indexOf('PASS') === 0; }).length;
     console.log('SUMMARY: ' + vpass + '/' + vchecks.length + ' PASS');
+
+    // nx_bgp_synth_iface_collision self-test (A.1, 2026-12-29) — a synthetic (numbered-peer) interface
+    // name must never collide with a REAL interface name an unnumbered peer read straight off the paste.
+    var ichecks = [];
+    function ick(name, cond) { ichecks.push((cond ? 'PASS' : 'FAIL') + '  ' + name); }
+
+    // unnumbered first (spine1 on the real "eth1"), numbered second — the numbered peer's synthetic name
+    // must not reuse "eth1".
+    var i1 = build(sumTop('10.9.9.1', 65010) + sumRow('spine1(eth1)', 65000) + sumRow('10.0.0.6', 65030),
+      tblTop + ' *>  172.30.0.0/16    10.0.0.6                 0             0 65030 i\n', 'me');
+    ick('unnumbered eth1 first, numbered second: 2 interfaces, eth1 stays the unnumbered one', Object.keys(i1.state.interfaces).length === 2 && !!i1.state.interfaces.eth1 && i1.state.interfaces.eth1.unnumbered === true);
+    ick('unnumbered eth1 first, numbered second: the numbered peer got a DIFFERENT, non-colliding interface', !!i1.state.interfaces.eth0 && i1.state.interfaces.eth0.unnumbered !== true);
+
+    // reverse order — numbered first, unnumbered (real "eth0") second. The pre-scan must see the real
+    // iface before assigning any synthetic name, no matter which comes first in the paste.
+    var i2 = build(sumTop('10.9.9.1', 65010) + sumRow('10.0.0.6', 65030) + sumRow('spine1(eth0)', 65000),
+      tblTop + ' *>  172.30.0.0/16    10.0.0.6                 0             0 65030 i\n', 'me');
+    ick('reverse order (numbered first, real eth0 second): still no collision, eth0 stays the unnumbered one', Object.keys(i2.state.interfaces).length === 2 && !!i2.state.interfaces.eth0 && i2.state.interfaces.eth0.unnumbered === true && !i2.state.interfaces.eth0.ip);
+
+    // 3 unnumbered peers occupying eth1/eth2/eth3, plus 1 numbered peer: the synthetic name must fall
+    // back to the smallest STILL-unused ethN (eth0 here), not just "skip the one colliding slot".
+    var i3 = build(sumTop('10.9.9.1', 65010) + sumRow('spine1(eth1)', 65000) + sumRow('spine2(eth2)', 65000) + sumRow('spine3(eth3)', 65000) + sumRow('10.0.0.6', 65030),
+      tblTop + ' *>  172.30.0.0/16    10.0.0.6                 0             0 65030 i\n', 'me');
+    ick('eth1/eth2/eth3 all real (unnumbered), 1 numbered peer: no collision, 4 distinct interfaces', Object.keys(i3.state.interfaces).length === 4);
+    ick('eth1/eth2/eth3 all real: the numbered peer takes the smallest free slot (eth0)', !!i3.state.interfaces.eth0 && i3.state.interfaces.eth0.unnumbered !== true);
+
+    console.log('bgp-parse self-test (synthetic interface name vs. real interface name collision, 2026-12-29):');
+    ichecks.forEach(function (c) { console.log('  ' + c); });
+    var ipass = ichecks.filter(function (c) { return c.indexOf('PASS') === 0; }).length;
+    console.log('SUMMARY: ' + ipass + '/' + ichecks.length + ' PASS');
+
+    // nx_bgp_dict_proto_pollution self-test (A.2, 2026-12-29) — a peer NAME taken straight off the paste
+    // that collides with an inherited Object.prototype key (constructor / toString / __proto__) must not
+    // crash build() nor silently vanish from the topology — it is just a name, not a prototype key.
+    var pchecks = [];
+    function pck(name, cond) { pchecks.push((cond ? 'PASS' : 'FAIL') + '  ' + name); }
+    ['constructor', 'toString', '__proto__'].forEach(function (nm) {
+      var caught = null, r;
+      try { r = build(sumTop('10.9.9.1', 65010) + sumRow(nm + '(eth1)', 65000), tblTop, 'me'); }
+      catch (e) { caught = e; }
+      pck('peer named "' + nm + '": build() does not throw', !caught);
+      pck('peer named "' + nm + '": shows up as its own node (not silently dropped)', !caught && r.config.nodes.length === 2 && r.config.nodes.some(function (n) { return n.id === nm; }));
+    });
+
+    console.log('bgp-parse self-test (peer name collides with an Object.prototype key, 2026-12-29):');
+    pchecks.forEach(function (c) { console.log('  ' + c); });
+    var ppass = pchecks.filter(function (c) { return c.indexOf('PASS') === 0; }).length;
+    console.log('SUMMARY: ' + ppass + '/' + pchecks.length + ' PASS');
   }
 })();
