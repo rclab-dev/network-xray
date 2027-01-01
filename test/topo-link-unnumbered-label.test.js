@@ -156,3 +156,76 @@ test('inverted-V layout, one network flagged unnumbered: only that label says "(
   assert.ok(topo.indexOf('id="topo-subnet-r1r3">...</span>') < 0, 'the "..." subnet placeholder does not survive next to "(unnumbered)"');
   assert.ok(topo.indexOf('id="topo-subnet-r1r3"></span>') >= 0, 'the subnet DOM id still uses the real name, left blank');
 });
+
+// ---- peer-box "..." placeholder (the small interface line drawn inside each OTHER router's own box,
+// not the link) ------------------------------------------------------------------------------------
+// This placeholder is never patched in for a peer (only the target's own interfaces are known from a
+// paste - xrayApplyHierarchy only ever touches the target node's .topo-iface elements), so it reads
+// "..." forever for EVERY peer, numbered or not, in every layout, both before and after this feature.
+// A peer reached only over an unnumbered link has no address that could ever fill it in, so it is
+// blanked for that peer specifically - the target's own box, and any peer reached only over numbered
+// links, must go on showing "..." exactly as before this fix.
+
+test('linear layout: peer box placeholder is blank only for a peer reached over an unnumbered link', function () {
+  var ctx = sandbox();
+  var cfg = {
+    nodes: [{ id: 'core1' }, { id: 'r1', target: true }, { id: 'edge2' }],
+    networks: [
+      { name: 'net-r1core1', subnet: '', unnumbered: true, members: [{ node: 'core1' }, { node: 'r1' }] },
+      { name: 'net-r1edge2', subnet: '10.0.0.0/24', members: [{ node: 'r1' }, { node: 'edge2' }] }
+    ],
+    xray: { protocol: 'bgp' }
+  };
+  var topo = ctx.xrayRenderTopology(cfg);
+  var core1Idx = topo.indexOf('id="topo-node-core1">');
+  var edge2Idx = topo.indexOf('id="topo-node-edge2">');
+  assert.ok(core1Idx >= 0 && topo.slice(core1Idx, core1Idx + 400).indexOf('<span class="label"></span>') >= 0, 'the unnumbered peer (core1) has its placeholder blanked');
+  assert.ok(edge2Idx >= 0 && topo.slice(edge2Idx, edge2Idx + 400).indexOf('<span class="label">...</span>') >= 0, 'the numbered peer (edge2) still shows "..." unchanged');
+  assert.ok(topo.indexOf('id="r1-box-link"') >= 0, 'the target (r1) is still rendered as a normal (non-readonly) box, unaffected');
+});
+
+test('linear layout, no unnumbered network at all: every peer box placeholder is unchanged', function () {
+  var ctx = sandbox();
+  var cfg = {
+    nodes: [{ id: 'r2' }, { id: 'r1', target: true }],
+    networks: [{ name: 'net-r1r2', subnet: '10.0.0.0/24', members: [{ node: 'r2' }, { node: 'r1' }] }],
+    xray: { protocol: 'bgp' }
+  };
+  var topo = ctx.xrayRenderTopology(cfg);
+  var count = topo.split('<div class="topo-iface"><span class="label">...</span>').length - 1;
+  assert.strictEqual(count, 2, 'both boxes (target and peer) still show "..." - byte-identical to before this fix');
+});
+
+test('triangle layout: peer box placeholder is blank only for the peer reached over the unnumbered link', function () {
+  var ctx = sandbox();
+  var topo = ctx.xrayRenderTopology(triangleCfg(true));
+  // triangleCfg(true): r2 is target; a is numbered (net-r2a); b is unnumbered (net-r2b).
+  var bIdx = topo.indexOf('id="topo-node-b">');
+  var aIdx = topo.indexOf('id="topo-node-a">');
+  assert.ok(bIdx >= 0 && topo.slice(bIdx, bIdx + 400).indexOf('<span class="label"></span>') >= 0, 'peer b (unnumbered) has its placeholder blanked');
+  assert.ok(aIdx >= 0 && topo.slice(aIdx, aIdx + 400).indexOf('<span class="label">...</span>') >= 0, 'peer a (numbered) still shows "..." unchanged');
+});
+
+test('triangle layout, no network flagged unnumbered: every peer box placeholder is unchanged', function () {
+  var ctx = sandbox();
+  var topo = ctx.xrayRenderTopology(triangleCfg(false));
+  var count = topo.split('<div class="topo-iface"><span class="label">...</span></div>').length - 1;
+  assert.strictEqual(count, 3, 'all 3 boxes still show "..." - byte-identical to before this fix');
+});
+
+test('inverted-V layout: peer box placeholder is blank only for the peer reached over the unnumbered link', function () {
+  var ctx = sandbox();
+  var topo = ctx.xrayRenderTopology(invertedVCfg(true));
+  // invertedVCfg(true): r1 is target; r2 is numbered (net-r1r2); r3 is unnumbered (net-r1r3).
+  var r3Idx = topo.indexOf('id="topo-node-r3">');
+  var r2Idx = topo.indexOf('id="topo-node-r2">');
+  assert.ok(r3Idx >= 0 && topo.slice(r3Idx, r3Idx + 400).indexOf('<span class="label"></span>') >= 0, 'peer r3 (unnumbered) has its placeholder blanked');
+  assert.ok(r2Idx >= 0 && topo.slice(r2Idx, r2Idx + 400).indexOf('<span class="label">...</span>') >= 0, 'peer r2 (numbered) still shows "..." unchanged');
+});
+
+test('inverted-V layout, no network flagged unnumbered: every peer box placeholder is unchanged', function () {
+  var ctx = sandbox();
+  var topo = ctx.xrayRenderTopology(invertedVCfg(false));
+  var count = topo.split('<div class="topo-iface"><span class="label">...</span></div>').length - 1;
+  assert.strictEqual(count, 3, 'all 3 boxes still show "..." - byte-identical to before this fix');
+});
