@@ -438,7 +438,8 @@ Input: `path`, and `router` (optional; leave it out to get all routers).
 
 For an unnumbered peer (`peer` is a local interface name, e.g. `"eth1"`, not an address), `peer_device` names the
 router on the other end when the collected data says exactly one device sits on that interface; it is left out
-when that is not known (no such data, or more than one device on the same interface).
+when that is not known (no such data, or more than one device on the same interface). The same applies to an ECMP
+next hop over a link-local (fe80) address.
 
 ### route_lookup
 
