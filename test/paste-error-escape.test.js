@@ -11,7 +11,7 @@ for (const [page, parser] of [['frr-paste.html', 'FRR'], ['bgp-paste.html', 'BGP
     const elements = {};
     const document = { readyState: 'complete', addEventListener() {}, getElementById(id) { return elements[id] ||= { style: {}, value: '' }; } };
     const payload = '<img src=x onerror=alert(1)>';
-    const window = { console: null, [parser]: { build() { throw new Error(payload); } } };
+    const window = { console: null, addEventListener() {}, [parser]: { build() { throw new Error(payload); } } };
     vm.runInNewContext(script, { window, document });
     assert.ok(elements.err.innerHTML.includes('&lt;img src=x onerror=alert(1)&gt;'));
     assert.ok(!elements.err.innerHTML.includes(payload));
