@@ -293,13 +293,24 @@
       ping_ok: false, cleared: false, is_passive: false
     };
     // per-peer established flags (engine reads `<peerNode>_established`). 2+ sessions sharing one node
-    // name collapse to a single per-node flag (the engine has no per-link established state) — "up" wins
-    // over "down" (if any session to the device is up, the box reads established), and this is disclosed.
+    // name collapse to a single per-node flag (the engine has no per-link established state — checked:
+    // the Overview's generic multi-link renderer keys its one up/down lookup off wan_iface/lan_iface,
+    // singular, so a 2nd+ link to the same box can't get its own colour there). "down" wins over "up" —
+    // one failed session must not hide behind a healthy one — and which session is down is named in a note.
+    var establishedByName = {};
     peers.forEach(function (p) {
-      if (!(p.name + '_established' in state) || p.established) state[p.name + '_established'] = p.established;
+      establishedByName[p.name] = (p.name in establishedByName ? establishedByName[p.name] : true) && p.established;
     });
+    Object.keys(establishedByName).forEach(function (nm) { state[nm + '_established'] = establishedByName[nm]; });
     Object.keys(peerNameCount).forEach(function (nm) {
-      if (peerNameCount[nm] > 1) estimates.push(nm + ': ' + peerNameCount[nm] + ' BGP sessions to this device shown as one box — its established/iface fields reflect one of them, not each session separately');
+      if (peerNameCount[nm] <= 1) return;
+      var sessions = peers.filter(function (p) { return p.name === nm; });
+      if (establishedByName[nm]) {
+        estimates.push(nm + ': ' + sessions.length + ' BGP sessions to this device shown as one box — all established, its established/iface fields reflect any one of them');
+      } else {
+        var detail = sessions.map(function (p) { return p.iface + ': ' + (p.established ? 'Established' : p.state); }).join(', ');
+        estimates.push(nm + ': ' + sessions.length + ' BGP sessions to this device shown as one box — shown as NOT established because at least one session is down (' + detail + ')');
+      }
     });
     // dual-link apex (2 peers): the inverted-V DeepDive reads per-peer iface for the left/right tunnels
     // and best_path_via for the FORWARD arrow direction (tunnel colour comes from per-peer _established).
@@ -465,6 +476,13 @@
     eck('unresolved unnumbered neighbor (bare "eth1", no name): still 0 neighbors (no misread)', r5.config.nodes.length === 1);
     eck('looksUnresolvedUnnumbered() flags that case for the bgp-paste.html hint', looksUnresolvedUnnumbered(sumTop('10.9.9.1', 65010) + sumRow('eth1', 65020, 'Active')));
     eck('looksUnresolvedUnnumbered() does not false-positive on a normal numbered paste', !looksUnresolvedUnnumbered(SUM));
+
+    // 2 sessions to 1 named peer, ONE of them down (Josh, 2026-12-27): the down one must not hide behind
+    // the up one.
+    var r6 = build(sumTop('10.9.9.1', 65010) + sumRow('core1(eth1)', 65020, '8') + sumRow('core1(eth2)', 65020, 'Active'),
+      tblTop + ' *>  172.31.0.0/16    eth1                     0             0 65020 i\n', 'me');
+    eck('mixed session health (eth1 up, eth2 down): the device shows NOT established, not masked by the healthy session', r6.state.core1_established === false);
+    eck('mixed session health: the note names which interface is down ("eth2: Active")', r6.estimates.some(function (e) { return e.indexOf('eth2: Active') >= 0; }));
 
     console.log('bgp-parse self-test (synthetic edge cases — show-hostname, same-peer multi-session, mixed, name collision):');
     echecks.forEach(function (c) { console.log('  ' + c); });
