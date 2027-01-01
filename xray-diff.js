@@ -200,8 +200,12 @@
       Object.keys(bb).concat(Object.keys(ba)).filter(function (k, i, l) { return l.indexOf(k) === i; }).sort().forEach(function (k) {
         var b = bb[k], a = ba[k];
         if (b && a && b.via === a.via) return;
+        // a best path lost with none taking its place, where the "after" side's own route for this prefix is
+        // damped, is route dampening withholding it - not a reachability loss; say so the same way a device
+        // selectionReason is said (the FROM column / page line both already read c.reason)
+        var dampedNow = !a && arr(A.bgp_routes).some(function (r) { return r && bgpKey(r) === k && r.damped; });
         add('best_path_changed', n, k, b ? 'via ' + b.via : 'no best path', a ? 'via ' + a.via : 'no best path',
-          a && a.reason ? { reason: a.reason } : null);
+          a && a.reason ? { reason: a.reason } : (dampedNow ? { reason: 'route dampening' } : null));
       });
 
       // routing table (selected routes)

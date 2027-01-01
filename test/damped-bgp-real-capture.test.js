@@ -16,6 +16,8 @@ var assert = require('node:assert');
 var fs = require('fs');
 var path = require('path');
 var clab = require('../clab-collect.js');
+var q = require('../scripts/xray-query.js');
+var xrayDiff = require('../xray-diff.js');
 
 var FIX = path.join(__dirname, 'fixtures', 'damped-bgp-real');
 function load(name) { return JSON.parse(fs.readFileSync(path.join(FIX, name), 'utf8')); }
@@ -60,4 +62,59 @@ test('real capture, after reuse (penalty decayed below the reuse limit): the "da
   var st = clab.collectFromJson({ node: 'r1', proto: 'bgp', bgpConfigured: true, bgp: load('table-form-after-reuse.json') });
   assert.strictEqual(st.bgp_routes.length, 2);
   assert.ok(st.bgp_routes.every(function (r) { return r.valid !== false && !r.damped; }), 'no trace of the earlier suppression is left once FRR itself clears it');
+});
+
+// A regression found after the fix above shipped: scripts/xray-query.js's nhWrong (CLI / MCP "wrong" list) read `valid` but not
+// `damped`, so once the collector started setting valid:false on a damped row, nhWrong said "BGP next hop not
+// reachable" for it - false (the next hop IS reachable; only the path is suppressed). Run through the real
+// pipeline (parse -> buildState -> summarize / why), not a hand-made row, same as the collector checks above.
+test('real capture (single path, no backup) through summarize(): the wrong line blames dampening, never "not reachable"', function () {
+  var st = clab.collectFromJson({ node: 'r1', proto: 'bgp', bgpConfigured: true, bgp: load('table-form-single-path-damped.json') });
+  var res = q.summarize({ r1: st });
+  assert.strictEqual(res.wrong.length, 1);
+  assert.strictEqual(res.wrong[0].kind, 'warn');
+  assert.strictEqual(res.wrong[0].text, 'r1 203.0.113.1/32 via 10.0.12.2: BGP path is suppressed by route dampening (the path is not used)');
+  assert.ok(!/not reachable/.test(res.wrong[0].text), 'the next hop is reachable here - this is dampening, not an unreachable next hop');
+});
+
+test('real capture (single path, no backup) through why(): the no-best note names route dampening, not just "none is marked best"', function () {
+  var st = clab.collectFromJson({ node: 'r1', proto: 'bgp', bgpConfigured: true, bgp: load('table-form-single-path-damped.json') });
+  var w = q.why({ r1: st }, 'r1', '203.0.113.1/32');
+  assert.strictEqual(w.best, null);
+  assert.ok(/suppressed by route dampening/.test(w.note), w.note);
+  assert.strictEqual(w.candidates[0].damped, true);
+});
+
+test('real capture (damped path + a live backup) through why(): the backup is best, the damped candidate still carries damped:true', function () {
+  var st = clab.collectFromJson({ node: 'r1', proto: 'bgp', bgpConfigured: true, bgp: load('table-form-damped-with-backup.json') });
+  var w = q.why({ r1: st }, 'r1', '203.0.113.1/32');
+  assert.strictEqual(w.best.next_hop, '10.0.13.3');
+  var damped = w.candidates.filter(function (c) { return c.damped; })[0];
+  assert.ok(damped);
+  assert.strictEqual(damped.next_hop, '10.0.12.2');
+});
+
+/* xray-diff.js: "after" is the real single-path-damped capture, unmodified. The lab was not re-captured the
+   instant before the flap, so "before" is that same real capture with exactly the one source-confirmed
+   difference reverted ("damped" removed, "bestpath":true restored) - the shape every other real capture in
+   this file shows for an undamped winning path (e.g. table-form-after-reuse.json's r3 row). Everything else
+   (addresses, AS numbers, attributes) is the untouched real JSON, not hand-written. */
+test('diff: a best path lost to dampening says why, not just "no best path"', function () {
+  var afterRaw = load('table-form-single-path-damped.json');
+  var beforeRaw = JSON.parse(JSON.stringify(afterRaw));
+  var br = beforeRaw.routes['203.0.113.1/32'][0];
+  delete br.damped; br.bestpath = true; br.selectionReason = 'First path received';
+  var before = { r1: clab.collectFromJson({ node: 'r1', proto: 'bgp', bgpConfigured: true, bgp: beforeRaw }) };
+  var after = { r1: clab.collectFromJson({ node: 'r1', proto: 'bgp', bgpConfigured: true, bgp: afterRaw }) };
+  var d = xrayDiff.diffStates(before, after, { node: 'r1' });
+  var ch = d.changes.filter(function (c) { return c.kind === 'best_path_changed'; });
+  assert.strictEqual(ch.length, 1);
+  assert.deepStrictEqual([ch[0].item, ch[0].before, ch[0].after, ch[0].reason], ['203.0.113.1/32', 'via 10.0.12.2', 'no best path', 'route dampening']);
+});
+
+test('diff: a damped path with a live backup promoted to best (real capture pair, reuse recovery) - no stale "no best path" wording', function () {
+  var before = { r1: clab.collectFromJson({ node: 'r1', proto: 'bgp', bgpConfigured: true, bgp: load('table-form-damped-with-backup.json') }) };
+  var after = { r1: clab.collectFromJson({ node: 'r1', proto: 'bgp', bgpConfigured: true, bgp: load('table-form-after-reuse.json') }) };
+  var d = xrayDiff.diffStates(before, after, { node: 'r1' });
+  assert.ok(!d.changes.some(function (c) { return c.kind === 'best_path_changed'; }), 'the best path (r3) did not move across this real reuse transition - no false change reported');
 });

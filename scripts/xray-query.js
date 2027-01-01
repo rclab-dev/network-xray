@@ -178,7 +178,10 @@ function wrongList(states, names) {
      a static route ...), so such a path is valid and not listed here.
    - a static route that is not installed while nothing else is installed for that prefix, and whose outgoing interface is not
      down (an interface that is down is already its own line)
-   - an installed route whose recursive next hop is resolved only through the containerlab management network (warn) */
+   - an installed route whose recursive next hop is resolved only through the containerlab management network (warn)
+   - a BGP path marked damped: the next hop IS reachable (only the path is suppressed by route dampening), so this gets
+     its own line and wording, not "next hop not reachable" (warn: dampening is the router itself withholding a path
+     by design, not a reachability failure - the same distinction route_via_mgmt_only already draws) */
 function nhWrong(states, names) {
   var out = [];
   names.forEach(function (n) {
@@ -196,9 +199,13 @@ function nhWrong(states, names) {
       var g = byPfx[k];
       if (inRib[k] || g.rows.some(function (r) { return r.valid !== false; })) return;
       g.rows.forEach(function (r) {
-        var row = { kind: 'down', protocol: 'bgp', node: n, prefix: g.prefix, next_hop: r.next_hop || '', ruleId: 'bgp_next_hop_unreachable' };
+        var row = r.damped
+          ? { kind: 'warn', protocol: 'bgp', node: n, prefix: g.prefix, next_hop: r.next_hop || '', ruleId: 'bgp_path_damped' }
+          : { kind: 'down', protocol: 'bgp', node: n, prefix: g.prefix, next_hop: r.next_hop || '', ruleId: 'bgp_next_hop_unreachable' };
         if (g.vrf) row.vrf = g.vrf;
-        row.text = n + ' ' + g.prefix + ' via ' + (r.next_hop || '?') + ': BGP next hop not reachable (the path is not used)';
+        row.text = r.damped
+          ? n + ' ' + g.prefix + ' via ' + (r.next_hop || '?') + ': BGP path is suppressed by route dampening (the path is not used)'
+          : n + ' ' + g.prefix + ' via ' + (r.next_hop || '?') + ': BGP next hop not reachable (the path is not used)';
         out.push(row);
       });
     });
@@ -559,7 +566,8 @@ function why(states, node, prefix, vrf) {
   if (bests.length > 1) out.also_best = bests.slice(1).map(pathOut);   // multipath / more than one marked best: all of them, not just the first
   if (!best) {
     out.reason = null;
-    out.note = 'none of the ' + paths.length + ' path(s) is marked best in the data';
+    out.note = 'none of the ' + paths.length + ' path(s) is marked best in the data' +
+      (paths.every(function (r) { return r.damped; }) ? ' - every path is suppressed by route dampening (see "damped" on the candidates)' : '');
   } else if (storedReason(best)) {
     var field = typeof best.reason === 'string' && best.reason ? 'reason' : 'sel_reason';   // DATA-CONTRACT 4.4: `reason`; `sel_reason` is read as a synonym
     out.reason = storedReason(best);

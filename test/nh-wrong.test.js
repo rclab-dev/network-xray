@@ -58,6 +58,34 @@ test('a static route whose interface is down: only the interface line (not twice
   assert.deepEqual(texts(s), ['r1 eth1: interface down']);
 });
 
+test('a BGP prefix whose only path is damped (route dampening): a warning, never "not reachable" (the next hop is reachable)', () => {
+  const s = { r1: router({ bgp_routes: [{ prefix: '203.0.113.1/32', next_hop: '10.0.12.2', status: '  ', valid: false, damped: true }] }) };
+  const w = q.summarize(s).wrong;
+  assert.equal(w.length, 1);
+  assert.equal(w[0].kind, 'warn');
+  assert.equal(w[0].text, 'r1 203.0.113.1/32 via 10.0.12.2: BGP path is suppressed by route dampening (the path is not used)');
+});
+
+test('an unreachable path and a damped path on the same router, different prefixes: each keeps its own correct wording', () => {
+  const s = { r1: router({ bgp_routes: [
+    { prefix: '8.8.8.0/24', next_hop: '10.9.0.2', status: '  ', valid: false },
+    { prefix: '203.0.113.1/32', next_hop: '10.0.12.2', status: '  ', valid: false, damped: true }] }) };
+  assert.deepEqual(texts(s), [
+    'r1 203.0.113.1/32 via 10.0.12.2: BGP path is suppressed by route dampening (the path is not used)',
+    'r1 8.8.8.0/24 via 10.9.0.2: BGP next hop not reachable (the path is not used)']);
+});
+
+test('two unusable paths for the SAME prefix, one damped and one with an unreachable next hop: two lines, neither borrows the other\'s wording', () => {
+  const s = { r1: router({ bgp_routes: [
+    { prefix: '203.0.113.1/32', next_hop: '10.0.12.2', status: '  ', valid: false, damped: true },
+    { prefix: '203.0.113.1/32', next_hop: '10.0.13.3', status: '  ', valid: false }] }) };
+  const w = q.summarize(s).wrong;
+  assert.deepEqual(w.map((x) => x.text), [
+    'r1 203.0.113.1/32 via 10.0.12.2: BGP path is suppressed by route dampening (the path is not used)',
+    'r1 203.0.113.1/32 via 10.0.13.3: BGP next hop not reachable (the path is not used)']);
+  assert.equal(w[0].kind, 'warn'); assert.equal(w[1].kind, 'down');
+});
+
 test('a recursive next hop resolved only through the management network: a warning', () => {
   const s = { r1: router({ routing_table: [{ prefix: '8.8.8.0/24', protocol: 'bgp', next_hop: '3.3.3.3', out_iface: 'eth0', selected: true,
     resolved_via: { ip: '172.20.20.1', iface: 'eth0', via_mgmt: true } }] }) };
