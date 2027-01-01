@@ -130,19 +130,37 @@
     return { label: p, vrf: v, key: v + '|' + p };
   }
   // bgpView(routes, opts?)  —  opts.nos = the node's OS ('ios-xe' words a stored reason as the collector's, not FRR's)
-  function bgpView(routes, opts) {
-    var nos = opts && opts.nos, order = [], groups = {};
+  /* nx_bgp_table_data: the BGP table's content as plain data - internal use (gate tests, future tooling)
+     only. bgpView, the function every caller uses, reads it to build the same HTML as before; nothing here is
+     unified with xray-core.js or xray-api.js (each keeps its own answer - a later step). */
+  function _bgpTableData(routes) {
+    var order = [], groups = {};
     routes.forEach(function (r) { var d = destOf(r); if (!groups[d.key]) { groups[d.key] = { dest: d, rows: [] }; order.push(d.key); } groups[d.key].rows.push(r); });
-    var html = '<table class="xnp-bgp"><thead><tr><th>St</th><th>Network</th><th>Next-Hop</th><th>Metric</th><th>LocPrf</th><th>Weight</th><th>Path</th></tr></thead><tbody>';
-    var reasons = '';
+    var out = { order: order, groups: {} };
     order.forEach(function (k) {
       var grp = groups[k].rows, d = groups[k].dest, dec = decide(grp), decCol = (dec && dec.kind === 'decided') ? dec.col : null;
-      var vrfTag = d.vrf ? ' <span class="xnp-vrf">[vrf ' + esc(d.vrf) + ']</span>' : '';
-      grp.forEach(function (rt) {
+      var rows = grp.map(function (rt) {
         var best = isBest(rt), w = (rt.weight === 0 || rt.weight) ? rt.weight : '';
         var nh = rt.next_hop || rt.nexthop || '';
         var pathDisp = (rt.as_path || '') + (rt.origin ? ((rt.as_path ? ' ' : '') + rt.origin) : '');
-        var lpDisp = (rt.local_pref != null && rt.local_pref !== '') ? esc(rt.local_pref) : '<span class="xnp-default">100</span>';
+        var locprfShown = (rt.local_pref != null && rt.local_pref !== '') ? rt.local_pref : null;
+        return { route: rt, best: best, weightDisp: w, nexthop: nh, pathDisp: pathDisp, locprfShown: locprfShown };
+      });
+      out.groups[k] = { dest: d, dec: dec, decCol: decCol, rows: rows };
+    });
+    return out;
+  }
+  function bgpView(routes, opts) {
+    var nos = opts && opts.nos;
+    var data = _bgpTableData(routes);
+    var html = '<table class="xnp-bgp"><thead><tr><th>St</th><th>Network</th><th>Next-Hop</th><th>Metric</th><th>LocPrf</th><th>Weight</th><th>Path</th></tr></thead><tbody>';
+    var reasons = '';
+    data.order.forEach(function (k) {
+      var g = data.groups[k], d = g.dest, dec = g.dec, decCol = g.decCol;
+      var vrfTag = d.vrf ? ' <span class="xnp-vrf">[vrf ' + esc(d.vrf) + ']</span>' : '';
+      g.rows.forEach(function (rowData) {
+        var rt = rowData.route, best = rowData.best, w = rowData.weightDisp, nh = rowData.nexthop, pathDisp = rowData.pathDisp;
+        var lpDisp = rowData.locprfShown != null ? esc(rowData.locprfShown) : '<span class="xnp-default">100</span>';
         function cell(name, val) { return '<td' + (best && decCol === name ? ' class="xnp-decider"' : '') + '>' + val + '</td>'; }
         html += '<tr' + (best ? ' class="xnp-best"' : '') + '>' +
           '<td><span class="xnp-st">' + esc(rt.status || (rt.best ? '*>' : '* ')) + '</span></td>' +

@@ -13559,46 +13559,65 @@ window._xrayVrfBarSync = function () {
     }
   }
 };
+/* nx_bgp_table_data: the BGP table's content as plain data (groups in display order, each with its decision,
+   ECMP map and per-row display values) - internal use (gate tests, future tooling) only. xrayBuildBgpView, the
+   function every caller uses, reads it to build the same HTML as before; nothing here is unified with api.js or
+   node-panel.js (each keeps its own answer - that is a later step, not this one). */
+function _xrayBgpTableData(routes) {
+  if (Array.isArray(routes)) routes.forEach(function(r){ if (r && (r.locprf === undefined || r.locprf === null || r.locprf === '') && r.local_pref !== undefined && r.local_pref !== null && r.local_pref !== '') r.locprf = String(r.local_pref); });
+  if (Array.isArray(routes)) routes.forEach(function(r){ if (r && !r.nexthop && r.next_hop) r.nexthop = r.next_hop; });
+  window._xrayLastBgpRoutes = routes;   // kept for other code that reads the last BGP routes shown; unchanged by this split
+  var order = [], groups = {};
+  var noMet = routes.every(function(r) { return !(r && r.metric); });
+  routes.forEach(function(r) {
+    var p = _xrayBgpKey(r);
+    if (!groups[p]) { groups[p] = []; order.push(p); }
+    groups[p].push(r);
+  });
+  var out = { noMet: noMet, order: order, groups: {} };
+  order.forEach(function(p) {
+    var grp = groups[p];
+    var nxOk = grp.filter(function(r) { return !(r && r.valid === false); }), nxBad = grp.filter(function(r) { return r && r.valid === false; });
+    var dec = xrayBgpDecision(nxOk);
+    var cfBest = grp.filter(function(r) { return (r.status || "").indexOf(">") !== -1; })[0], cfBestNh = cfBest ? (cfBest.nexthop || "") : "";
+    var decCol = dec && dec.kind === "decided" ? dec.col : null;
+    var ecmp = _xrayEcmpOf(grp);
+    var rows = grp.map(function(rt) {
+      var st = rt.status || "";
+      var isBest = st.indexOf(">") !== -1;
+      var w = rt.weight === 0 || rt.weight ? rt.weight : "";
+      var pathDisp = (rt.as_path || "") + (rt.origin ? (rt.as_path ? " " : "") + rt.origin : "");
+      var locprfShown = (rt.locprf || "") !== "" ? rt.locprf : null;
+      return { route: rt, status: st, isBest: isBest, weightDisp: w, pathDisp: pathDisp, locprfShown: locprfShown };
+    });
+    out.groups[p] = { grp: grp, nxOk: nxOk, nxBad: nxBad, dec: dec, decCol: decCol, cfBestNh: cfBestNh, ecmp: ecmp, rows: rows };
+  });
+  return out;
+}
 function xrayBuildBgpView(routes) {
   if (typeof document !== "undefined" && document.head && !document.getElementById("nx-bgp-invalid-css")) {   /* nx_bgp_invalid_view */
     var _nxS = document.createElement("style"); _nxS.id = "nx-bgp-invalid-css";
     _nxS.textContent = ".de-bgp-table tr[data-nx-invalid]{cursor:pointer}.de-bgp-table tr[data-nx-invalid] td{color:#ff9e9e;background:rgba(255,82,82,.10)}.nx-bgp-invalid-note{color:#ff8a80}";
     document.head.appendChild(_nxS);
   }
-  /* LocPrf field parity: accept local_pref when locprf is empty, so non-best paths render their real LocPrf. */
-  if (Array.isArray(routes)) routes.forEach(function(r){ if (r && (r.locprf === undefined || r.locprf === null || r.locprf === '') && r.local_pref !== undefined && r.local_pref !== null && r.local_pref !== '') r.locprf = String(r.local_pref); });
-  /* Next-Hop field parity: the live collector emits next_hop; accept it when nexthop is empty (the column was blank). */
-  if (Array.isArray(routes)) routes.forEach(function(r){ if (r && !r.nexthop && r.next_hop) r.nexthop = r.next_hop; });
-  window._xrayLastBgpRoutes = routes;   /* keep the last routes so click-reveal can rebuild the view */
-  var order = [], groups = {};
-  var _noMet = routes.every(function(r) { return !(r && r.metric); });   /* nx_bgp_path_sub: no MED anywhere -> no Metric column */
-  routes.forEach(function(r) {
-    var p = _xrayBgpKey(r);   /* nx_bgp_prefixlen */
-    if (!groups[p]) {
-      groups[p] = [];
-      order.push(p);
-    }
-    groups[p].push(r);
-  });
+  var data = _xrayBgpTableData(routes);
+  var _noMet = data.noMet;
   var html = '<table class="de-bgp-table"><thead><tr>' + "<th>St</th><th>Network</th><th>Next-Hop</th>" + (_noMet ? "" : "<th>Metric</th>") + "<th>LocPrf</th><th>Weight</th><th>Path</th>" + "</tr></thead><tbody>";
   var reasons = "";
   var _anyEcmp = "", _ecmpN = 0, _ecmpMix = false;   /* nx_ecmp (+ nx_ecmp_polish: _ecmpMix) */
-  order.forEach(function(p) {
-    var grp = groups[p];
-    var _nxOk = grp.filter(function(r) { return !(r && r.valid === false); }), _nxBad = grp.filter(function(r) { return r && r.valid === false; });   /* nx_bgp_invalid_view: compare only usable paths */
-    var dec = xrayBgpDecision(_nxOk);
-    var _cfBest = grp.filter(function(r) { return (r.status || "").indexOf(">") !== -1; })[0], _cfBestNh = _cfBest ? (_cfBest.nexthop || "") : "";
+  data.order.forEach(function(p) {
+    var g = data.groups[p];
+    var _nxOk = g.nxOk, _nxBad = g.nxBad, dec = g.dec, decCol = g.decCol, _cfBestNh = g.cfBestNh, _ecmp = g.ecmp;
     window._xrayCfRows = window._xrayCfRows || {};
     if (window._xrayCf && window._xrayCf.kind === "loser" && window._xrayCf.pfx === p && window._xrayCf.bestNh !== _cfBestNh) setTimeout(function() { if (window.xrayCfClear) window.xrayCfClear(); }, 0);
-    var decCol = dec && dec.kind === "decided" ? dec.col : null;
-    var _ecmp = _xrayEcmpOf(grp);   /* nx_ecmp: { next-hop: colour } for an ECMP prefix */
     if (_ecmp) { _xrayEcmpCss(); var _ecK = Object.keys(_ecmp).length; if (_ecmpN && _ecmpN !== _ecK) _ecmpMix = true; _ecmpN = Math.max(_ecmpN, _ecK); if (p === window._xrayBgpSelPrefix) _anyEcmp = "sel"; else if (!_anyEcmp) _anyEcmp = "on"; }
-    grp.forEach(function(rt) {
-      var st = rt.status || "";
-      var isBest = st.indexOf(">") !== -1;
-      var w = rt.weight === 0 || rt.weight ? rt.weight : "";
-      var pathDisp = (rt.as_path || "") + (rt.origin ? (rt.as_path ? " " : "") + rt.origin : "");
-      var lpDisp = (rt.locprf || "") !== "" ? _escapeHtml(rt.locprf) : '<span class="bgp-default">100</span>';
+    g.rows.forEach(function(rowData) {
+      var rt = rowData.route;
+      var st = rowData.status;
+      var isBest = rowData.isBest;
+      var w = rowData.weightDisp;
+      var pathDisp = rowData.pathDisp;
+      var lpDisp = rowData.locprfShown != null ? _escapeHtml(rowData.locprfShown) : '<span class="bgp-default">100</span>';
       function cell(colName, val) {   /* nx_bgp_path_sub: the Path cell is marked for _xrayBgpFitPath; Metric left out when empty for every route */
         if (colName === "metric" && _noMet) return "";
         var _c = (isBest && decCol === colName ? "bgp-decider" : "") + (colName === "path" ? " de-bgp-pathc" : "");

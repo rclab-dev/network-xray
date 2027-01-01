@@ -376,28 +376,47 @@
     var p = String(r.prefix || '');
     return (p && p.indexOf('/') < 0 && r.prefixlen != null && r.prefixlen !== '') ? p + '/' + r.prefixlen : p;
   }
-  function _bgpBuildView(routes) {
+  /* nx_bgp_table_data: the BGP table's content as plain data - internal use (gate tests, future tooling)
+     only. _bgpBuildView, the function every caller uses, reads it to build the same HTML as before; nothing
+     here is unified with xray-core.js or xray-node-panel.js (each keeps its own answer - a later step). */
+  function _bgpTableData(routes) {
     var order = [], groups = {};
-    var noMet = routes.every(function (r) { return !(r && r.metric); });   /* nx_bgp_path_sub: no MED anywhere -> no Metric column */
+    var noMet = routes.every(function (r) { return !(r && r.metric); });
     routes.forEach(function (r) { var p = _bPfx(r); if (!groups[p]) { groups[p] = []; order.push(p); } groups[p].push(r); });
     var sel = _bgpResolveSel(order, groups);
-    var html = '<table class="de-bgp-table"><thead><tr><th>St</th><th>Network</th><th>Next-Hop</th>' + (noMet ? '' : '<th>Metric</th>') + '<th>LocPrf</th><th>Weight</th><th>Path</th><th class="de-bgp-cx"></th></tr></thead><tbody>';
-    var _primaryLabel = '';   // (iii) deciding criterion of the SELECTED prefix, highlighted in the legend
-    var _ecAny = '', _ecN = 0, _ecMix = false;   /* nx_ecmp (+ nx_ecmp_polish) */
+    var out = { noMet: noMet, order: order, sel: sel, groups: {} };
     order.forEach(function (p) {
       var grp = groups[p], dec = _bgpDecision(grp), decCol = (dec && dec.kind === 'decided') ? dec.col : null;
       if (dec) dec._grp = grp;   // Tier3 href needs the candidate routes (min-diff: carry on dec)
       var isSel = (p === sel);
-      /* nx_ecmp (2026-10-23): ECMP paths in their own colours, "*=" for the multipath ones, the representative mark on the selected best */
-      var _ec = (typeof _xrayEcmpOf === 'function') ? _xrayEcmpOf(grp) : null;
-      if (_ec) { _xrayEcmpCss(); var _ecK = Object.keys(_ec).length; if (_ecN && _ecN !== _ecK) _ecMix = true; _ecN = Math.max(_ecN, _ecK); if (isSel) _ecAny = 'sel'; else if (!_ecAny) _ecAny = 'on'; }
-      if (isSel && dec && dec.kind === 'decided' && dec.criterion) _primaryLabel = dec.criterion.label;
-      else if (isSel && dec && !_ec && (dec.kind === 'tie' || dec.kind === 'medskip')) _primaryLabel = _bgpFrrReasonStep(dec);
-      grp.forEach(function (rt, gi) {
+      var ec = (typeof _xrayEcmpOf === 'function') ? _xrayEcmpOf(grp) : null;
+      var rows = grp.map(function (rt, gi) {
         var isBest = _bIsBest(rt), w = (rt.weight === 0 || rt.weight) ? rt.weight : '';
         var nh = rt.next_hop || rt.nexthop || '';
         var pathDisp = (rt.as_path || '') + (rt.origin ? ((rt.as_path ? ' ' : '') + rt.origin) : '');
-        var lpDisp = (rt.local_pref != null && rt.local_pref !== '') ? _esc(rt.local_pref) : '<span class="bgp-default">100</span>';
+        var locprfShown = (rt.local_pref != null && rt.local_pref !== '') ? rt.local_pref : null;
+        return { route: rt, gi: gi, isBest: isBest, weightDisp: w, nexthop: nh, pathDisp: pathDisp, locprfShown: locprfShown };
+      });
+      out.groups[p] = { grp: grp, dec: dec, decCol: decCol, isSel: isSel, ec: ec, rows: rows };
+    });
+    return out;
+  }
+  function _bgpBuildView(routes) {
+    var data = _bgpTableData(routes);
+    var noMet = data.noMet, sel = data.sel;
+    var html = '<table class="de-bgp-table"><thead><tr><th>St</th><th>Network</th><th>Next-Hop</th>' + (noMet ? '' : '<th>Metric</th>') + '<th>LocPrf</th><th>Weight</th><th>Path</th><th class="de-bgp-cx"></th></tr></thead><tbody>';
+    var _primaryLabel = '';   // (iii) deciding criterion of the SELECTED prefix, highlighted in the legend
+    var _ecAny = '', _ecN = 0, _ecMix = false;   /* nx_ecmp (+ nx_ecmp_polish) */
+    data.order.forEach(function (p) {
+      var g = data.groups[p];
+      var grp = g.grp, dec = g.dec, decCol = g.decCol, isSel = g.isSel, _ec = g.ec;
+      /* nx_ecmp (2026-10-23): ECMP paths in their own colours, "*=" for the multipath ones, the representative mark on the selected best */
+      if (_ec) { _xrayEcmpCss(); var _ecK = Object.keys(_ec).length; if (_ecN && _ecN !== _ecK) _ecMix = true; _ecN = Math.max(_ecN, _ecK); if (isSel) _ecAny = 'sel'; else if (!_ecAny) _ecAny = 'on'; }
+      if (isSel && dec && dec.kind === 'decided' && dec.criterion) _primaryLabel = dec.criterion.label;
+      else if (isSel && dec && !_ec && (dec.kind === 'tie' || dec.kind === 'medskip')) _primaryLabel = _bgpFrrReasonStep(dec);
+      g.rows.forEach(function (rowData) {
+        var rt = rowData.route, gi = rowData.gi, isBest = rowData.isBest, w = rowData.weightDisp, nh = rowData.nexthop, pathDisp = rowData.pathDisp;
+        var lpDisp = rowData.locprfShown != null ? _esc(rowData.locprfShown) : '<span class="bgp-default">100</span>';
         // Only the selected prefix shows the amber decider-cell highlight (it ties to the shown decision).
         function cell(name, val) {   /* nx_bgp_path_sub: Path cell marked for _xrayBgpFitPath (xray-core); Metric left out when empty for every route */
           if (name === 'metric' && noMet) return '';
