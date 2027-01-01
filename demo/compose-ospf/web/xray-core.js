@@ -3192,21 +3192,42 @@ function _xrayOspfNbrWord(st) { return !st ? "?" : (st === "None" ? "Down" : st)
    Full with everyone, so a DROther peer stuck at 2-Way means we are DROther too = normal (no "(n/m Full)" tail on the summary line).
    point-to-point has no DROther. The word's color does not depend on this: see _XRAY_OSPF_BUCKET_COLOR. */
 function _xrayOspfNbrOk(st, role) { return st === "Full" || (st === "2-Way" && /^DROther$/i.test(role || "")); }
-/* nx_lsdb_sync_rfc2328 (12-27): RFC 2328 §10.1 - a neighbor only reaches Full after Database Exchange finishes, so Full already
-   means that adjacency's LSDB is synced; whether this router happens to have learned any OTHER prefixes from it (lsdb_prefixes)
-   is a separate question ("nothing more to learn" is not "not synced yet") - no longer part of this check (replaces the old
-   lsdb_prefixes-based condition and its topology-preview-only escape hatch, now unneeded). With several neighbors (the
-   ospf_neighbors array), the whole LSDB is synced only once every one of them is either Full or the designed-for steady state,
-   2-Way between two DROthers (_xrayOspfNbrOk, same rule as the Neighbor: summary line above) - one neighbor stuck lower (e.g.
-   ExStart) must not be hidden behind another neighbor's Full. */
+/* nx_lsdb_own_role (12-27 rev2): "2-Way is normal" holds only when BOTH ends are DROther. The per-neighbor role the
+   collector writes is the PEER's; this router's OWN role on that link is separate (s.ospf_ifaces[iface].role) and is not
+   always collected. Guessing "peer is DROther so we must be too" (the old assumption) does not hold - a DR/BDR can also be
+   stuck at 2-Way. When either role is missing, SYNCHRONIZED/SYNCING would both be a guess - "unknown" says so instead of
+   picking one. */
+function _xrayOspfNbrSyncState(n, s) {
+  var st = n.full ? "Full" : _xrayOspfNbrWord(n.state);
+  if (st === "Full") return "synced";
+  if (st !== "2-Way") return "bad";
+  var peerRole = n.role || "", ifc = n.iface, ownRole = (s.ospf_ifaces && ifc && s.ospf_ifaces[ifc] && s.ospf_ifaces[ifc].role) || "";
+  if (!peerRole || !ownRole) return "unknown";
+  return (/^DROther$/i.test(peerRole) && /^DROther$/i.test(ownRole)) ? "synced" : "bad";
+}
+/* nx_lsdb_sync_rfc2328 (12-27 rev2): RFC 2328 §10.1 - a neighbor only reaches Full after Database Exchange finishes, so Full
+   already means that adjacency's LSDB is synced; whether this router happens to have learned any OTHER prefixes from it
+   (lsdb_prefixes) is a separate question ("nothing more to learn" is not "not synced yet"). With several neighbors (the
+   ospf_neighbors array), returns one of four answers instead of a plain yes/no - "none" (no neighbor at all: synced does
+   not apply, not the same as not-yet-synced), "syncing" (at least one neighbor is confirmed not yet synced - never hidden
+   behind another neighbor's Full), "unknown" (none is confirmed stuck, but at least one 2-Way neighbor's role situation
+   (_xrayOspfNbrSyncState) cannot confirm the designed-for steady state either), "synced" (every neighbor is Full or a
+   confirmed-normal 2-Way). The non-array scalar form (older/simpler collectors, no role data at all) keeps the plain
+   "synced"/"syncing" answer it always had - unchanged. */
 function _xrayOspfLsdbSync(s, nbrFullScalar) {
   if (Array.isArray(s.ospf_neighbors)) {
-    return s.ospf_neighbors.length > 0 && s.ospf_neighbors.every(function (n) {
-      return _xrayOspfNbrOk(n.full ? "Full" : _xrayOspfNbrWord(n.state), n.role);
-    });
+    if (!s.ospf_neighbors.length) return "none";
+    var states = s.ospf_neighbors.map(function (n) { return _xrayOspfNbrSyncState(n, s); });
+    if (states.indexOf("bad") >= 0) return "syncing";
+    if (states.indexOf("unknown") >= 0) return "unknown";
+    return "synced";
   }
-  return nbrFullScalar;
+  return nbrFullScalar ? "synced" : "syncing";
 }
+var _XRAY_LSDB_LOOK = { synced: ["SYNCHRONIZED", "#39ff14"], syncing: ["SYNCING", "#ff8c00"], unknown: ["?", "#888"], none: ["—", "#888"] };
+/* nx_lsdb_text: the one place that turns an _xrayOspfLsdbSync answer into the "> LSDB: ..." span, so every caller stays
+   word-for-word and color-for-color identical. */
+function _xrayOspfLsdbText(sync) { return _XRAY_LSDB_LOOK[sync] || _XRAY_LSDB_LOOK.syncing; }
 /* nx_ospf_word_color_is_line_color (2026-11-06): one color table for an OSPF neighbor state, keyed by _xrayOspfBucket = the same
    bucket that picks the DeepDive tunnel line (.de-side-ospf-<bucket>). The word takes the color of its line: Init / 2-Way orange,
    ExStart / Exchange / Loading / Full green; Down / None red. 2-Way between DROthers is orange too (its line is orange). */
@@ -3951,8 +3972,9 @@ function _xrayOspfRtSummaryLines(s) {
     if (lines._nxNoNbr) { lines.push(lines._nxNoNbr); lines._nxNoNbr = null; }   /* nx_ospf_nbr_own_list (2) */
   }
   var lsdbSync = _xrayOspfLsdbSync(s, nbrFull);   /* nx_lsdb_sync_rfc2328 */
+  var _lsdbT = _xrayOspfLsdbText(lsdbSync);
   lines.push({
-    text: '> LSDB: <span style="color:' + (lsdbSync ? "#39ff14" : "#ff8c00") + '">' + (lsdbSync ? "SYNCHRONIZED" : "SYNCING") + "</span>"
+    text: '> LSDB: <span style="color:' + _lsdbT[1] + '">' + _lsdbT[0] + "</span>"
   });
   /* nx_ospf_running_wording: Neighbor / LSDB only while OSPF is Running */
   if (_xrayOspfHeadKind(s, true) !== "run") lines = lines.filter(function (_l) { return !(/^> (Neighbor|LSDB)\b/.test(_l.text || "") || _l.cls === "re-ospf-nbr"); });
@@ -4469,12 +4491,11 @@ function xrayBgpDeepLines(s, opts) {
     if (lines._nxNoNbr) { lines.push(lines._nxNoNbr); lines._nxNoNbr = null; }   /* nx_ospf_nbr_own_list (2) */
     }
     if (_reStat === "Running") {
-      /* nx_lsdb_sync_rfc2328 (coexist panel, 12-27): was _reFull alone - the same single-neighbor-only
-         gap _xrayOspfLsdbSync fixed elsewhere (a second neighbor stuck lower hidden behind one Full one;
-         a lone 2-Way DROther, the normal steady state on a broadcast segment, wrongly read as not synced).
-         Reachable here whenever a node runs OSPF and BGP together (ui/view.js sets deep_coexist_ospf then). */
-      var _reLsdbSync = _xrayOspfLsdbSync(_reCxSt, _reFull);
-      lines.push({text: '> LSDB: <span style="color:' + (_reLsdbSync ? "#39ff14" : "#888") + '">' + (_reLsdbSync ? "SYNCHRONIZED" : (_reCxSt.ospf_active_on_interface ? "SYNCING" : "\u2014")) + '</span>'});
+      /* nx_lsdb_own_role: aligned with the main DeepDive LSDB line (_xrayOspfLsdbSync) - an array of neighbors gets the
+         same role-aware 4-way answer; the scalar form (no role data at all) keeps its original 3-way answer unchanged. */
+      var _reLsdbSync = Array.isArray(_reCxSt.ospf_neighbors) ? _xrayOspfLsdbSync(_reCxSt, _reFull) : (_reFull ? "synced" : (_reCxSt.ospf_active_on_interface ? "syncing" : "none"));
+      var _reLsdbWord = _reLsdbSync === "synced" ? "SYNCHRONIZED" : _reLsdbSync === "unknown" ? "?" : _reLsdbSync === "none" ? "\u2014" : "SYNCING";
+      lines.push({text: '> LSDB: <span style="color:' + (_reLsdbSync === "synced" ? "#39ff14" : "#888") + '">' + _reLsdbWord + '</span>'});
     }
   }
   Object.keys(ifaces).forEach(function(name) {

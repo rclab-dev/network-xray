@@ -1,5 +1,5 @@
 'use strict';
-// The OSPF Routing Engine panel's "LSDB: SYNCHRONIZED / SYNCING" line (xray-core.js
+// The OSPF Routing Engine panel's "LSDB: SYNCHRONIZED / SYNCING / ? / —" line (xray-core.js
 // _xrayOspfLsdbSync, used by _xrayOspfRtSummaryLines). RFC 2328 §10.1: a neighbor only reaches
 // Full after Database Exchange finishes, so Full already means that adjacency's LSDB is synced -
 // whether this router has learned any OTHER prefixes from it (lsdb_prefixes) is a separate
@@ -10,6 +10,14 @@
 // Confirmed on real FRR (containerlab, 2026-12-27): broadcast and point-to-point both reach Full
 // with no learned prefixes at all (only the directly-connected transit network); ExStart stays
 // stuck there on an MTU mismatch.
+// 12-27 rev2: two more answers, neither a plain yes/no - "—" when there is no neighbor at
+// all (synced does not apply, it is not the same as "not yet synced"), and "?" when a 2-Way
+// neighbor's role situation cannot confirm the DROther-DROther steady state (either role - the
+// peer's, or this router's OWN role on that link, s.ospf_ifaces[iface].role - is missing). The old
+// code inferred "peer is DROther so we must be too"; that does not hold (a DR/BDR can also be
+// stuck at 2-Way), so a 2-Way neighbor whose own-role is DR/BDR is confirmed NOT synced, not "?".
+// Priority with several neighbors: any confirmed-not-synced neighbor wins (SYNCING), else any
+// unconfirmed one wins (?), else SYNCHRONIZED.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -36,6 +44,16 @@ function lsdbLine(st) {
   const l = Array.from(lines).filter((x) => /^> LSDB: /.test(plain(x.text)))[0];
   return l && plain(l.text);
 }
+// The BGP-primary ("RE coexist") panel's own LSDB line (xrayBgpDeepLines, gated on
+// window._scenarioConfig.xray.deep_coexist_ospf) must say the same thing for the same input -
+// it was a separate hand-written ternary before this fix, not calling _xrayOspfLsdbSync at all.
+function coexistLsdbLine(st) {
+  const ctx = core();
+  ctx.window._scenarioConfig = { xray: { deep_coexist_ospf: true } };
+  const lines = ctx.xrayBgpDeepLines(st, {});
+  const l = Array.from(lines).filter((x) => /^> LSDB: /.test(plain(x.text)))[0];
+  return l && plain(l.text);
+}
 
 test('Full, nothing else learned (no lsdb_prefixes, a routing table from elsewhere): SYNCHRONIZED', () => {
   const st = { ospf_neighbor_full: true, routing_table: [{ prefix: '10.0.0.0/24', protocol: 'connected' }], lsdb_prefixes: [] };
@@ -47,8 +65,8 @@ test('ExStart: SYNCING', () => {
   assert.equal(lsdbLine(st), '> LSDB: SYNCING');
 });
 
-test('a single neighbor resting at 2-Way (DROther-DROther, the designed-for steady state): SYNCHRONIZED, not SYNCING', () => {
-  const st = { ospf_neighbors: [{ state: '2-Way', role: 'DROther', router_id: '3.3.3.3' }] };
+test('a single neighbor resting at 2-Way, BOTH roles known and DROther (the designed-for steady state): SYNCHRONIZED, not SYNCING', () => {
+  const st = { ospf_neighbors: [{ state: '2-Way', role: 'DROther', iface: 'eth1', router_id: '3.3.3.3' }], ospf_ifaces: { eth1: { role: 'DROther' } } };
   assert.equal(lsdbLine(st), '> LSDB: SYNCHRONIZED');
 });
 
@@ -57,11 +75,43 @@ test('mixed neighbors (one Full, one stuck in ExStart): SYNCING - not hidden beh
   assert.equal(lsdbLine(st), '> LSDB: SYNCING');
 });
 
-test('mixed neighbors (Full with the DR, 2-Way with a fellow DROther): SYNCHRONIZED - both are the ok, expected state', () => {
-  const st = { ospf_neighbors: [{ state: 'Full', role: 'DR', router_id: '1.1.1.1' }, { state: '2-Way', role: 'DROther', router_id: '5.5.5.5' }] };
+test('mixed neighbors (Full with the DR, 2-Way with a fellow DROther, both roles known): SYNCHRONIZED - both are the ok, expected state', () => {
+  const st = { ospf_neighbors: [{ state: 'Full', role: 'DR', router_id: '1.1.1.1' }, { state: '2-Way', role: 'DROther', iface: 'eth2', router_id: '5.5.5.5' }], ospf_ifaces: { eth2: { role: 'DROther' } } };
   assert.equal(lsdbLine(st), '> LSDB: SYNCHRONIZED');
 });
 
-test('no neighbors at all: SYNCING (nothing to be synced with)', () => {
-  assert.equal(lsdbLine({ ospf_neighbors: [] }), '> LSDB: SYNCING');
+test('no neighbors at all: — (synced does not apply, this is not "not yet synced")', () => {
+  assert.equal(lsdbLine({ ospf_neighbors: [] }), '> LSDB: —');
+});
+
+test('a single neighbor at 2-Way, role unknown on both ends: ? (cannot confirm the DROther-DROther steady state)', () => {
+  const st = { ospf_neighbors: [{ state: '2-Way', router_id: '3.3.3.3' }] };
+  assert.equal(lsdbLine(st), '> LSDB: ?');
+});
+
+test('one Full, one 2-Way with unknown role: ? - no neighbor is confirmed stuck, but the 2-Way one cannot be confirmed either', () => {
+  const st = { ospf_neighbors: [{ state: 'Full', role: 'DR', router_id: '1.1.1.1' }, { state: '2-Way', router_id: '6.6.6.6' }] };
+  assert.equal(lsdbLine(st), '> LSDB: ?');
+});
+
+test('one ExStart (confirmed stuck), one 2-Way with unknown role: SYNCING - a confirmed problem outranks an unknown one', () => {
+  const st = { ospf_neighbors: [{ state: 'ExStart', role: 'DR', router_id: '7.7.7.7' }, { state: '2-Way', router_id: '6.6.6.6' }] };
+  assert.equal(lsdbLine(st), '> LSDB: SYNCING');
+});
+
+test('this router is DR on that link, neighbor at 2-Way with role DROther: SYNCING - a DR stuck at 2-Way is not the normal state, even though the peer is a plain DROther', () => {
+  const st = { ospf_neighbors: [{ state: '2-Way', role: 'DROther', iface: 'eth3', router_id: '8.8.8.8' }], ospf_ifaces: { eth3: { role: 'DR' } } };
+  assert.equal(lsdbLine(st), '> LSDB: SYNCING');
+});
+
+test('the other (BGP-primary / coexist) panel says the same thing: no neighbors = —, unknown role = ?, confirmed DROther-DROther = SYNCHRONIZED', () => {
+  assert.equal(coexistLsdbLine({ ospf_active_on_interface: true, ospf_neighbors: [] }), '> LSDB: —');
+  assert.equal(coexistLsdbLine({ ospf_active_on_interface: true, ospf_neighbors: [{ state: '2-Way', router_id: '3.3.3.3' }] }), '> LSDB: ?');
+  assert.equal(coexistLsdbLine({ ospf_active_on_interface: true, ospf_neighbors: [{ state: '2-Way', role: 'DROther', iface: 'eth1', router_id: '3.3.3.3' }], ospf_ifaces: { eth1: { role: 'DROther' } } }), '> LSDB: SYNCHRONIZED');
+});
+
+test('the coexist panel\'s scalar (role-less) form is unchanged: Full = SYNCHRONIZED, active-but-not-full = SYNCING, OSPF not active = —', () => {
+  assert.equal(coexistLsdbLine({ ospf_active_on_interface: true, ospf_neighbor_full: true }), '> LSDB: SYNCHRONIZED');
+  assert.equal(coexistLsdbLine({ ospf_active_on_interface: true, neighbor_state: 'Init' }), '> LSDB: SYNCING');
+  assert.equal(coexistLsdbLine({ ospf_if_count: 1, ospf_active_on_interface: false, neighbor_state: 'Down' }), '> LSDB: —');
 });
