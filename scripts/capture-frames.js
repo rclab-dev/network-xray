@@ -36,6 +36,7 @@ var parseYaml = require('./check-example-topologies.js').parseYaml;
 var ROOT = path.resolve(__dirname, '..');
 var ME = 'capture-frames.js';
 var SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]{0,62}$/;
+var FRAME_FILE_NAME = /^frame\d+\.json$/;   // the only name shape this tool itself ever writes as a frame
 var PROTOS = ['ospf', 'bgp', 'static'];
 // the collectors and the parsers clab-collect.js requires next to itself (test/collector-copies.test.js checks the list)
 var COLLECTOR_SCRIPTS = ['clab-collect.js', 'clab-srl-collect.js', 'clab-iosxe-collect.js', 'policy-parse.js'];
@@ -57,7 +58,9 @@ var USAGE = 'usage: node scripts/capture-frames.js <topo.clab.yml> <steps.json> 
   '                      longer previous run is only removed once this run has captured a frame of its own,\n' +
   '                      and only a name the previous captions.json itself listed - never any other file\n' +
   '                      (if there is a stale-looking frame*.json but no readable previous captions.json to\n' +
-  '                      say so, this refuses rather than guess; move or delete <out-dir> by hand instead)\n' +
+  '                      say so, this refuses rather than guess; move or delete <out-dir> by hand instead);\n' +
+  '                      a --force run that itself stops early still removes the previous run\'s frames for any\n' +
+  '                      step this run did not reach, since its own (shorter) captions.json no longer lists them\n' +
   '  --walkthrough       also write walkthrough.json, a draft Walkthrough to play with scripts/xray-walkthrough.js\n' +
   '                      (one scene per frame); a walkthrough.json already in <out-dir> is kept (your edits stay)\n' +
   '  --title <text>      the draft\'s title (a "title" in the steps file wins; default: the lab\'s name, or for a\n' +
@@ -384,12 +387,14 @@ async function main() {
   }
   if (captions.length) {
     // --force: only now (a frame of this run's own is actually on disk) remove the previous run's leftovers -
-    // and only the names its own captions.json listed, never a bare frame<N>.json filename match (see above)
+    // and only a frameN.json name its own captions.json listed (never a bare filename match - see above). A
+    // hand-edited captions.json can list anything (e.g. a "notes.json" entry); this tool itself only ever
+    // writes frameN.json entries, so anything else in there is never ours to remove.
     if (oldCaptions) {
       var kept = {}; captions.forEach(function (c) { kept[c.frame] = true; });
       var removed = [];
       oldCaptions.forEach(function (c) {
-        if (c && typeof c.frame === 'string' && SAFE_NAME.test(c.frame) && !kept[c.frame]) {
+        if (c && typeof c.frame === 'string' && FRAME_FILE_NAME.test(c.frame) && !kept[c.frame]) {
           try { fs.unlinkSync(path.join(outDir, c.frame)); removed.push(c.frame); } catch (e) { /* already gone, or never there */ }
         }
       });

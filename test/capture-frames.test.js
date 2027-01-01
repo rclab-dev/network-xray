@@ -373,6 +373,24 @@ test('--force that captures no frame at all leaves the previous out-dir untouche
   assert.strictEqual(fs.readFileSync(path.join(d, 'out', 'frame3.json'), 'utf8'), beforeFrame3);
 });
 
+test('--force never removes a previous captions.json entry that is not one of this tool\'s own frame<N>.json files', { skip: SH }, function () {
+  var d = setup(STEPS);
+  var r = capture(d, []);
+  assert.strictEqual(r.code, 0, r.stderr);
+  // a hand-edited captions.json can list anything - this tool itself only ever writes frameN.json entries
+  var caps = JSON.parse(fs.readFileSync(path.join(d, 'out', 'captions.json'), 'utf8'));
+  caps.push({ frame: 'notes.json', name: 'notes' }, { frame: 'walkthrough.json', name: 'walkthrough' });
+  fs.writeFileSync(path.join(d, 'out', 'captions.json'), JSON.stringify(caps));
+  fs.writeFileSync(path.join(d, 'out', 'notes.json'), 'my own notes');
+  fs.writeFileSync(path.join(d, 'out', 'walkthrough.json'), '{"edited": true}');
+  fs.writeFileSync(path.join(d, 'steps.json'), JSON.stringify({ steps: [{ name: 'a', run: 'none' }] }));
+  r = capture(d, ['--force']);
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.strictEqual(fs.readFileSync(path.join(d, 'out', 'notes.json'), 'utf8'), 'my own notes');
+  assert.strictEqual(fs.readFileSync(path.join(d, 'out', 'walkthrough.json'), 'utf8'), '{"edited": true}');
+  assert.deepStrictEqual(outFiles(d), ['captions.json', 'frame1.json', 'notes.json', 'walkthrough.json']);
+});
+
 test('--walkthrough also writes a draft walkthrough of the frames, and keeps a walkthrough.json that is already there', { skip: SH }, function () {
   var d = setup(STEPS);
   var r = capture(d, ['--walkthrough']);
