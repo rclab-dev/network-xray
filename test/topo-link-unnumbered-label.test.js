@@ -234,3 +234,49 @@ test('inverted-V layout, no network flagged unnumbered: every peer box placehold
   var count = topo.split('<div class="topo-iface"><span class="label">...</span></div>').length - 1;
   assert.strictEqual(count, 3, 'all 3 boxes still show "..." - byte-identical to before this fix');
 });
+
+// ---- a peer box with NO .topo-iface row at all (unnumbered-only AND no loopback, so the row-omitting
+// fix above leaves it with zero interface lines) must not break the other, independent live-update code
+// that walks every non-target node's box: xrayUpdateNonTargetLogic (per-box ".xray-logic" text, run on
+// every peer on each state apply) and xrayUpdateLinkLines (link-line color, keyed by link id, never by
+// node). Both are exercised here against that exact shape, with real elements standing in for the DOM -
+// not just rendered-HTML string checks - to prove zero exceptions, not just assume it from reading the
+// code (xrayApplyHierarchy's own interface-patch block only ever touches the TARGET's box by id, so a
+// peer missing its "..." row was never in its path to begin with - unlike these two, it needed no new
+// coverage).
+
+function fakeEl(overrides) {
+  var e = { innerHTML: '', style: {}, dataset: {}, classList: { _c: (overrides && overrides._classes) || [], add: function () {}, remove: function () {}, toggle: function () {}, contains: function (c) { return e.classList._c.indexOf(c) >= 0; } } };
+  return Object.assign(e, overrides);
+}
+
+test('xrayUpdateNonTargetLogic: a peer with no .topo-iface row (unnumbered, no loopback) still updates without throwing', function () {
+  var ctx = sandbox();
+  // core1: the unnumbered-only, loopback-less peer - no .topo-iface row was rendered for it at all.
+  // edge2: an ordinary numbered peer, for contrast (must go on working exactly as before).
+  var core1Logic = fakeEl();
+  var core1Box = fakeEl({ querySelector: function (sel) { return sel.indexOf('.xray-logic') === 0 ? core1Logic : null; } });
+  var core1Node = { id: 'topo-node-core1', querySelector: function (sel) { return sel === '.topo-box' ? core1Box : null; } };
+  var edge2Logic = fakeEl();
+  var edge2Box = fakeEl({ querySelector: function (sel) { return sel.indexOf('.xray-logic') === 0 ? edge2Logic : null; } });
+  var edge2Node = { id: 'topo-node-edge2', querySelector: function (sel) { return sel === '.topo-box' ? edge2Box : null; } };
+  ctx.document.querySelectorAll = function (sel) { return sel === '[id^="topo-node-"]' ? [ core1Node, edge2Node ] : []; };
+  ctx.window._xrayTopologyData = { nodes: { r1: [ { name: 'eth1', ip: '10.0.0.1/30', up: true } ] } };   // only the target's own interfaces are ever known - see the comment on the render-side fix
+  ctx.window._xrayTargetNode = 'topo-node-r1';
+  ctx.window._xrayProtocol = 'bgp';
+  ctx.window._lastXrayState = { protocol: 'bgp', is_established: true };
+  assert.doesNotThrow(function () { ctx.xrayUpdateNonTargetLogic(); }, 'walking a peer with zero .topo-iface rows must not throw');
+  assert.ok(core1Logic.innerHTML.indexOf('BGP:') >= 0, 'the no-iface-row peer (core1) still got its .xray-logic text updated - the loop did not just skip it');
+  assert.ok(edge2Logic.innerHTML.indexOf('BGP:') >= 0, 'the ordinary peer (edge2) is unaffected');
+});
+
+test('xrayUpdateLinkLines: a link to a no-.topo-iface-row peer still updates the link color without throwing', function () {
+  var ctx = sandbox();
+  var line = fakeEl();
+  var linkEl = fakeEl({ querySelector: function (sel) { return sel === '.topo-link-line' ? line : null; } });
+  ctx.document.getElementById = function (id) { return id === 'link-r1core1' ? linkEl : null; };
+  assert.doesNotThrow(function () {
+    ctx.xrayUpdateLinkLines({ eth1: { up: false } }, { 'link-r1core1': [ 'eth1' ] });
+  }, 'updating the link line for an unnumbered, no-iface-row peer must not throw');
+  assert.ok(line.style.background.indexOf('255,60,60') >= 0, 'the down-link color was actually applied (not silently skipped)');
+});
