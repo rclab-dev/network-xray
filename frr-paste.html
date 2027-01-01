@@ -192,11 +192,11 @@ view.openDeepDive();</pre>
     var prevTransition = panel.style.getPropertyValue('transition');
     panel.style.setProperty('transition', 'none');
     panel.classList.remove('holo-below');
-    // nx_holo_panel_clear_frame_first: also drop any min-height this function grew #topo to on an
-    // earlier call before measuring the boxes - on a later resize, measuring while the frame is still
-    // stretched from before would read the boxes at whatever position they settle to inside that taller
-    // box (e.g. vertically centered, so lower than their true resting spot), not their real one.
-    topoHost.style.removeProperty('min-height');
+    // nx_holo_panel_clear_frame_first: also drop any extra room a previous call added below #topo
+    // before measuring the boxes - on a later resize, measuring while that room is still there would
+    // read stale geometry instead of the diagram's real, current one.
+    var spacer = document.getElementById('xray-holo-spacer');
+    if (spacer) spacer.style.height = '0px';
     void panel.offsetHeight;   // flush layout so the next read reflects settled, non-animating geometry
     var panelRect = panel.getBoundingClientRect();
     // nx_holo_panel_all_boxes: check every node box, not just the last one in DOM order - a narrower
@@ -217,9 +217,21 @@ view.openDeepDive();</pre>
       void panel.offsetHeight;   // panel's box now reflects its (still frozen) below-the-diagram size
       var panelH = panel.getBoundingClientRect().height;
       // nx_holo_panel_grow_frame: moving the panel below the diagram can push it past the bottom of its
-      // own container if that container's height was already fixed before the move - grow the
-      // container (the panel's own offsetParent) to fit, instead of letting the panel be cut off.
-      topoHost.style.setProperty('min-height', (newTop + panelH + 14) + 'px');
+      // own container, overlapping whatever comes after it on the page - add room for it below. #topo
+      // centers its own content (`align-items:center`), so growing #topo itself (min-height, padding,
+      // or its own align-items) would recentre the diagram *lower* inside the taller box - pushing the
+      // same boxes right back down into the panel, and shifting link lines/labels off their boxes'
+      // centers along the way (they are centered the same way). A plain sibling spacer, placed after
+      // #topo and outside its flexbox, adds the room in normal document flow without touching #topo's
+      // own box or alignment at all, so the diagram (boxes, lines, labels) stays exactly as it was.
+      if (!spacer) {
+        spacer = document.createElement('div');
+        spacer.id = 'xray-holo-spacer';
+        spacer.style.width = '100%';
+        topoHost.parentNode.insertBefore(spacer, topoHost.nextSibling);
+      }
+      var neededTotal = newTop + panelH + 14;
+      spacer.style.height = Math.max(0, Math.round(neededTotal - topoHost.getBoundingClientRect().height)) + 'px';
     }
     if (prevTransition) panel.style.setProperty('transition', prevTransition); else panel.style.removeProperty('transition');
   }
