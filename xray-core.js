@@ -1681,7 +1681,7 @@ function _xrayCfIfaceForNh(nh) {
   Object.keys(ifs).forEach(function(k) { if (k !== "lo") { var ip = (ifs[k].ip || "").split("/")[0]; if (ip && ip.split(".").slice(0, 3).join(".") === base3) wif = k; } });
   return wif;
 }
-/* nx_nbr_device_name (n:54): an unnumbered BGP neighbor's "ip" / a fe80 (link-local) next hop names no
+/* nx_nbr_device_name: an unnumbered BGP neighbor's "ip" / a fe80 (link-local) next hop names no
    device by itself - only the local interface. When state.peer_links says exactly one device sits on that
    interface, add its name; peer_links missing, or more than one device on the same interface (a shared
    segment), leaves the caller's text exactly as it was - never guess. */
@@ -3198,7 +3198,11 @@ function _xrayOspfNbrWord(st) { return !st ? "?" : (st === "None" ? "Down" : st)
 /* 2-Way is the normal resting state between two DROthers. The collector's role is the PEER's role; if we were DR/BDR we would be
    Full with everyone, so a DROther peer stuck at 2-Way means we are DROther too = normal (no "(n/m Full)" tail on the summary line).
    point-to-point has no DROther. The word's color does not depend on this: see _XRAY_OSPF_BUCKET_COLOR. */
-function _xrayOspfNbrOk(st, role) { return st === "Full" || (st === "2-Way" && /^DROther$/i.test(role || "")); }
+/* nx_lsdb_own_role (12-29): "2-Way is normal" must agree with the LSDB row's own check (_xrayOspfNbrSyncState) -
+   peer role alone ("DROther") used to be enough here, but a DR/BDR can also be stuck at 2-Way, and when this
+   router's own role is not known either way, that is "?" (unconfirmed), never "ok". Delegates entirely now, so
+   the 2 lines can no longer say different things about the same neighbor. */
+function _xrayOspfNbrOk(n, s) { return _xrayOspfNbrSyncState(n, s) === "synced"; }
 /* nx_lsdb_own_role (12-27 rev2): "2-Way is normal" holds only when BOTH ends are DROther. The per-neighbor role the
    collector writes is the PEER's; this router's OWN role on that link is separate (s.ospf_ifaces[iface].role) and is not
    always collected. Guessing "peer is DROther so we must be too" (the old assumption) does not hold - a DR/BDR can also be
@@ -3332,7 +3336,7 @@ function _xrayOspfNbrSummaryPushList(lines, s, allowEmpty, legacyAssume) {
   L.forEach(function (_n) {
     var _st = _n.full ? "Full" : _xrayOspfNbrWord(_n.state);
     if (_st === "Full") _full++;
-    if (_xrayOspfNbrOk(_st, _n.role)) _ok++;
+    if (_xrayOspfNbrOk(_n, s)) _ok++;
     var _i = _ord.indexOf(_st); if (_i < 0) _i = 0;
     var _w = _worst === null ? 99 : _ord.indexOf(_worst); if (_w < 0) _w = 0;
     if (_i < _w) { _worst = _st; _worstRole = _n.role || ""; }

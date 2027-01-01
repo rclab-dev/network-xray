@@ -92,12 +92,26 @@ test('the state word has the color of its line, whatever the role (2-Way between
   ['Down', 'None', '?'].forEach(function (w) { assert.strictEqual(ctx._xrayOspfNbrColor(w), RED, w); });
 });
 
-test('the summary line "Neighbor: 2-Way" between DROthers is orange like its line (no "(n/m Full)" tail)', function () {
+test('the summary line "Neighbor: 2-Way" between DROthers, OWN role also confirmed DROther, is orange like its line (no "(n/m Full)" tail)', function () {
   var lines = [];
   ctx._xrayOspfNbrSummaryPushList(lines, { ospf_configured: true, ospf_active_on_interface: true,
-    ospf_neighbors: [{ router_id: "2.2.2.2", state: "2-Way", role: "DROther", full: false }, { router_id: "3.3.3.3", state: "2-Way", role: "DROther", full: false }] }, false, false);
+    ospf_neighbors: [{ router_id: "2.2.2.2", state: "2-Way", role: "DROther", iface: "eth1", full: false }, { router_id: "3.3.3.3", state: "2-Way", role: "DROther", iface: "eth2", full: false }],
+    ospf_ifaces: { eth1: { role: "DROther" }, eth2: { role: "DROther" } } }, false, false);
   assert.strictEqual(lines.length, 1, JSON.stringify(lines));
   assert.ok(lines[0].text.indexOf("color:" + ORANGE) > 0 && lines[0].text.indexOf("Full)") < 0, lines[0].text);
+});
+
+// nx_lsdb_own_role (12-29): peer role DROther alone is NOT enough - this router's own role on the link must
+// also be confirmed DROther, same requirement the LSDB line already has (_xrayOspfNbrSyncState). Before this
+// fix, _xrayOspfNbrOk only looked at the peer's role, so this exact input (same 2 neighbors as the test
+// above, minus ospf_ifaces) said "no problem" here while the LSDB line (same input) said "?" - 2 lines
+// disagreeing about the same neighbor on the same screen.
+test('the summary line "Neighbor: 2-Way" with OWN role NOT reported at all: the "(n/m Full)" tail appears (cannot confirm the steady state - matches the LSDB line\'s "?")', function () {
+  var lines = [];
+  ctx._xrayOspfNbrSummaryPushList(lines, { ospf_configured: true, ospf_active_on_interface: true,
+    ospf_neighbors: [{ router_id: "2.2.2.2", state: "2-Way", role: "DROther", iface: "eth1", full: false }, { router_id: "3.3.3.3", state: "2-Way", role: "DROther", iface: "eth2", full: false }] }, false, false);
+  assert.strictEqual(lines.length, 1, JSON.stringify(lines));
+  assert.ok(lines[0].text.indexOf("(0/2 Full)") > 0, lines[0].text);
 });
 
 // one single-link router facing r2 on eth1

@@ -219,10 +219,16 @@ test('empty output: no area / empty object / null -> no OSPF, None, Down row', f
   });
 });
 
-test('engine: 2-Way between DROthers is a normal state (no "(n/m Full)" tail), but its word stays orange like its line', function () {
+// nx_lsdb_own_role (12-29): _xrayOspfNbrOk now delegates to _xrayOspfNbrSyncState (n, s) - both this
+// router's own role AND the peer's role must be confirmed DROther, not the peer's role alone (the old
+// signature, (stateWord, peerRole), could not even ask about the own-role side).
+test('engine: 2-Way between DROthers is a normal state (no "(n/m Full)" tail) only when OWN role is ALSO confirmed DROther - peer role alone is not enough', function () {
   var st = one('two-way');
-  assert.strictEqual(engine.ok(st.r2_neighbor_state, 'DROther'), true);
-  assert.strictEqual(engine.ok(st.r2_neighbor_state, ''), false);
+  var n = { state: '2-Way', role: 'DROther', iface: 'eth1', full: false };
+  assert.strictEqual(engine.ok(n, { ospf_ifaces: { eth1: { role: 'DROther' } } }), true);
+  assert.strictEqual(engine.ok(n, {}), false);   // own role not reported at all: cannot confirm the steady state
+  assert.strictEqual(engine.ok(Object.assign({}, n, { role: '' }), { ospf_ifaces: { eth1: { role: 'DROther' } } }), false);   // peer role not reported
+  // word/line coloring (_xrayOspfNbrColor) is unaffected - it was never role-based - still orange either way
   assert.strictEqual(engine.color(st.r2_neighbor_state, 'DROther'), ORANGE);
   assert.strictEqual(engine.color(st.r2_neighbor_state, ''), ORANGE);
 });
