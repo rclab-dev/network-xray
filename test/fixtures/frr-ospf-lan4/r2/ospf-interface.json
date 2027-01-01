@@ -1,0 +1,37 @@
+{
+  "interfaces":{
+    "eth1":{
+      "ifUp":true,
+      "ifIndex":1772,
+      "mtuBytes":9500,
+      "bandwidthMbit":10000,
+      "ifFlags":"<UP,BROADCAST,RUNNING,MULTICAST>",
+      "ospfEnabled":true,
+      "ipAddress":"10.20.0.2",
+      "ipAddressPrefixlen":24,
+      "ospfIfType":"Broadcast",
+      "localIfUsed":"10.20.0.255",
+      "area":"0.0.0.0",
+      "routerId":"2.2.2.2",
+      "networkType":"BROADCAST",
+      "cost":10,
+      "transmitDelaySecs":1,
+      "state":"DR",
+      "priority":100,
+      "drId":"2.2.2.2",
+      "drAddress":"10.20.0.2",
+      "bdrId":"3.3.3.3",
+      "bdrAddress":"10.20.0.3",
+      "networkLsaSequence":2147483650,
+      "mcastMemberOspfAllRouters":true,
+      "mcastMemberOspfDesignatedRouters":true,
+      "timerMsecs":10000,
+      "timerDeadSecs":40,
+      "timerWaitSecs":40,
+      "timerRetransmitSecs":5,
+      "timerHelloInMsecs":6214,
+      "nbrCount":3,
+      "nbrAdjacentCount":2
+    }
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "interfaces":{
+    "eth1":{
+      "ifUp":true,
+      "ifIndex":1773,
+      "mtuBytes":9500,
+      "bandwidthMbit":10000,
+      "ifFlags":"<UP,BROADCAST,RUNNING,MULTICAST>",
+      "ospfEnabled":true,
+      "ipAddress":"10.20.0.1",
+      "ipAddressPrefixlen":24,
+      "ospfIfType":"Broadcast",
+      "localIfUsed":"10.20.0.255",
+      "area":"0.0.0.0",
+      "routerId":"1.1.1.1",
+      "networkType":"BROADCAST",
+      "cost":10,
+      "transmitDelaySecs":1,
+      "state":"DROther",
+      "priority":0,
+      "mcastMemberOspfAllRouters":true,
+      "timerMsecs":10000,
+      "timerDeadSecs":40,
+      "timerWaitSecs":40,
+      "timerRetransmitSecs":5,
+      "timerHelloInMsecs":5135,
+      "nbrCount":0,
+      "nbrAdjacentCount":0
+    }
+  }
+}

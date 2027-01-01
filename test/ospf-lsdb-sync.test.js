@@ -28,6 +28,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
+const cp = require('node:child_process');
 
 const ROOT = path.join(__dirname, '..');
 
@@ -129,4 +130,40 @@ test('the coexist panel\'s scalar (role-less) form is unchanged: Full = SYNCHRON
   assert.equal(coexistLsdbLine({ ospf_active_on_interface: true, ospf_neighbor_full: true }), '> LSDB: SYNCHRONIZED');
   assert.equal(coexistLsdbLine({ ospf_active_on_interface: true, neighbor_state: 'Init' }), '> LSDB: SYNCING');
   assert.equal(coexistLsdbLine({ ospf_if_count: 1, ospf_active_on_interface: false, neighbor_state: 'Down' }), '> LSDB: —');
+});
+
+// ---- real FRR captures (test/fixtures/frr-ospf-lan4, see its README) - not synthetic -----------------------------
+const LAN4 = path.join(ROOT, 'test', 'fixtures', 'frr-ospf-lan4');
+function frrLan4(node, early) {
+  const dir = early ? path.join(LAN4, 'early', node) : path.join(LAN4, node);
+  const r = cp.spawnSync(process.execPath, [path.join(ROOT, 'clab-collect.js'), '--fixtures', dir, '--node', node,
+    '--adj', 'eth1:r2,eth1:r3,eth1:r4', '--proto', 'ospf'], { cwd: ROOT, encoding: 'utf8', timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  return JSON.parse(r.stdout);
+}
+
+test('real FRR 8.4 capture: r1 and r4 are both DROther and rest at 2-Way with each other -> SYNCHRONIZED', () => {
+  assert.equal(frrLan4('r1').ospf_ifaces.eth1.role, 'DROTHER');
+  assert.equal(lsdbLine(frrLan4('r1')), '> LSDB: SYNCHRONIZED');
+  assert.equal(frrLan4('r4').ospf_ifaces.eth1.role, 'DROTHER');
+  assert.equal(lsdbLine(frrLan4('r4')), '> LSDB: SYNCHRONIZED');
+});
+
+test('real FRR 8.4 capture: r2 (DR) and r3 (BDR) still have an unfinished ExStart adjacency with each other -> SYNCING, not hidden behind their other Full ones', () => {
+  assert.equal(lsdbLine(frrLan4('r2')), '> LSDB: SYNCING');
+  assert.equal(lsdbLine(frrLan4('r3')), '> LSDB: SYNCING');
+});
+
+test('real FRR 8.4 capture ~3s after deploy, before any Hello was exchanged: both r1 and r2 read — (never SYNCHRONIZED), even though r2\'s own role was genuinely "Waiting" (DR election not decided yet)', () => {
+  const r1 = frrLan4('r1', true), r2 = frrLan4('r2', true);
+  assert.deepEqual(r1.ospf_neighbors, []);
+  assert.equal(lsdbLine(r1), '> LSDB: —');
+  assert.deepEqual(r2.ospf_neighbors, []);
+  assert.equal(r2.ospf_ifaces.eth1.role, 'WAITING');
+  assert.equal(lsdbLine(r2), '> LSDB: —');
+});
+
+test('own role "Waiting" (the real string r2 reported above) with a 2-Way/DROther neighbor (the real shape r1/r4 reported above), combined: SYNCING, never SYNCHRONIZED or ? - a known-but-non-DROther own role is resolved, not unconfirmed', () => {
+  const st = { ospf_neighbors: [{ state: '2-Way', role: 'DROther', iface: 'eth1', router_id: '9.9.9.9' }], ospf_ifaces: { eth1: { role: 'WAITING', network_type: 'broadcast' } } };
+  assert.equal(lsdbLine(st), '> LSDB: SYNCING');
 });
