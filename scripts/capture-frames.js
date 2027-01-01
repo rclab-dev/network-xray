@@ -208,7 +208,7 @@ async function readLab(o, topo, work, proto, deadline) {
 
 // read until the same state comes back o.settle times in a row; {states, settled, reads} or {error}
 async function waitSettled(o, topo, work, proto, settle) {
-  var t0 = Date.now(), last = null, lastKey = '', same = 0, reads = 0, lastErr = '';
+  var t0 = Date.now(), last = null, lastGood = null, lastKey = '', same = 0, reads = 0, lastErr = '';
   for (;;) {
     var r = await readLab(o, topo, work, proto, t0 + o.timeout * 1000);
     reads++;
@@ -217,10 +217,14 @@ async function waitSettled(o, topo, work, proto, settle) {
       var k = stateKey(r.states);
       if (last && k === lastKey && !hasTimeout(r.states)) same++; else same = hasTimeout(r.states) ? 0 : 1;
       last = r.states; lastKey = k;
+      if (!hasTimeout(r.states)) lastGood = r.states;
       if (same >= (settle || o.settle)) return { states: last, settled: true, reads: reads };
     }
     if (Date.now() - t0 + o.interval * 1000 > o.timeout * 1000) {
-      return last ? { states: last, settled: false, reads: reads } : { error: lastErr || 'no read' };
+      // on timeout, a read carrying nx_unread (timeout/error) is never preferred over an earlier read that
+      // genuinely read the lab - it would otherwise save as "the last read" an answer that is itself broken
+      if (lastGood) return { states: lastGood, settled: false, reads: reads };
+      return last ? { states: last, settled: false, reads: reads, unreadInLast: true } : { error: lastErr || 'no read' };
     }
     await sleep(o.interval * 1000);
   }
@@ -293,7 +297,9 @@ async function main() {
         code = 1; break;
       }
       fs.writeFileSync(outFiles[i], JSON.stringify(w.states) + '\n');
-      captions.push({ frame: name, name: st.name, settled: w.settled });
+      var caption = { frame: name, name: st.name, settled: w.settled };
+      if (w.unreadInLast) caption.unreadInLast = true;   // every read seen carried nx_unread - no better one to prefer
+      captions.push(caption);
       if (!w.settled) unsettled++;
       log('   ' + name + (w.settled ? ' settled' : ' NOT settled within ' + o.timeout + 's (saved the last read; going on with the next step, exit 1 at the end)') + ' after ' + w.reads + ' read(s)');
     }
