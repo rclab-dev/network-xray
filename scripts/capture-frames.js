@@ -162,12 +162,55 @@ function hasTimeout(v) { return Object.keys(v).some(function (n) { return v[n] &
 
 function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
 
+// POSIX: spawn the child as its own process-group leader (detached) so a timeout can kill that whole group (the
+// child and anything *it* spawned), not just the one process - found by the group this run itself made, never by
+// name, so it only ever touches processes this run itself started. Windows has no process-group signal equivalent
+// (process.kill with a negative pid is POSIX-only): kill just the child there, as before.
+var GROUP_KILL = process.platform !== 'win32';
+// the work dir of the run currently in flight, and the one child process currently running (collector or docker
+// exec) - both null between steps. A SIGINT/SIGTERM/SIGHUP handler uses these to clean up exactly what this run
+// itself started, the same thing the normal finally{} path already does when nothing interrupts it.
+var currentWork = null, currentChild = null;
+
 function run(cmd, args, opts) {
+  opts = opts || {};
   return new Promise(function (resolve) {
-    cp.execFile(cmd, args, Object.assign({ maxBuffer: 64 * 1024 * 1024 }, opts), function (err, stdout, stderr) {
-      resolve({ code: err ? (typeof err.code === 'number' ? err.code : 1) : 0, err: err, stdout: stdout || '', stderr: stderr || '' });
+    var child = cp.spawn(cmd, args, { env: opts.env, detached: GROUP_KILL });
+    currentChild = child;
+    var killed = false, timer = null, out = [], err = [];
+    if (opts.timeout) {
+      timer = setTimeout(function () {
+        killed = true;
+        var sig = opts.killSignal || 'SIGTERM';
+        try { GROUP_KILL ? process.kill(-child.pid, sig) : child.kill(sig); } catch (e) { /* already gone */ }
+      }, opts.timeout);
+    }
+    child.stdout.on('data', function (c) { out.push(c); });
+    child.stderr.on('data', function (c) { err.push(c); });
+    child.on('error', function (e) {
+      if (timer) clearTimeout(timer);
+      if (currentChild === child) currentChild = null;
+      resolve({ code: 1, err: e, killed: killed, stdout: '', stderr: '' });
+    });
+    // same caveat as the old execFile-based version: a surviving grandchild that still holds this child's stdout/
+    // stderr pipe open (most likely on Windows, where only the one process above is signalled) can delay 'close'
+    // indefinitely - this was already true before (execFile waits for the same event), so it is not a regression
+    child.on('close', function (code, signal) {
+      if (timer) clearTimeout(timer);
+      if (currentChild === child) currentChild = null;
+      resolve({ code: signal ? 1 : code, killed: killed, stdout: Buffer.concat(out).toString('utf8'), stderr: Buffer.concat(err).toString('utf8') });
     });
   });
+}
+
+// SIGINT (Ctrl-C) / SIGTERM / SIGHUP: clean up the one child and work dir this run started, the same as the normal
+// finally{} path, before actually exiting (Node's default handling for these signals does neither). Conventional
+// exit codes (128 + signal number), same as a shell would report for a process these signals actually killed.
+var SIGNAL_EXIT_CODE = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
+function cleanupAndExit(signal) {
+  if (currentChild) { try { GROUP_KILL ? process.kill(-currentChild.pid, 'SIGKILL') : currentChild.kill('SIGKILL'); } catch (e) { /* already gone */ } }
+  if (currentWork) { try { fs.rmSync(currentWork, { recursive: true, force: true }); } catch (e) { /* best effort */ } }
+  process.exit(SIGNAL_EXIT_CODE[signal] || 1);
 }
 
 // the collector writes <work>/xray-states.js and looks for the per-node collectors next to it: <work> holds links
@@ -196,7 +239,7 @@ async function readLab(o, topo, work, proto, deadline) {
   // one collector round may take up to 120 s, but never past the step's --timeout
   var left = deadline ? Math.max(1000, Math.min(120000, deadline - Date.now())) : 120000;
   var r = await run(c.cmd, c.args, { env: env, timeout: left, killSignal: 'SIGKILL' });
-  if (r.err && r.err.killed) return { error: 'collector gave no answer within ' + Math.round(left / 1000) + 's (raise --timeout if one read normally takes this long - this is not necessarily a broken lab)' };
+  if (r.killed) return { error: 'collector gave no answer within ' + Math.round(left / 1000) + 's (raise --timeout if one read normally takes this long - this is not necessarily a broken lab)' };
   if (r.code !== 0) return { error: 'collector exited ' + r.code + (r.stderr.trim() ? ': ' + r.stderr.trim().split('\n').pop() : '') };
   try {
     var v = parseStates(fs.readFileSync(dest, 'utf8'));
@@ -283,14 +326,15 @@ async function main() {
     try { fs.unlinkSync(incompleteFile); } catch (e) { /* not there, or already gone */ }
   }
   var work = makeWorkDir(), captions = [], unsettled = 0, code = 0, mutations = 0, stoppedEarly = false;
+  currentWork = work;   // so a SIGINT/SIGTERM/SIGHUP in the middle of this run can still find it to remove
   try {
     for (var i = 0; i < s.steps.length; i++) {
       var st = s.steps[i], name = 'frame' + (i + 1) + '.json';
       if (execs[i]) {
         log('[' + (i + 1) + '/' + s.steps.length + '] ' + st.name + ': ' + st.node + '$ ' + st.run);
-        var r = await run('docker', execs[i], { timeout: 120000 });
+        var r = await run('docker', execs[i], { timeout: 120000, killSignal: 'SIGKILL' });
         if (r.code !== 0) {
-          log('!! the command failed on ' + st.node + ' (exit ' + r.code + ')' + (r.stderr.trim() ? ': ' + r.stderr.trim() : '') + ' - stopping, no further step is run');
+          log('!! the command ' + (r.killed ? 'took longer than 120s and was killed' : 'failed on ' + st.node + ' (exit ' + r.code + ')' + (r.stderr.trim() ? ': ' + r.stderr.trim() : '')) + ' - stopping, no further step is run');
           code = 1; stoppedEarly = true; break;
         }
         mutations++;   // the lab was just changed, whether or not the read below succeeds
@@ -316,6 +360,7 @@ async function main() {
     }
   } finally {
     fs.rmSync(work, { recursive: true, force: true });
+    currentWork = null;
   }
   if (captions.length) fs.writeFileSync(capFile, JSON.stringify(captions, null, 2) + '\n');
   log('wrote ' + captions.length + ' frame(s)' + (captions.length ? ' + captions.json' : '') + ' to ' + outDir);
@@ -370,5 +415,8 @@ function draftTitle(stepsTitle, argTitle, lab, topoFile) {
 module.exports = { parseStates: parseStates, stateKey: stateKey, draftWalkthrough: draftWalkthrough, draftTitle: draftTitle };
 
 if (require.main === module) {
+  process.on('SIGINT', function () { cleanupAndExit('SIGINT'); });
+  process.on('SIGTERM', function () { cleanupAndExit('SIGTERM'); });
+  process.on('SIGHUP', function () { cleanupAndExit('SIGHUP'); });
   main().then(function (c) { process.exit(c); }, function (e) { die(e && e.stack || String(e), 1); });
 }

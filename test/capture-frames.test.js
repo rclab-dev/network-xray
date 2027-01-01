@@ -32,6 +32,7 @@ var FAKE_COLLECT = [
   "fs.appendFileSync(d + '/collect.log', JSON.stringify({ argv: a, tmpdir: process.env.TMPDIR }) + '\\n');",
   "if (mode === 'fail') { process.stderr.write('cannot reach docker\\n'); process.exit(4); }",
   "if (mode === 'hang') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000);",
+  "if (mode === 'hang_with_grandchild') { var cpm = require('child_process'); cpm.spawn('/bin/sh', ['-c', 'echo $$ > ' + JSON.stringify(d + '/grandchild.pid') + '; exec sleep 999'], { stdio: 'ignore' }).on('error', function (e) { fs.appendFileSync(d + '/collect.log', 'grandchild spawn error: ' + e.message + '\\n'); }); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000); }",
   "if (mode === 'empty') { fs.writeFileSync(a[1] + '/xray-states.js', 'window.LIVE_STATES = {};\\n'); return; }",
   "if (mode === 'stopped' || mode === 'unread-error') { var nu = mode === 'stopped' ? 'stopped' : 'error'; fs.writeFileSync(a[1] + '/xray-states.js', 'window.LIVE_STATES = ' + JSON.stringify({ r1: { success: false, nx_unread: nu }, r2: {} }) + ';\\n'); return; }",
   "if (mode === 'good_then_error') { var gb = 0; try { gb = JSON.parse(fs.readFileSync(d + '/goodbad.json', 'utf8')).n; } catch (e) {} gb++; fs.writeFileSync(d + '/goodbad.json', JSON.stringify({ n: gb })); var st2 = gb === 1 ? { r1: { applied: 1 } } : { r1: { nx_unread: 'error' } }; fs.writeFileSync(a[1] + '/xray-states.js', 'window.LIVE_STATES = ' + JSON.stringify(st2) + ';\\n'); return; }",
@@ -208,6 +209,44 @@ test('an unsettled frame prefers an earlier genuinely-read answer over a later n
   assert.deepStrictEqual(frame(d, 1), { r1: { applied: 1 } }, 'kept the one genuinely-read answer, not the later nx_unread one');
   var caps = JSON.parse(fs.readFileSync(path.join(d, 'out', 'captions.json'), 'utf8'));
   assert.strictEqual(caps[0].unreadInLast, undefined, 'a better read was available and used, so no unreadInLast flag');
+});
+
+test('a timed-out collector\'s whole process group is killed, not just the collector itself', { skip: SH }, function () {
+  var d = setup({ steps: [{ name: 'only', run: 'none' }] });
+  var r = capture(d, ['--interval', '0.5', '--settle', '2', '--timeout', '1'], { FAKE_MODE: 'hang_with_grandchild' });
+  assert.strictEqual(r.code, 1, r.stderr);
+  assert.match(r.stderr, /collector gave no answer within/);
+  var pidFile = path.join(d, 'grandchild.pid');
+  for (var w = 0; w < 20 && !fs.existsSync(pidFile); w++) require('child_process').execSync('sleep 0.1');
+  assert.ok(fs.existsSync(pidFile), 'the grandchild should have had time to start and write its pid (collect.log: ' +
+    (fs.existsSync(path.join(d, 'collect.log')) ? fs.readFileSync(path.join(d, 'collect.log'), 'utf8') : '(none)') + ')');
+  var pid = Number(fs.readFileSync(pidFile, 'utf8').trim());
+  assert.ok(pid > 0);
+  var alive = true;
+  for (var i = 0; i < 20 && alive; i++) {
+    try { process.kill(pid, 0); } catch (e) { alive = false; }
+    if (alive) require('child_process').execSync('sleep 0.1');
+  }
+  assert.strictEqual(alive, false, 'the collector\'s own grandchild (pid ' + pid + ') should not outlive the timed-out collector');
+});
+
+test('SIGTERM mid-run cleans up this run\'s own work dir, with the conventional 143 exit code', { skip: SH }, async function () {
+  var d = setup({ steps: [{ name: 'only', run: 'none' }] });
+  var child = cp.spawn(process.execPath, [SCRIPT, path.join(d, 'lab.clab.yml'), path.join(d, 'steps.json'), path.join(d, 'out')].concat(FAST, ['--interval', '1', '--settle', '2', '--timeout', '30']), {
+    cwd: d, env: Object.assign({}, process.env, { PATH: path.join(d, 'bin'), FAKE_DIR: d, FAKE_MODE: 'hang' })
+  });
+  var work;
+  for (var i = 0; i < 50 && !work; i++) {
+    var c = lines(path.join(d, 'collect.log'));
+    if (c.length) work = path.dirname(c[0].tmpdir);
+    else await new Promise(function (r) { setTimeout(r, 100); });
+  }
+  assert.ok(work, 'the collector should have started and reported its work dir');
+  assert.ok(fs.existsSync(work), 'the work dir should exist while the run is in flight');
+  child.kill('SIGTERM');
+  var exitInfo = await new Promise(function (resolve) { child.on('close', function (code, signal) { resolve({ code: code, signal: signal }); }); });
+  assert.strictEqual(exitInfo.code, 143, JSON.stringify(exitInfo));
+  assert.strictEqual(fs.existsSync(work), false, 'the work dir should be removed, same as a normal stop');
 });
 
 test('a --settle/--interval/--timeout combination that can never settle is refused upfront', function () {
