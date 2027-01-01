@@ -125,7 +125,7 @@
       var nhs = Object.keys(ec).sort(), n = nhs.length;
       var joined = n === 2 ? (esc(nhs[0]) + ' and ' + esc(nhs[1])) : nhs.slice(0, -1).map(esc).join(', ') + ' and ' + esc(nhs[n - 1]);
       var fr = storedReason(dec.best);
-      var by = fr ? (' was picked by <b>' + esc(fr) + '</b> (FRR&#39;s last tie-breaker).') : ' was picked by FRR.';
+      var by = fr ? (' was picked by <b>' + esc(fr) + '</b> (the tie-breaker FRR reported).') : ' was picked by FRR.';
       return '<div class="xnp-reason"><b>ECMP — ' + n + ' paths forward traffic equally</b> (maximum-paths): ' + esc(p) + ' via ' + joined + ' are equal up to the multipath step. <b>&gt;</b> only marks the representative —' + by + '</div>' + chainHtml(dec.chain);
     }
     if (dec.kind === 'nobest') return '<div class="xnp-reason xnp-note">◦ ' + esc(p) + ' → no valid path</div>';

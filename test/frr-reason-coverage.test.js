@@ -141,8 +141,8 @@ Object.keys(REASONS).forEach(function (reason) {
     var ja = text(core.xrayBgpReasonHtml(key, dec, rows));
     delete core.window._xrayLang;
     if (named) {
-      assert.ok(en.indexOf('was picked by ' + reason + " (FRR's last tie-breaker)") >= 0, en);
-      assert.ok(ja.indexOf('は ' + reason + ' (FRR の最後の決め手) で選んだ') >= 0, ja);
+      assert.ok(en.indexOf('was picked by ' + reason + " (the tie-breaker FRR reported)") >= 0, en);
+      assert.ok(ja.indexOf('は ' + reason + ' (FRR が使った決め手) で選んだ') >= 0, ja);
     } else {
       assert.ok(en.indexOf('was picked by FRR.') >= 0, en);
       assert.ok(ja.indexOf('は FRR が選んだ。') >= 0, ja);

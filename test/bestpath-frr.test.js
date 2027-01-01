@@ -95,7 +95,7 @@ var LABEL_TO_FRR = { 'Weight': 'Weight', 'LocPrf': 'Local Pref', 'AS-Path': 'AS 
 function shownDecider(text) {
   var m;
   if (/locally originated/.test(text)) return 'Local Route';
-  if ((m = /picked by (.+?) \(FRR/.exec(text))) return m[1].trim();                       // ECMP box
+  if ((m = /picked by (.+?) \(/.exec(text))) return m[1].trim();                          // ECMP box
   if ((m = /best path by (.+?) \(FRR\)/.exec(text))) return m[1].trim();                  // FRR's own reason
   if ((m = /best path by (\S+)/.exec(text))) return LABEL_TO_FRR[m[1]] || m[1];           // derived from attributes
   if (/no single decider/.test(text)) return '(no single decider)';

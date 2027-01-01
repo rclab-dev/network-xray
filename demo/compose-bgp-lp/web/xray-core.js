@@ -13338,7 +13338,7 @@ function _xrayEcmpReasonHtml(p, dec, grp, cmap) {
     ? "<b>ECMP — " + n + " 本で対等に転送</b> (maximum-paths): " + joined + " は multipath の段まで同じ。<b>&gt;</b> は代表の印で、<b>優先という意味ではない</b>。"
     : "<b>ECMP — " + n + " paths forward traffic equally</b> (maximum-paths): " + joined + " are equal up to the multipath step. <b>&gt;</b> only marks the representative — it is <b>not preferred</b>.") + "</div>";
   var by = fr
-    ? (ja ? ' は <b style="color:#ffd54f">' + fr + "</b> (FRR の最後の決め手) で選んだ。" : ' was picked by <b style="color:#ffd54f">' + fr + "</b> (FRR's last tie-breaker).")
+    ? (ja ? ' は <b style="color:#ffd54f">' + fr + "</b> (FRR が使った決め手) で選んだ。" : ' was picked by <b style="color:#ffd54f">' + fr + "</b> (the tie-breaker FRR reported).")
     : (ja ? " は FRR が選んだ。" : " was picked by FRR.");
   var line = '<div class="bgp-reason bgp-reason-note">★ ' + _escapeHtml(p) + (ja
     ? " → ECMP: " + n + " 本とも使う。代表 (<b>&gt;</b> = 隣に広告する 1 本)" + by
