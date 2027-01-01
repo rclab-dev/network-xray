@@ -38,13 +38,20 @@
   var BGP_CRIT = [
     { key: 'weight', col: 'weight', label: 'Weight',  dir: 1,  val: function (r) { return bnum(r.weight, 0); } },
     { key: 'locprf', col: 'locprf', label: 'LocPrf',  dir: 1,  val: function (r) { return bnum(r.local_pref, 100); } },
-    { key: 'aspath', col: 'path',   label: 'AS-Path', dir: -1, val: function (r) { return r.as_path ? r.as_path.split(/\s+/).filter(Boolean).length : 0; } },
+    { key: 'aspath', col: 'path',   label: 'AS-Path', dir: -1, val: function (r) { return asPathLen(r.as_path); } },
     { key: 'origin', col: 'path',   label: 'Origin',  dir: -1, val: function (r) { var m = { i: 0, e: 1, '?': 2, igp: 0, egp: 1, incomplete: 2 }; var o = String(r.origin == null ? '' : r.origin).trim().toLowerCase(); return (o in m) ? m[o] : 3; } },   /* nx_readme_audit_v2: the collectors write IGP / EGP / incomplete */
     { key: 'metric', col: 'metric', label: 'MED',     dir: -1, val: function (r) { return bnum(r.metric, 0); } },
     { key: 'peer',   col: null,     label: 'eBGP > iBGP', dir: -1, noVal: true, val: function (r) { var t = String(r && r.peer_type || '').toLowerCase(); return t === 'ebgp' ? 0 : (t === 'ibgp' || t === 'confed') ? 1 : null; } }   /* nx_peer_type (v1.8): same as xray-api.js */
   ];
   function bnum(v, d) { var n = parseInt(v, 10); return isNaN(n) ? d : n; }
   function nbrAS(r) { var t = (r.as_path || '').split(/\s+/).filter(Boolean); return t.length ? t[0] : ''; }
+  // AS_PATH length for the best-path step: a confederation segment "( ... )" does not count (RFC 5065 5.3),
+  // an AS_SET "{ ... }" counts as 1 (RFC 4271 9.1.2.2) — same rule as xray-core.js's _xrayAsPathLen.
+  function asPathLen(p) {
+    if (!p) return 0;
+    var s = String(p).replace(/\([^)]*\)/g, ' ').replace(/\{[^}]*\}/g, ' {set} ');
+    return s.split(/\s+/).filter(Boolean).length;
+  }
   function isBest(r) { return (r.status || '').indexOf('>') !== -1 || r.best === true; }
   function decide(group) {
     if (!group || !group.length) return null;

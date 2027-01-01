@@ -11,13 +11,6 @@
 'use strict';
 
 module.exports = [
-  // ---- AS-Path counting: node-panel does not use the confederation-aware AS-Path length function (a
-  // "(65001 65002)" confederation segment counts as 2 ASes there instead of 1), so a confederation-only
-  // tie-break it should win on AS-Path length instead reads as "no single decider". core and api share
-  // the confederation-aware function (api reads it off the page's window in the browser; this gate test
-  // passes the real one in directly, for the same effect).
-  { scene: "bestpath-frr/as-path-confed", dest: "203.0.113.0/24", item: "decision", core: {"kind":"decided","col":"path","criterion":"aspath","bestVal":1,"cmpVal":2}, api: {"kind":"decided","col":"path","criterion":"aspath","bestVal":1,"cmpVal":2}, node_panel: {"kind":"ambiguous","col":null,"criterion":null,"bestVal":null,"cmpVal":null} },
-
   // ---- Invalid routes and the decision: core computes the decision from the valid routes only; api and
   // node-panel compute it from every route in the group, invalid ones included.
   //   synth-all-invalid: every route is invalid. core: nothing valid to decide between -> no decision
