@@ -133,7 +133,7 @@
       var prefix, k;
       if (pfxRe.test(w[0].t)) { prefix = w[0].t; k = 1; pending = null; }
       else if (nhToken(w[0].t) != null) { k = 0; if (pending) { prefix = pending.prefix; flags = pending.flags; pending = null; } else prefix = lastPrefix; }   // blank Network = the wrapped prefix, or another path of the previous prefix
-      else return;                                             // not a route row (preamble/footer)
+      else { if (/^[0-9a-f:.]*:[0-9a-f:.]*\/\d+$/i.test(w[0].t)) lastPrefix = pending = null; return; }   // not a route row (preamble/footer); an IPv6 prefix (not parsed into a route here) must not leave lastPrefix pointing at the IPv4 row above it - its own wrapped next-hop line would otherwise be misread as another path of that IPv4 prefix
       var nhw = w[k];
       var nh = nhw && nhToken(nhw.t);
       if (!prefix || !nhw || nh == null) return;
