@@ -156,12 +156,22 @@
     });
 
     // networks: self<->peer per directly-connected subnet
+    // nx_ospf_unnumbered: an OSPF point-to-point interface that borrows a loopback /32 (`ip address
+    // 10.x.x.x/32` on the physical interface itself, `ip ospf network point-to-point`) has its OWN
+    // connected route read as a /32 "subnet" above - but a /32 can only ever contain that one address,
+    // never the peer's, so it is not a real shared subnet at all and must not be drawn as one (same
+    // problem bgp-parse.js already solved for an unnumbered BGP neighbor: no subnet, say so instead).
+    var unnumberedIf = {};
+    Object.keys(ifaces).forEach(function (ifn) {
+      if ((ifacePeers[ifn] || []).length && /\/32$/.test(ifaces[ifn].subnet || '')) unnumberedIf[ifn] = true;
+    });
     var networks = [];
     Object.keys(ifaces).forEach(function (ifn) {
       var onIf = ifacePeers[ifn] || [];
       if (!onIf.length) return;
-      var subnet = ifaces[ifn].subnet || (ifaces[ifn].ip ? subnetOf(ifaces[ifn].ip) + '/24' : null);
-      if (!ifaces[ifn].subnet && subnet) estimates.push(ifn + ': prefix length /24 is assumed (no connected route for it in the paste)');
+      var subnet = unnumberedIf[ifn] ? '' : (ifaces[ifn].subnet || (ifaces[ifn].ip ? subnetOf(ifaces[ifn].ip) + '/24' : null));
+      if (unnumberedIf[ifn]) estimates.push(ifn + ': no shared subnet in the paste - its own address (' + ifaces[ifn].ip + '/32) looks like a borrowed loopback (OSPF unnumbered point-to-point); not drawn as a subnet');
+      else if (!ifaces[ifn].subnet && subnet) estimates.push(ifn + ': prefix length /24 is assumed (no connected route for it in the paste)');
       if (onIf.length > 1) estimates.push(ifn + ': a LAN with ' + onIf.length + ' neighbors (' + onIf.join(', ') + '), drawn as a link from ' + selfName + ' to each');
       onIf.forEach(function (peerName) {
         var nname = 'net-' + selfName + peerName;
@@ -221,6 +231,10 @@
     Object.keys(ifaces).forEach(function (ifn) {
       var ln = ifaces[ifn].subnet ? ifaces[ifn].subnet.split('/')[1] : '24';
       stateIfaces[ifn] = { up: true, ip: ifaces[ifn].ip ? ifaces[ifn].ip + '/' + ln : '' };
+      // nx_ospf_unnumbered: the real address (the borrowed loopback /32) stays in `ip` - only the
+      // `unnumbered` flag is new - matching the bundled collector's own shape for the same case
+      // (DATA-CONTRACT.md: "an unnumbered interface that borrows a loopback /32 also has unnumbered: true").
+      if (unnumberedIf[ifn]) stateIfaces[ifn].unnumbered = true;
       if (!ifaces[ifn].ip) estimates.push(ifn + ': its own address is ? (no L route in the paste, e.g. FRR 10.0) - paste `show interface brief` too to fill it');
     });
 
