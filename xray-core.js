@@ -3171,6 +3171,21 @@ function _xrayOspfNbrWord(st) { return !st ? "?" : (st === "None" ? "Down" : st)
    Full with everyone, so a DROther peer stuck at 2-Way means we are DROther too = normal (no "(n/m Full)" tail on the summary line).
    point-to-point has no DROther. The word's color does not depend on this: see _XRAY_OSPF_BUCKET_COLOR. */
 function _xrayOspfNbrOk(st, role) { return st === "Full" || (st === "2-Way" && /^DROther$/i.test(role || "")); }
+/* nx_lsdb_sync_rfc2328 (12-27): RFC 2328 §10.1 - a neighbor only reaches Full after Database Exchange finishes, so Full already
+   means that adjacency's LSDB is synced; whether this router happens to have learned any OTHER prefixes from it (lsdb_prefixes)
+   is a separate question ("nothing more to learn" is not "not synced yet") - no longer part of this check (replaces the old
+   lsdb_prefixes-based condition and its topology-preview-only escape hatch, now unneeded). With several neighbors (the
+   ospf_neighbors array), the whole LSDB is synced only once every one of them is either Full or the designed-for steady state,
+   2-Way between two DROthers (_xrayOspfNbrOk, same rule as the Neighbor: summary line above) - one neighbor stuck lower (e.g.
+   ExStart) must not be hidden behind another neighbor's Full. */
+function _xrayOspfLsdbSync(s, nbrFullScalar) {
+  if (Array.isArray(s.ospf_neighbors)) {
+    return s.ospf_neighbors.length > 0 && s.ospf_neighbors.every(function (n) {
+      return _xrayOspfNbrOk(n.full ? "Full" : _xrayOspfNbrWord(n.state), n.role);
+    });
+  }
+  return nbrFullScalar;
+}
 /* nx_ospf_word_color_is_line_color (2026-11-06): one color table for an OSPF neighbor state, keyed by _xrayOspfBucket = the same
    bucket that picks the DeepDive tunnel line (.de-side-ospf-<bucket>). The word takes the color of its line: Init / 2-Way orange,
    ExStart / Exchange / Loading / Full green; Down / None red. 2-Way between DROthers is orange too (its line is orange). */
@@ -3914,11 +3929,7 @@ function _xrayOspfRtSummaryLines(s) {
     });
     if (lines._nxNoNbr) { lines.push(lines._nxNoNbr); lines._nxNoNbr = null; }   /* nx_ospf_nbr_own_list (2) */
   }
-  // LSDB SYNCHRONIZED when the neighbor is Full AND (the state carries LSDB prefixes, OR this is a
-  // topology-preview: clab-paste = OSS facade + no live routing_table, whose synthetic state has no
-  // lsdb_prefixes but a Full adjacency implies a synced LSDB). Live/demo states carry routing_table so
-  // they use the exact original condition (byte-identical); RCL renders the full RE (never reaches here).
-  var lsdbSync = nbrFull && (!!(s.lsdb_prefixes && s.lsdb_prefixes.length) || ((typeof window !== "undefined" && window.xrayCore) && !(s.routing_table && s.routing_table.length)));
+  var lsdbSync = _xrayOspfLsdbSync(s, nbrFull);   /* nx_lsdb_sync_rfc2328 */
   lines.push({
     text: '> LSDB: <span style="color:' + (lsdbSync ? "#39ff14" : "#ff8c00") + '">' + (lsdbSync ? "SYNCHRONIZED" : "SYNCING") + "</span>"
   });
