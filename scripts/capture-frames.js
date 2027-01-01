@@ -186,17 +186,41 @@ var GROUP_KILL = process.platform !== 'win32';
 // the work dir of the run currently in flight, and the one child process currently running (collector or docker
 // exec) - both null between steps. A SIGINT/SIGTERM/SIGHUP handler uses these to clean up exactly what this run
 // itself started, the same thing the normal finally{} path already does when nothing interrupts it. currentRun
-// (also null between steps) lets that same handler leave an INCOMPLETE.txt behind, the same as a run that stops
-// on its own, when a signal is what ends a run that had already saved at least one frame of its own.
+// (also null between steps) carries everything finalizeRun() needs, so that same handler runs the very same
+// finalize - captions.json, --force's stale-frame cleanup, INCOMPLETE.txt - a signal-stopped run would otherwise
+// miss or only partly do.
 var currentWork = null, currentChild = null, currentRun = null;
 
-// shared with the normal end-of-run path below: a run that stops partway, by either route, leaves the same marker
 function writeIncomplete(outDir, incompleteFile, done, total) {
   try {
     fs.writeFileSync(incompleteFile,
       'this run stopped after ' + done + ' of ' + total + ' step(s) (see the log above); a frame' +
       ' file numbered higher than ' + done + ' here, if any, is left over from an earlier --force run and is not part of this one\n');
   } catch (e) { /* best effort */ }
+}
+
+// shared by a normal end-of-run and a SIGINT/SIGTERM/SIGHUP mid-run - whichever route gets here, once this run has
+// saved at least one frame of its own, the out-dir's captions.json, any stale --force leftovers and INCOMPLETE.txt
+// all have to agree with what this run actually captured, not be left part-updated. A run that saved nothing
+// leaves the out-dir exactly as it was (no captions.json, no stale-frame cleanup, no marker).
+function finalizeRun(ctx) {
+  if (!ctx.captions.length) return;
+  if (ctx.oldCaptions) {
+    var kept = {}; ctx.captions.forEach(function (c) { kept[c.frame] = true; });
+    var removed = [];
+    ctx.oldCaptions.forEach(function (c) {
+      if (c && typeof c.frame === 'string' && FRAME_FILE_NAME.test(c.frame) && !kept[c.frame]) {
+        try { fs.unlinkSync(path.join(ctx.outDir, c.frame)); removed.push(c.frame); } catch (e) { /* already gone, or never there */ }
+      }
+    });
+    if (removed.length) log('--force: removed ' + removed.length + ' frame(s) from the previous run no longer in this one: ' + removed.join(', '));
+  }
+  try { fs.unlinkSync(ctx.incompleteFile); } catch (e) { /* not there, or already gone */ }   // our own marker, never a user file
+  fs.writeFileSync(ctx.capFile, JSON.stringify(ctx.captions, null, 2) + '\n');
+  // additive to captions.json above, never replacing it; written fresh whenever this run itself stops short, by
+  // either route, so an older or already-complete out-dir never keeps a stale one and a signal-stopped run is no
+  // longer the one case missing it
+  if (ctx.stoppedEarly) writeIncomplete(ctx.outDir, ctx.incompleteFile, ctx.captions.length, ctx.stepsTotal);
 }
 
 // execFile (what this used before it needed to kill a whole process group) refused past this much stdout+stderr
@@ -248,7 +272,7 @@ function run(cmd, args, opts) {
 var SIGNAL_EXIT_CODE = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
 function cleanupAndExit(signal) {
   if (currentChild) { try { GROUP_KILL ? process.kill(-currentChild.pid, 'SIGKILL') : currentChild.kill('SIGKILL'); } catch (e) { /* already gone */ } }
-  if (currentRun && currentRun.captions.length) writeIncomplete(currentRun.outDir, currentRun.incompleteFile, currentRun.captions.length, currentRun.stepsTotal);
+  if (currentRun) finalizeRun(Object.assign({}, currentRun, { stoppedEarly: true }));
   if (currentWork) { try { fs.rmSync(currentWork, { recursive: true, force: true }); } catch (e) { /* best effort */ } }
   process.exit(SIGNAL_EXIT_CODE[signal] || 1);
 }
@@ -377,7 +401,7 @@ async function main() {
   }
   var work = makeWorkDir(), captions = [], unsettled = 0, code = 0, stoppedEarly = false, uncapturedChange = false;
   currentWork = work;   // so a SIGINT/SIGTERM/SIGHUP in the middle of this run can still find it to remove
-  currentRun = { outDir: outDir, incompleteFile: incompleteFile, captions: captions, stepsTotal: s.steps.length };
+  currentRun = { outDir: outDir, capFile: capFile, incompleteFile: incompleteFile, oldCaptions: oldCaptions, captions: captions, stepsTotal: s.steps.length };
   try {
     for (var i = 0; i < s.steps.length; i++) {
       var st = s.steps[i], name = 'frame' + (i + 1) + '.json';
@@ -417,33 +441,11 @@ async function main() {
     fs.rmSync(work, { recursive: true, force: true });
     currentWork = null; currentRun = null;
   }
-  if (captions.length) {
-    // --force: only now (a frame of this run's own is actually on disk) remove the previous run's leftovers -
-    // and only a frameN.json name its own captions.json listed (never a bare filename match - see above). A
-    // hand-edited captions.json can list anything (e.g. a "notes.json" entry); this tool itself only ever
-    // writes frameN.json entries, so anything else in there is never ours to remove.
-    if (oldCaptions) {
-      var kept = {}; captions.forEach(function (c) { kept[c.frame] = true; });
-      var removed = [];
-      oldCaptions.forEach(function (c) {
-        if (c && typeof c.frame === 'string' && FRAME_FILE_NAME.test(c.frame) && !kept[c.frame]) {
-          try { fs.unlinkSync(path.join(outDir, c.frame)); removed.push(c.frame); } catch (e) { /* already gone, or never there */ }
-        }
-      });
-      if (removed.length) log('--force: removed ' + removed.length + ' frame(s) from the previous run no longer in this one: ' + removed.join(', '));
-    }
-    if (o.force) { try { fs.unlinkSync(incompleteFile); } catch (e) { /* not there, or already gone */ } }   // our own marker, never a user file - always safe once a frame of this run is on disk
-    fs.writeFileSync(capFile, JSON.stringify(captions, null, 2) + '\n');
-  }
+  finalizeRun({ outDir: outDir, capFile: capFile, incompleteFile: incompleteFile, oldCaptions: oldCaptions, captions: captions, stepsTotal: s.steps.length, stoppedEarly: stoppedEarly });
   log('wrote ' + captions.length + ' frame(s)' + (captions.length ? ' + captions.json' : '') + ' to ' + outDir);
   if (uncapturedChange) {
     log('!! 1 step(s)\' command already ran against the lab (it is not back to its starting state), even though only ' +
       captions.length + ' frame(s) could be read and saved');
-  }
-  if (stoppedEarly && captions.length) {
-    // additive to captions.json, never replacing it (a viewer that reads captions.json as a plain array is
-    // unaffected); only written when a run stops short, so an older or already-complete out-dir never gets one
-    writeIncomplete(outDir, incompleteFile, captions.length, s.steps.length);
   }
   if (o.walkthrough && captions.length) {
     var walkthroughFile = path.join(outDir, 'walkthrough.json');

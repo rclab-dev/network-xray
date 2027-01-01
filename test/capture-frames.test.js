@@ -31,7 +31,7 @@ var FAKE_DOCKER = [
 //   stopped / unread-error = r1 stays as { nx_unread: 'stopped' | 'error' } forever
 //   good_then_error = 1st read genuinely reads r1, every later read is nx_unread:'error' (never settles)
 //   fail_after_cmd = reads before any docker call settle fine; once a docker call has happened, every read fails (exit 4)
-//   hang_after_cmd = reads before any docker call settle fine; once a docker call has happened, every read hangs for 60s
+//   hang_after_cmd = reads up to FAKE_HANG_AFTER (default 0) docker calls settle fine; past that, every read hangs for 60s
 var FAKE_COLLECT = [
   "var fs = require('fs'), d = process.env.FAKE_DIR, a = process.argv.slice(2), mode = process.env.FAKE_MODE || 'settle';",
   "fs.appendFileSync(d + '/collect.log', JSON.stringify({ argv: a, tmpdir: process.env.TMPDIR }) + '\\n');",
@@ -43,7 +43,7 @@ var FAKE_COLLECT = [
   "if (mode === 'good_then_error') { var gb = 0; try { gb = JSON.parse(fs.readFileSync(d + '/goodbad.json', 'utf8')).n; } catch (e) {} gb++; fs.writeFileSync(d + '/goodbad.json', JSON.stringify({ n: gb })); var st2 = gb === 1 ? { r1: { applied: 1 } } : { r1: { nx_unread: 'error' } }; fs.writeFileSync(a[1] + '/xray-states.js', 'window.LIVE_STATES = ' + JSON.stringify(st2) + ';\\n'); return; }",
   "var n = 0; try { n = fs.readFileSync(d + '/docker.log', 'utf8').split('\\n').filter(Boolean).length; } catch (e) {}",
   "if (mode === 'fail_after_cmd' && n > 0) { process.stderr.write('cannot reach docker\\n'); process.exit(4); }",
-  "if (mode === 'hang_after_cmd' && n > 0) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000);",
+  "if (mode === 'hang_after_cmd' && n > Number(process.env.FAKE_HANG_AFTER || 0)) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000);",
   "var k = {}; try { k = JSON.parse(fs.readFileSync(d + '/k.json', 'utf8')); } catch (e) {}",
   "k.reads = (k.reads || 0) + 1; if (k.n !== n) { k.n = n; k.since = 0; } k.since++;",
   "fs.writeFileSync(d + '/k.json', JSON.stringify(k));",
@@ -285,6 +285,40 @@ test('SIGTERM mid-run writes INCOMPLETE.txt too, same as a run that stops on its
   var exitInfo = await new Promise(function (resolve) { child.on('close', function (code, signal) { resolve({ code: code, signal: signal }); }); });
   assert.strictEqual(exitInfo.code, 143, JSON.stringify(exitInfo));
   assert.match(fs.readFileSync(path.join(d, 'out', 'INCOMPLETE.txt'), 'utf8'), /stopped after 1 of 2 step/);
+});
+
+test('SIGINT mid-run under --force also brings captions.json and the frame*.json down to what this run actually captured', { skip: SH }, async function () {
+  var d = setup({ steps: [
+    { name: 'a', node: 'r1', run: 'true' }, { name: 'b', node: 'r1', run: 'true' },
+    { name: 'c', node: 'r1', run: 'true' }, { name: 'd', node: 'r1', run: 'true' }
+  ] });
+  var r = capture(d, []);
+  assert.strictEqual(r.code, 0, r.stderr);
+  assert.deepStrictEqual(outFiles(d), ['captions.json', 'frame1.json', 'frame2.json', 'frame3.json', 'frame4.json']);
+  fs.writeFileSync(path.join(d, 'steps.json'), JSON.stringify({ steps: [
+    { name: 'a', node: 'r1', run: 'true' }, { name: 'b', node: 'r1', run: 'true' }, { name: 'c', node: 'r1', run: 'true' }
+  ] }));
+  // the fake collector's docker-call count is cumulative across both capture() calls in this same directory -
+  // reset it so FAKE_HANG_AFTER counts only this second run's own commands, not the first run's 4 as well
+  try { fs.unlinkSync(path.join(d, 'docker.log')); } catch (e) {}
+  try { fs.unlinkSync(path.join(d, 'k.json')); } catch (e) {}
+  var child = cp.spawn(process.execPath, [SCRIPT, path.join(d, 'lab.clab.yml'), path.join(d, 'steps.json'), path.join(d, 'out'), '--force'].concat(FAST, ['--interval', '1', '--settle', '2', '--timeout', '30']), {
+    cwd: d, env: Object.assign({}, process.env, { PATH: path.join(d, 'bin'), FAKE_DIR: d, FAKE_MODE: 'hang_after_cmd', FAKE_HANG_AFTER: '2' })
+  });
+  var childOut = '';
+  child.stdout.on('data', function (c) { childOut += c; });
+  child.stderr.on('data', function (c) { childOut += c; });
+  // frame2.json can already exist as a leftover from the first (4-step) run, so its mere presence on disk is not
+  // a reliable signal that this second run has reached it - wait for this run's own log line instead
+  for (var i = 0; i < 100 && !/frame2\.json (settled|NOT settled)/.test(childOut); i++) await new Promise(function (res) { setTimeout(res, 100); });
+  assert.match(childOut, /frame2\.json (settled|NOT settled)/, 'steps a and b should have settled before step c starts hanging');
+  child.kill('SIGINT');
+  var exitInfo = await new Promise(function (resolve) { child.on('close', function (code, signal) { resolve({ code: code, signal: signal }); }); });
+  assert.strictEqual(exitInfo.code, 130, JSON.stringify(exitInfo));
+  assert.deepStrictEqual(outFiles(d), ['INCOMPLETE.txt', 'captions.json', 'frame1.json', 'frame2.json'], 'the stale frame3.json/frame4.json from the previous (longer) run must be gone too');
+  var caps = JSON.parse(fs.readFileSync(path.join(d, 'out', 'captions.json'), 'utf8'));
+  assert.deepStrictEqual(caps.map(function (c) { return c.frame; }), ['frame1.json', 'frame2.json'], 'captions.json must list exactly what this run captured, not the previous run\'s 4');
+  assert.match(fs.readFileSync(path.join(d, 'out', 'INCOMPLETE.txt'), 'utf8'), /stopped after 2 of 3 step/);
 });
 
 test('a --settle/--interval/--timeout combination that can never settle is refused upfront', function () {
