@@ -56,7 +56,7 @@
      width never growing past some number, _fitHoloPanel (below) measures the real boxes after every
      render and moves the panel below the diagram, centered, whenever it would actually overlap - the
      fixed corner only when it does not. */
-  #demo-wrap .xray-holo-panel.holo-below{top:auto!important;right:auto!important;left:50%!important;transform:translateX(-50%);max-width:92%}
+  #demo-wrap .xray-holo-panel.holo-below{top:var(--holo-below-top,auto)!important;right:auto!important;left:50%!important;transform:translateX(-50%);max-width:92%}
   /* OSS demo: ping/packet animation is traffic-specific, so it is hidden in the demo (the feature
      remains in the engine — see DATA-CONTRACT). Protocol state (hello/LSDB/beams, etc.) and route arrows are shown. */
   #demo-wrap .de-ping-orb,#demo-wrap .de-ping-req,#demo-wrap .de-ping-rep,
@@ -196,7 +196,7 @@ view.openDeepDive();</pre>
     var parent = panel.offsetParent;
     var parentRect = (parent || topoHost).getBoundingClientRect();
     panel.classList.add('holo-below');
-    panel.style.top = Math.round(boxRect.bottom - parentRect.top + 14) + 'px';
+    panel.style.setProperty('--holo-below-top', Math.round(boxRect.bottom - parentRect.top + 14) + 'px');
   }
   window.addEventListener('resize', _fitHoloPanel);
   window.__render = function () {
