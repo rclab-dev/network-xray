@@ -196,7 +196,7 @@ async function readLab(o, topo, work, proto, deadline) {
   // one collector round may take up to 120 s, but never past the step's --timeout
   var left = deadline ? Math.max(1000, Math.min(120000, deadline - Date.now())) : 120000;
   var r = await run(c.cmd, c.args, { env: env, timeout: left, killSignal: 'SIGKILL' });
-  if (r.err && r.err.killed) return { error: 'collector gave no answer within ' + Math.round(left / 1000) + 's' };
+  if (r.err && r.err.killed) return { error: 'collector gave no answer within ' + Math.round(left / 1000) + 's (raise --timeout if one read normally takes this long - this is not necessarily a broken lab)' };
   if (r.code !== 0) return { error: 'collector exited ' + r.code + (r.stderr.trim() ? ': ' + r.stderr.trim().split('\n').pop() : '') };
   try {
     var v = parseStates(fs.readFileSync(dest, 'utf8'));
@@ -236,6 +236,16 @@ async function main() {
   var t = readTopology(topo), s = readSteps(o.pos[1], t.nodes);
   var proto = o.proto || s.proto || 'ospf';
   if (PROTOS.indexOf(proto) < 0) die('proto must be one of ' + PROTOS.join(' | ') + ', not ' + JSON.stringify(proto));
+  // --interval/--settle/--timeout (or a step's own "settle") that can never settle, even with an instant collector and
+  // a perfectly steady lab: reaching N identical reads needs at least (N-1) waits of --interval before --timeout is up
+  s.steps.forEach(function (st, i) {
+    var settle = st.settle || o.settle;
+    var minSecs = (settle - 1) * o.interval;
+    if (settle > 1 && minSecs >= o.timeout) {
+      die('step ' + (i + 1) + ' ("' + st.name + '") can never settle: ' + settle + ' reads in a row need at least ' +
+        minSecs + 's of --interval waits alone, but --timeout is ' + o.timeout + 's; raise --timeout or lower --settle/--interval\n' + HINT);
+    }
+  });
 
   var outFiles = s.steps.map(function (_, i) { return path.join(outDir, 'frame' + (i + 1) + '.json'); });
   var capFile = path.join(outDir, 'captions.json');

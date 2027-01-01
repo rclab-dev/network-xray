@@ -188,6 +188,32 @@ test('nx_unread "stopped" (a deliberately-down router) DOES settle - that is a r
   assert.strictEqual(frame(d, 1).r1.nx_unread, 'stopped');
 });
 
+test('a --settle/--interval/--timeout combination that can never settle is refused upfront', function () {
+  var d = setup({ steps: [{ name: 'only', run: 'none' }] });
+  var r = capture(d, ['--interval', '5', '--timeout', '3', '--settle', '2']);
+  assert.strictEqual(r.code, 2, r.stderr);
+  assert.match(r.stderr, /step 1 \("only"\) can never settle/);
+  assert.deepStrictEqual(outFiles(d), []);
+  // a step's own "settle" override is checked too
+  d = setup({ steps: [{ name: 'a', run: 'none', settle: 10 }] });
+  r = capture(d, ['--interval', '1', '--timeout', '3']);
+  assert.strictEqual(r.code, 2, r.stderr);
+  assert.match(r.stderr, /step 1 \("a"\) can never settle/);
+});
+
+test('--settle 1 (keep the first read) never needs the never-settle check, however small --timeout is', { skip: SH }, function () {
+  var d = setup({ steps: [{ name: 'a', run: 'none', settle: 1 }] });
+  var r = capture(d, ['--interval', '5', '--timeout', '1']);
+  assert.notStrictEqual(r.code, 2, r.stderr);
+});
+
+test('a single slow collector round longer than --timeout is reported clearly, not as a broken lab', { skip: SH }, function () {
+  var d = setup({ steps: [{ name: 'only', run: 'none' }] });
+  var r = capture(d, ['--interval', '0.5', '--settle', '2', '--timeout', '1'], { FAKE_MODE: 'hang' });
+  assert.strictEqual(r.code, 1, r.stderr);
+  assert.match(r.stderr, /collector gave no answer within 1s \(raise --timeout.*not necessarily a broken lab\)/);
+});
+
 test('bad steps are refused before anything runs', function () {
   [
     [{ steps: [{ name: 'a', node: 'r9', run: 'true' }] }, /node "r9" is not in the topology/],
