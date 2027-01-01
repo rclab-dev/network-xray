@@ -849,7 +849,14 @@ function xrayApplyHierarchy(state) {
       if (subnetEl) {
         var netName = linkEl.getAttribute("data-net");
         var topoSubnets = window._xrayTopologyData && window._xrayTopologyData.subnets || null;
-        if (netName && topoSubnets && topoSubnets[netName]) {
+        var _netCfgList = (window._scenarioConfig && window._scenarioConfig.networks) || [];
+        var _isUnnumberedNet = !!(netName && _netCfgList.some(function(nw) {
+          return nw.name === netName && nw.unnumbered;
+        }));
+        if (_isUnnumberedNet) {
+          // no real subnet for this link - leave its placeholder as drawn (blank), never derive one
+          // from the interface's own (borrowed) address the way the fallback branch below would.
+        } else if (netName && topoSubnets && topoSubnets[netName]) {
           subnetEl.textContent = topoSubnets[netName];
         } else if (netName && !topoSubnets) {
           window._xrayEnsureTopology();
