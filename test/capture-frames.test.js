@@ -27,6 +27,7 @@ var FAKE_DOCKER = [
 //   empty = always "window.LIVE_STATES = {}" (no nodes at all)
 //   stopped / unread-error = r1 stays as { nx_unread: 'stopped' | 'error' } forever
 //   good_then_error = 1st read genuinely reads r1, every later read is nx_unread:'error' (never settles)
+//   fail_after_cmd = reads before any docker call settle fine; once a docker call has happened, every read fails (exit 4)
 var FAKE_COLLECT = [
   "var fs = require('fs'), d = process.env.FAKE_DIR, a = process.argv.slice(2), mode = process.env.FAKE_MODE || 'settle';",
   "fs.appendFileSync(d + '/collect.log', JSON.stringify({ argv: a, tmpdir: process.env.TMPDIR }) + '\\n');",
@@ -37,6 +38,7 @@ var FAKE_COLLECT = [
   "if (mode === 'stopped' || mode === 'unread-error') { var nu = mode === 'stopped' ? 'stopped' : 'error'; fs.writeFileSync(a[1] + '/xray-states.js', 'window.LIVE_STATES = ' + JSON.stringify({ r1: { success: false, nx_unread: nu }, r2: {} }) + ';\\n'); return; }",
   "if (mode === 'good_then_error') { var gb = 0; try { gb = JSON.parse(fs.readFileSync(d + '/goodbad.json', 'utf8')).n; } catch (e) {} gb++; fs.writeFileSync(d + '/goodbad.json', JSON.stringify({ n: gb })); var st2 = gb === 1 ? { r1: { applied: 1 } } : { r1: { nx_unread: 'error' } }; fs.writeFileSync(a[1] + '/xray-states.js', 'window.LIVE_STATES = ' + JSON.stringify(st2) + ';\\n'); return; }",
   "var n = 0; try { n = fs.readFileSync(d + '/docker.log', 'utf8').split('\\n').filter(Boolean).length; } catch (e) {}",
+  "if (mode === 'fail_after_cmd' && n > 0) { process.stderr.write('cannot reach docker\\n'); process.exit(4); }",
   "var k = {}; try { k = JSON.parse(fs.readFileSync(d + '/k.json', 'utf8')); } catch (e) {}",
   "k.reads = (k.reads || 0) + 1; if (k.n !== n) { k.n = n; k.since = 0; } k.since++;",
   "fs.writeFileSync(d + '/k.json', JSON.stringify(k));",
@@ -176,6 +178,15 @@ test('a step\'s command that already ran is called out when the lab cannot be re
   assert.strictEqual(r.code, 1);
   assert.strictEqual(lines(path.join(d, 'docker.log')).length, 1, 'the first step\'s command did run');
   assert.deepStrictEqual(outFiles(d), []);
+  assert.match(r.stderr, /1 step\(s\)' command already ran against the lab/);
+});
+
+test('a step\'s command that already ran is called out even when an earlier step had no command', { skip: SH }, function () {
+  var d = setup({ steps: [{ name: 'start', run: 'none' }, { name: 'write', node: 'r1', run: 'true' }] });
+  var r = capture(d, ['--timeout', '1'], { FAKE_MODE: 'fail_after_cmd' });
+  assert.strictEqual(r.code, 1);
+  assert.strictEqual(lines(path.join(d, 'docker.log')).length, 1, 'the second step\'s command did run');
+  assert.deepStrictEqual(outFiles(d), ['INCOMPLETE.txt', 'captions.json', 'frame1.json']);
   assert.match(r.stderr, /1 step\(s\)' command already ran against the lab/);
 });
 
@@ -344,6 +355,22 @@ test('--force into a smaller run than before removes only this run\'s own stale 
   r = capture(d, ['--force']);
   assert.strictEqual(r.code, 0, r.stderr);
   assert.deepStrictEqual(outFiles(d), ['captions.json', 'frame1.json']);
+});
+
+test('--force that captures no frame at all leaves the previous out-dir untouched', { skip: SH }, function () {
+  var d = setup(STEPS);
+  var r = capture(d, ['--walkthrough']);
+  assert.strictEqual(r.code, 0, r.stderr);
+  var before = outFiles(d);
+  assert.deepStrictEqual(before, ['captions.json', 'frame1.json', 'frame2.json', 'frame3.json', 'walkthrough.json']);
+  var beforeCaptions = fs.readFileSync(path.join(d, 'out', 'captions.json'), 'utf8');
+  var beforeFrame3 = fs.readFileSync(path.join(d, 'out', 'frame3.json'), 'utf8');
+  fs.writeFileSync(path.join(d, 'steps.json'), JSON.stringify({ steps: [{ name: 'a', run: 'none' }] }));
+  r = capture(d, ['--force', '--timeout', '1'], { FAKE_MODE: 'fail' });
+  assert.strictEqual(r.code, 1);
+  assert.deepStrictEqual(outFiles(d), before, 'a run that captured 0 frames must not remove anything from the previous out-dir');
+  assert.strictEqual(fs.readFileSync(path.join(d, 'out', 'captions.json'), 'utf8'), beforeCaptions);
+  assert.strictEqual(fs.readFileSync(path.join(d, 'out', 'frame3.json'), 'utf8'), beforeFrame3);
 });
 
 test('--walkthrough also writes a draft walkthrough of the frames, and keeps a walkthrough.json that is already there', { skip: SH }, function () {

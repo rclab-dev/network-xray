@@ -318,17 +318,26 @@ async function main() {
   }
 
   fs.mkdirSync(outDir, { recursive: true });
+  // --force: read the previous run's captions.json now (its frame names are the only ones this run is ever
+  // allowed to delete - never a bare frame<N>.json filename match, which would also catch a name the user put
+  // there themselves, e.g. a frame0099.json of their own). The actual cleanup happens only once this run has
+  // captured at least one frame of its own (see below) - a run that reads nothing leaves the previous out-dir
+  // exactly as it was, rather than discarding part of it for nothing.
+  var oldCaptions = null;
   if (o.force) {
-    // a previous, longer run's frameN.json beyond this run's step count would otherwise sit next to this
-    // run's (shorter) captions.json forever, looking like part of it; a previous incomplete run's marker
-    // would otherwise also survive even once this run completes every step successfully
-    fs.readdirSync(outDir).forEach(function (f) {
+    // only a frame*.json numbered beyond this run's own step count needs captions.json to say it is safe to
+    // remove (see below) - one within range is simply overwritten by this run's own write, captions.json or not
+    var hasStaleFrame = fs.readdirSync(outDir).some(function (f) {
       var m = /^frame(\d+)\.json$/.exec(f);
-      if (m && Number(m[1]) > s.steps.length) { try { fs.unlinkSync(path.join(outDir, f)); } catch (e) { /* best effort */ } }
+      return m && Number(m[1]) > s.steps.length;
     });
-    try { fs.unlinkSync(incompleteFile); } catch (e) { /* not there, or already gone */ }
+    if (fs.existsSync(capFile)) {
+      try { oldCaptions = JSON.parse(fs.readFileSync(capFile, 'utf8')); if (!Array.isArray(oldCaptions)) oldCaptions = null; }
+      catch (e) { oldCaptions = null; }
+    }
+    if (hasStaleFrame && !oldCaptions) die('--force: ' + outDir + ' has frame*.json file(s) numbered beyond this run\'s ' + s.steps.length + ' step(s), but its captions.json cannot be read - nothing was removed; move or delete the old out-dir by hand first\n' + HINT);
   }
-  var work = makeWorkDir(), captions = [], unsettled = 0, code = 0, mutations = 0, stoppedEarly = false;
+  var work = makeWorkDir(), captions = [], unsettled = 0, code = 0, stoppedEarly = false, uncapturedChange = false;
   currentWork = work;   // so a SIGINT/SIGTERM/SIGHUP in the middle of this run can still find it to remove
   try {
     for (var i = 0; i < s.steps.length; i++) {
@@ -337,10 +346,14 @@ async function main() {
         log('[' + (i + 1) + '/' + s.steps.length + '] ' + st.name + ': ' + st.node + '$ ' + st.run);
         var r = await run('docker', execs[i], { timeout: 120000, killSignal: 'SIGKILL' });
         if (r.code !== 0) {
-          log('!! the command ' + (r.killed ? 'took longer than 120s and was killed' : 'failed on ' + st.node + ' (exit ' + r.code + ')' + (r.stderr.trim() ? ': ' + r.stderr.trim() : '')) + ' - stopping, no further step is run');
-          code = 1; stoppedEarly = true; break;
+          // r.err means docker itself never started (e.g. ENOENT) - nothing reached the node. Anything else
+          // (a non-zero exit, or the 120s kill) means the command was already running against the node, so the
+          // lab may already differ from its last captured frame even though this step's own frame never got saved.
+          var reachedNode = !r.err;
+          log('!! the command ' + (r.killed ? 'took longer than 120s and was killed' : 'failed on ' + st.node + ' (exit ' + r.code + ')' + (r.stderr.trim() ? ': ' + r.stderr.trim() : '')) +
+            ' - stopping, no further step is run' + (reachedNode ? ' (the lab may already have changed - the command reached ' + st.node + ')' : ''));
+          code = 1; stoppedEarly = true; uncapturedChange = reachedNode; break;
         }
-        mutations++;   // the lab was just changed, whether or not the read below succeeds
         var wait = st.wait != null ? st.wait : o.minWait;
         if (wait > 0) await sleep(wait * 1000);
       } else {
@@ -351,8 +364,8 @@ async function main() {
       var w = await waitSettled(o, topo, work, proto, st.settle);
       if (w.error) {
         log('!! cannot read the lab: ' + w.error + ' - stopping, no further step is run' +
-          (mutations > captions.length ? ' (its command already ran against the lab)' : ''));
-        code = 1; stoppedEarly = true; break;
+          (execs[i] ? ' (its command already ran against the lab)' : ''));
+        code = 1; stoppedEarly = true; uncapturedChange = !!execs[i]; break;
       }
       fs.writeFileSync(outFiles[i], JSON.stringify(w.states) + '\n');
       var caption = { frame: name, name: st.name, settled: w.settled };
@@ -365,10 +378,23 @@ async function main() {
     fs.rmSync(work, { recursive: true, force: true });
     currentWork = null;
   }
-  if (captions.length) fs.writeFileSync(capFile, JSON.stringify(captions, null, 2) + '\n');
+  if (captions.length) {
+    // --force: only now (a frame of this run's own is actually on disk) remove the previous run's leftovers -
+    // and only the names its own captions.json listed, never a bare frame<N>.json filename match (see above)
+    if (oldCaptions) {
+      var kept = {}; captions.forEach(function (c) { kept[c.frame] = true; });
+      oldCaptions.forEach(function (c) {
+        if (c && typeof c.frame === 'string' && SAFE_NAME.test(c.frame) && !kept[c.frame]) {
+          try { fs.unlinkSync(path.join(outDir, c.frame)); } catch (e) { /* already gone, or never there */ }
+        }
+      });
+    }
+    if (o.force) { try { fs.unlinkSync(incompleteFile); } catch (e) { /* not there, or already gone */ } }   // our own marker, never a user file - always safe once a frame of this run is on disk
+    fs.writeFileSync(capFile, JSON.stringify(captions, null, 2) + '\n');
+  }
   log('wrote ' + captions.length + ' frame(s)' + (captions.length ? ' + captions.json' : '') + ' to ' + outDir);
-  if (mutations > captions.length) {
-    log('!! ' + mutations + ' step(s)\' command already ran against the lab (it is not back to its starting state), even though only ' +
+  if (uncapturedChange) {
+    log('!! 1 step(s)\' command already ran against the lab (it is not back to its starting state), even though only ' +
       captions.length + ' frame(s) could be read and saved');
   }
   if (stoppedEarly && captions.length) {
