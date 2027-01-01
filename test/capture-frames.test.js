@@ -321,6 +321,28 @@ test('SIGINT mid-run under --force also brings captions.json and the frame*.json
   assert.match(fs.readFileSync(path.join(d, 'out', 'INCOMPLETE.txt'), 'utf8'), /stopped after 2 of 3 step/);
 });
 
+test('SIGINT mid-run still cleans up the work dir and exits 130 even when finalizeRun itself cannot write captions.json', { skip: SH }, async function () {
+  var d = setup({ steps: [{ name: 'a', run: 'none' }, { name: 'b', node: 'r1', run: 'true' }] });
+  var child = cp.spawn(process.execPath, [SCRIPT, path.join(d, 'lab.clab.yml'), path.join(d, 'steps.json'), path.join(d, 'out')].concat(FAST, ['--interval', '1', '--settle', '2', '--timeout', '30']), {
+    cwd: d, env: Object.assign({}, process.env, { PATH: path.join(d, 'bin'), FAKE_DIR: d, FAKE_MODE: 'hang_after_cmd' })
+  });
+  var frame1 = path.join(d, 'out', 'frame1.json');
+  for (var i = 0; i < 100 && !fs.existsSync(frame1); i++) await new Promise(function (r) { setTimeout(r, 100); });
+  assert.ok(fs.existsSync(frame1), 'step a should have settled and saved its frame before step b starts hanging');
+  // a directory named captions.json where finalizeRun's own write would go - fs.writeFileSync on a directory throws
+  // EISDIR, standing in for any write failure (full disk, unwritable out-dir) without needing root/permission tricks
+  fs.mkdirSync(path.join(d, 'out', 'captions.json'));
+  var work;
+  var c = lines(path.join(d, 'collect.log'));
+  if (c.length) work = path.dirname(c[0].tmpdir);
+  assert.ok(work, 'the collector should have started and reported its work dir');
+  child.kill('SIGINT');
+  var exitInfo = await new Promise(function (resolve) { child.on('close', function (code, signal) { resolve({ code: code, signal: signal }); }); });
+  assert.strictEqual(exitInfo.code, 130, JSON.stringify(exitInfo));
+  assert.strictEqual(fs.existsSync(work), false, 'the work dir should still be removed even though finalizeRun itself failed');
+  assert.ok(fs.statSync(path.join(d, 'out', 'captions.json')).isDirectory(), 'left alone - the failed write must not have been papered over');
+});
+
 test('a --settle/--interval/--timeout combination that can never settle is refused upfront', function () {
   var d = setup({ steps: [{ name: 'only', run: 'none' }] });
   var r = capture(d, ['--interval', '5', '--timeout', '3', '--settle', '2']);

@@ -272,7 +272,10 @@ function run(cmd, args, opts) {
 var SIGNAL_EXIT_CODE = { SIGHUP: 129, SIGINT: 130, SIGTERM: 143 };
 function cleanupAndExit(signal) {
   if (currentChild) { try { GROUP_KILL ? process.kill(-currentChild.pid, 'SIGKILL') : currentChild.kill('SIGKILL'); } catch (e) { /* already gone */ } }
-  if (currentRun) finalizeRun(Object.assign({}, currentRun, { stoppedEarly: true }));
+  // best effort only here: a normal end-of-run lets a finalizeRun failure (e.g. disk full) propagate and fail the
+  // whole run, but a signal handler must still clean up the work dir and exit with the conventional signal code
+  // even when finalizeRun itself cannot write - losing those on top of whatever stopped the write would be worse
+  if (currentRun) { try { finalizeRun(Object.assign({}, currentRun, { stoppedEarly: true })); } catch (e) { log('!! could not finalize the run on ' + signal + ': ' + (e && e.message || e)); } }
   if (currentWork) { try { fs.rmSync(currentWork, { recursive: true, force: true }); } catch (e) { /* best effort */ } }
   process.exit(SIGNAL_EXIT_CODE[signal] || 1);
 }
