@@ -85,10 +85,10 @@
   <style>.nx-next a{color:#4dd0e1}</style>
   <p class="sub nx-next" data-i18n="next_demo" data-nx-chrome>Why one BGP path wins over another: the <a href="index-bgp-lp.html">Best-Path Decision demo</a>.</p>
   <div class="ov" id="ov" data-nx-overview></div>
-<script>/* nx_demo_fit_ov: on a narrow screen (a phone) the 560px topology box is zoomed to the page width, so it no
-   longer spills sideways (the DeepDive below keeps its own sideways scroll and the note about it). */
+<script>/* nx_fit_ov: on a narrow screen (a phone) the 560px topology box is zoomed to the page width, so it does not
+   spill sideways (the DeepDive below keeps its own sideways scroll). */
 (function(){ function fit(){ var o = document.getElementById('ov'); if (!o) return;
-  var w = document.documentElement.clientWidth - 16; o.style.zoom = w < 562 ? (w / 562).toFixed(3) : ''; }
+  var w = o.parentNode.clientWidth - 32; o.style.zoom = w > 0 && w < 562 ? (w / 562).toFixed(3) : ''; }
   fit(); window.addEventListener('resize', fit); })();</script>
   <div id="peers"></div>
   <div class="nx-synth-badge" id="nx-synth-badge" role="status">Sample view — not connected to the routers</div>

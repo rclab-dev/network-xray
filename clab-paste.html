@@ -31,7 +31,7 @@
   .opt input[type=text]{width:70px;background:#0c1016;color:#cfe8ee;border:1px solid #2b3a44;border-radius:4px;padding:3px 6px;font-family:monospace}
   .info{font-size:12.5px;color:#80cbc4;margin:6px 0;min-height:1.3em}.info b{color:#4dd0e1}
   /* coordinate graph overview */
-  .ov{position:relative;width:560px;max-width:100%;height:360px;margin:10px auto;background:#16202b;border-radius:10px;border:1px solid #24323e}
+  .ov{position:relative;width:560px;height:360px;margin:10px auto;background:#16202b;border-radius:10px;border:1px solid #24323e}
   .ov svg{position:absolute;inset:0;pointer-events:none}
   .ov-node{position:absolute;transform:translate(-50%,-50%);background:#141b24;border:2px solid #4dd0e1;border-radius:8px;
     padding:7px 12px;cursor:pointer;font-weight:700;color:#4dd0e1;font-size:13px;white-space:nowrap;text-align:center}
@@ -115,6 +115,11 @@ topology:
   <div class="info" id="info"></div>
 
   <div class="ov" id="ov"></div>
+<script>/* nx_fit_ov: on a narrow screen (a phone) the 560px topology box is zoomed to the page width, so it does not
+   spill sideways (the DeepDive below keeps its own sideways scroll). */
+(function(){ function fit(){ var o = document.getElementById('ov'); if (!o) return;
+  var w = o.parentNode.clientWidth - 32; o.style.zoom = w > 0 && w < 562 ? (w / 562).toFixed(3) : ''; }
+  fit(); window.addEventListener('resize', fit); })();</script>
   <div id="peers"></div>
   <div class="nx-synth-badge" id="nx-synth-badge" role="status">Sample view — not connected to the routers</div>
   <div class="topology"><div class="topo-diagram" id="topo"></div><div class="xray-deep-engine"></div></div>
@@ -269,9 +274,9 @@ xrayCore.openDeepDiveFor(nodeId, state);             <span class="c">// inside t
       b.style.left = POS[n][0] + 'px'; b.style.top = POS[n][1] + 'px';
       b.addEventListener('mousedown', function (ev) {
         ev.preventDefault();
-        var downX = ev.clientX, downY = ev.clientY, startL = POS[n][0], startT = POS[n][1], moved = false, canDrag = !!_xform;
+        var downX = ev.clientX, downY = ev.clientY, startL = POS[n][0], startT = POS[n][1], moved = false, canDrag = !!_xform, zoom = parseFloat(ov.style.zoom) || 1;   // zoom: nx_fit_ov
         function mm(e) {
-          var dx = e.clientX - downX, dy = e.clientY - downY;
+          var dx = (e.clientX - downX) / zoom, dy = (e.clientY - downY) / zoom;
           if (!moved && Math.abs(dx) + Math.abs(dy) > 4) { moved = true; if (canDrag) b.classList.add('dragging'); }
           if (moved && canDrag) {
             var nl = Math.max(PAD, Math.min(W - PAD, startL + dx)), nt = Math.max(PAD, Math.min(H - PAD, startT + dy));

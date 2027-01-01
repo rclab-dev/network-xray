@@ -59,16 +59,11 @@ once(/  function withStates\(base, done\)\{\n[^\n]*createElement\('script'\);\n(
   + "    // and a stray xray-states.js next to the page can't override the recording). Same as index-bgp.html.\n"
   + '    done();\n'
   + '  }', 'withStates() loader');
-// 1c) a line to the Best-Path Decision demo (English / Japanese), and the topology box fits a phone
+// 1c) a line to the Best-Path Decision demo (English / Japanese)
 once(/  <div class="ov" id="ov" data-nx-overview><\/div>\n/,
   '  <style>.nx-next a{color:#4dd0e1}</style>\n'
   + '  <p class="sub nx-next" data-i18n="next_demo" data-nx-chrome>Why one BGP path wins over another: the <a href="index-bgp-lp.html">Best-Path Decision demo</a>.</p>\n'
-  + '  <div class="ov" id="ov" data-nx-overview></div>\n'
-  + '<script>/* nx_demo_fit_ov: on a narrow screen (a phone) the 560px topology box is zoomed to the page width, so it no\n'
-  + '   longer spills sideways (the DeepDive below keeps its own sideways scroll and the note about it). */\n'
-  + "(function(){ function fit(){ var o = document.getElementById('ov'); if (!o) return;\n"
-  + "  var w = document.documentElement.clientWidth - 16; o.style.zoom = w < 562 ? (w / 562).toFixed(3) : ''; }\n"
-  + "  fit(); window.addEventListener('resize', fit); })();</script>\n", 'overview box');
+  + '  <div class="ov" id="ov" data-nx-overview></div>\n', 'overview box');
 once(/(X-Ray adds the per-node DeepDive\.',\n)(      footer:)/,
   "X-Ray adds the per-node DeepDive.',\n"
   + "      next_demo: 'Why one BGP path wins over another: the <a href=\"index-bgp-lp.html\">Best-Path Decision demo</a>.',\n"

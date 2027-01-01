@@ -83,6 +83,11 @@
   <p class="sub" data-i18n="intro" data-nx-chrome>The topology view = your containerlab topology (any size). <b>Click any node</b> to look <b>inside the router</b> —
     OSPF/BGP adjacencies, LSDB, route decision. The topology layout is commodity; X-Ray adds the per-node DeepDive.</p>
   <div class="ov" id="ov" data-nx-overview></div>
+<script>/* nx_fit_ov: on a narrow screen (a phone) the 560px topology box is zoomed to the page width, so it does not
+   spill sideways (the DeepDive below keeps its own sideways scroll). */
+(function(){ function fit(){ var o = document.getElementById('ov'); if (!o) return;
+  var w = o.parentNode.clientWidth - 32; o.style.zoom = w > 0 && w < 562 ? (w / 562).toFixed(3) : ''; }
+  fit(); window.addEventListener('resize', fit); })();</script>
   <div id="peers"></div>
   <div class="nx-synth-badge" id="nx-synth-badge" role="status">Sample view — not connected to the routers</div>
   <div class="topology"><div class="topo-diagram" id="topo"></div><div class="xray-deep-engine"></div></div>

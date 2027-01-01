@@ -56,12 +56,18 @@
 <body class="is-xray-mode">
 <div class="wrap">
   <div class="topbar">
+    <label style="font-size:12px;color:#cfe8ee;cursor:pointer"><input type="checkbox" id="xray-follow" checked style="vertical-align:middle"> <span data-i18n="autorefresh">Auto-refresh</span></label>
     <button type="button" class="lang-btn" id="lang-toggle">日本語</button>
   </div>
   <h1><span class="x">X-Ray</span> graph — <span id="labname">xray-ospf</span> <small data-i18n="subtitle">(docker compose × X-Ray DeepDive)</small></h1>
   <p class="sub" data-i18n="intro">The topology view = your topology (any size). <b>Click any node</b> to look <b>inside the router</b> —
     OSPF/BGP adjacencies, LSDB, route decision. The topology layout is commodity; X-Ray adds the per-node DeepDive.</p>
   <div class="ov" id="ov"></div>
+<script>/* nx_fit_ov: on a narrow screen (a phone) the 560px topology box is zoomed to the page width, so it does not
+   spill sideways (the DeepDive below keeps its own sideways scroll). */
+(function(){ function fit(){ var o = document.getElementById('ov'); if (!o) return;
+  var w = o.parentNode.clientWidth - 32; o.style.zoom = w > 0 && w < 562 ? (w / 562).toFixed(3) : ''; }
+  fit(); window.addEventListener('resize', fit); })();</script>
   <div id="peers"></div>
   <div class="topology"><div class="topo-diagram" id="topo"></div><div class="xray-deep-engine"></div></div>
   <div class="err" id="err"></div>
@@ -420,7 +426,6 @@ window.__xrayGraphBoot = function () {
 </script>
 
 <script>window.LIVE_WATCH=true;window.__xrayAutoFollow=true;</script>
-<div style="position:fixed;top:8px;right:8px;z-index:99999;font:12px -apple-system,Segoe UI,sans-serif;color:#cfe8ee;background:#10202c;border:1px solid #26c6da;border-radius:6px;padding:4px 9px"><label style="cursor:pointer"><input type="checkbox" id="xray-follow" checked style="vertical-align:middle"> <span data-i18n="autorefresh">Auto-refresh</span></label></div>
 <script>document.addEventListener('DOMContentLoaded',function(){var c=document.getElementById('xray-follow');if(c)c.onchange=function(){window.__xrayAutoFollow=c.checked;};});</script>
 </body>
 </html>

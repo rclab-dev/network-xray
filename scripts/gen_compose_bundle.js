@@ -180,9 +180,12 @@ html = html.replace(_afRe, "setInterval(function(){ if(window.__xrayAutoFollow==
 // (applyState alone updates the RE panel/arrow but not the BGP-table detail panel)
 html = html.replace(/window\.xrayCore\.applyState\(st\);\s*window\._xrayArrowFollow\(st\);/,
   "window.xrayCore.applyState(st); window._xrayArrowFollow(st); if(window.__xrayShowNode)window.__xrayShowNode(n);");
-// enable live polling (compose collector publishes fresh xray-states.js every 3s) + toggle UI (top-right)
-var toggle = "\n<script>window.LIVE_WATCH=true;window.__xrayAutoFollow=true;</script>\n<div style=\"position:fixed;top:8px;right:8px;z-index:99999;font:12px -apple-system,Segoe UI,sans-serif;color:#cfe8ee;background:#10202c;border:1px solid #26c6da;border-radius:6px;padding:4px 9px\"><label style=\"cursor:pointer\"><input type=\"checkbox\" id=\"xray-follow\" checked style=\"vertical-align:middle\"> <span data-i18n=\"autorefresh\">Auto-refresh</span></label></div>\n<script>document.addEventListener('DOMContentLoaded',function(){var c=document.getElementById('xray-follow');if(c)c.onchange=function(){window.__xrayAutoFollow=c.checked;};});</script>\n";
+// enable live polling (compose collector publishes fresh xray-states.js every 3s) + toggle UI (top bar, left of the language button)
+var toggle = "\n<script>window.LIVE_WATCH=true;window.__xrayAutoFollow=true;</script>\n<script>document.addEventListener('DOMContentLoaded',function(){var c=document.getElementById('xray-follow');if(c)c.onchange=function(){window.__xrayAutoFollow=c.checked;};});</script>\n";
 html = html.replace(/<\/body>/i, toggle + '</body>');
+var _langBtn = '    <button type="button" class="lang-btn" id="lang-toggle">';
+if (html.split(_langBtn).length !== 2) { console.error('gen_compose_bundle.js: the language button in xray-graph.html was not found (auto-refresh toggle)'); process.exit(1); }
+html = html.split(_langBtn).join('    <label style="font-size:12px;color:#cfe8ee;cursor:pointer"><input type="checkbox" id="xray-follow" checked style="vertical-align:middle"> <span data-i18n="autorefresh">Auto-refresh</span></label>\n' + _langBtn);
 wr(path.join(OUT, 'web', 'index.html'), html);
 // skin.html = the DeepDive Skin popover's "Open full editor" target (base + 'skin.html'); ship it so
 // that link isn't a 404. decision-bracket.html = the BGP Decision "See all" Tier3 target (self-contained).
