@@ -322,7 +322,7 @@
     var peerIfs = {}, stubAdded = {};
     peers.forEach(function (p) {
       var arr = peerIfs[p.name] || (peerIfs[p.name] = []);
-      arr.push({ name: 'eth' + arr.length, ip: p.ip, prefix: 24, state: 'UP' });
+      arr.push(p.unnumbered ? { name: 'eth' + arr.length, ip: '', unnumbered: true, state: 'UP' } : { name: 'eth' + arr.length, ip: p.ip, prefix: 24, state: 'UP' });
       // if this peer advertises the representative prefix, show it as a stub network on the peer
       if (bestByPeer[p.name] && !stubAdded[p.name]) {
         stubAdded[p.name] = true;
@@ -418,5 +418,57 @@
     uchecks.forEach(function (c) { console.log('  ' + c); });
     var upass = uchecks.filter(function (c) { return c.indexOf('PASS') === 0; }).length;
     console.log('SUMMARY: ' + upass + '/' + uchecks.length + ' PASS');
+
+    // nx_bgp_unnumbered_edge_cases self-test — synthetic fixtures (not a real capture), covering 3 defects
+    // Josh found reviewing the first pass + 2 extra cases he asked to also cover. Minimal, built to isolate
+    // each case rather than drawn from one real paste.
+    var H = 'Neighbor        V         AS   MsgRcvd   MsgSent   TblVer  InQ OutQ  Up/Down State/PfxRcd   PfxSnt Desc';
+    function sumTop(rid, as) { return 'IPv4 Unicast Summary:\nBGP router identifier ' + rid + ', local AS number ' + as + ' VRF default vrf-id 0\nBGP table version 3\n\n' + H + '\n'; }
+    function sumRow(n, as, st) { return n + ' 4 ' + as + ' 20 21 3 0 0 00:10:11 ' + (st || '2') + ' 3 N/A\n'; }
+    var tblTop = 'BGP table version is 3, local router ID is 10.9.9.1, vrf id 0\n\n     Network          Next Hop            Metric LocPrf Weight Path\n';
+    var echecks = [];
+    function eck(name, cond) { echecks.push((cond ? 'PASS' : 'FAIL') + '  ' + name); }
+
+    // 1. name(IP) is a NUMBERED neighbor with its hostname shown (`bgp default show-hostname`), not unnumbered.
+    var r1 = build(sumTop('10.9.9.1', 65010) + sumRow('edge2(10.0.0.2)', 65020),
+      tblTop + ' *>  172.31.0.0/16    10.0.0.2(edge2)           0             0 65020 i\n', 'me');
+    eck('name(IP) read as numbered (real address kept, hostname used as the name)',
+      r1.config.nodes.map(function (n) { return n.id; }).join(',') === 'edge2,me' && !r1.state.interfaces.eth0.unnumbered && r1.config.networks[0].subnet === '10.0.0.0/24');
+    eck('name(IP) next hop "10.0.0.2(edge2)" resolves to the peer (peer_node + route_resolution set)', r1.state.peer_node === 'edge2' && r1.state.route_resolution.resolved === true && r1.state.route_resolution.matched_prefix === '172.31.0.0/16');
+    eck('name(IP) route_resolution next_hop is the plain IP (hostname annotation not left stuck on it)', r1.state.route_resolution.next_hop === '10.0.0.2');
+
+    // 2. 2 unnumbered sessions to the SAME neighbor -> one node, 2 distinctly-named links, no duplicate estimate.
+    var r2 = build(sumTop('10.9.9.1', 65010) + sumRow('core1(eth1)', 65020) + sumRow('core1(eth2)', 65020),
+      tblTop + ' *>  172.31.0.0/16    eth1                     0             0 65020 i\n *=                   eth2                     0             0 65020 i\n', 'me');
+    eck('2 sessions to 1 named peer = 1 node, not 2', r2.config.nodes.map(function (n) { return n.id; }).join(',') === 'core1,me');
+    eck('2 sessions to 1 named peer = 2 distinctly-named links', r2.config.networks.length === 2 && r2.config.networks[0].name !== r2.config.networks[1].name);
+    eck('2 sessions to 1 named peer = 1 stub-network estimate, not 2', r2.estimates.filter(function (e) { return e.indexOf('core1: the network') === 0; }).length === 1);
+    eck('2 sessions to 1 named peer: the collapse itself is disclosed', r2.estimates.some(function (e) { return e.indexOf('2 BGP sessions to this device') >= 0; }));
+    eck('2 sessions to 1 named peer: not the dual-apex layout (it assumes 2 distinct devices)', r2.config.layout !== 'inverted_v');
+
+    // 3. peer-side interface-name disclosure must not disappear when there are no numbered peers at all.
+    eck('peer-side iface-name label note present even with only unnumbered peers', r2.estimates.some(function (e) { return e.indexOf("each neighbor's own interface name") === 0; }));
+
+    // mixed numbered + unnumbered in the same paste.
+    var r3 = build(sumTop('10.9.9.1', 65010) + sumRow('core1(swp1)', 65020) + sumRow('10.0.0.6', 65030),
+      tblTop + ' *>  172.31.0.0/16    swp1                     0             0 65020 i\n *>  172.30.0.0/16    10.0.0.6                 0             0 65030 i\n', 'me');
+    eck('mixed numbered+unnumbered: both peers present, each with its own node', r3.config.nodes.map(function (n) { return n.id; }).join(',') === 'core1,me,r3');
+    eck('mixed numbered+unnumbered: no address guessed for the unnumbered one, one guessed for the numbered one', r3.state.interfaces.swp1.ip === '' && r3.state.interfaces.swp1.unnumbered === true && r3.state.interfaces.eth1.ip !== '');
+
+    // a resolved neighbor name colliding with the router's own name must not create 2 nodes of 1 name.
+    var r4 = build(sumTop('10.9.9.1', 65010) + sumRow('core1(eth1)', 65020), tblTop, 'core1');
+    eck('neighbor name == self name: falls back to a synthetic name, no duplicate "core1" node', r4.config.nodes.filter(function (n) { return n.id === 'core1'; }).length === 1);
+    eck('neighbor name == self name: the fallback is disclosed', r4.estimates.some(function (e) { return e.indexOf('is the same as this router\'s own name') >= 0; }));
+
+    // an unnumbered neighbor FRR has not yet resolved to a name: still correctly "unreadable" (not misread).
+    var r5 = build(sumTop('10.9.9.1', 65010) + sumRow('eth1', 65020, 'Active'), tblTop, 'me');
+    eck('unresolved unnumbered neighbor (bare "eth1", no name): still 0 neighbors (no misread)', r5.config.nodes.length === 1);
+    eck('looksUnresolvedUnnumbered() flags that case for the bgp-paste.html hint', looksUnresolvedUnnumbered(sumTop('10.9.9.1', 65010) + sumRow('eth1', 65020, 'Active')));
+    eck('looksUnresolvedUnnumbered() does not false-positive on a normal numbered paste', !looksUnresolvedUnnumbered(SUM));
+
+    console.log('bgp-parse self-test (synthetic edge cases — show-hostname, same-peer multi-session, mixed, name collision):');
+    echecks.forEach(function (c) { console.log('  ' + c); });
+    var epass = echecks.filter(function (c) { return c.indexOf('PASS') === 0; }).length;
+    console.log('SUMMARY: ' + epass + '/' + echecks.length + ' PASS');
   }
 })();
