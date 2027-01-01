@@ -4468,7 +4468,14 @@ function xrayBgpDeepLines(s, opts) {
     if (_reStat === "Running") lines.push({text: '> Neighbor: ' + (_reFull ? '<span style="color:#39ff14">Full</span>' : _xrayOspfNbrSpan(_xrayOspfNbrWord(_reNbr)))});
     if (lines._nxNoNbr) { lines.push(lines._nxNoNbr); lines._nxNoNbr = null; }   /* nx_ospf_nbr_own_list (2) */
     }
-    if (_reStat === "Running") lines.push({text: '> LSDB: <span style="color:' + (_reFull ? "#39ff14" : "#888") + '">' + (_reFull ? "SYNCHRONIZED" : (_reCxSt.ospf_active_on_interface ? "SYNCING" : "\u2014")) + '</span>'});
+    if (_reStat === "Running") {
+      /* nx_lsdb_sync_rfc2328 (coexist panel, 12-27): was _reFull alone - the same single-neighbor-only
+         gap _xrayOspfLsdbSync fixed elsewhere (a second neighbor stuck lower hidden behind one Full one;
+         a lone 2-Way DROther, the normal steady state on a broadcast segment, wrongly read as not synced).
+         Reachable here whenever a node runs OSPF and BGP together (ui/view.js sets deep_coexist_ospf then). */
+      var _reLsdbSync = _xrayOspfLsdbSync(_reCxSt, _reFull);
+      lines.push({text: '> LSDB: <span style="color:' + (_reLsdbSync ? "#39ff14" : "#888") + '">' + (_reLsdbSync ? "SYNCHRONIZED" : (_reCxSt.ospf_active_on_interface ? "SYNCING" : "\u2014")) + '</span>'});
+    }
   }
   Object.keys(ifaces).forEach(function(name) {
     var info = ifaces[name];
