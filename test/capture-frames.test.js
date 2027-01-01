@@ -28,7 +28,7 @@ var FAKE_DOCKER = [
 //   settle (default) = stable at once · slow = changes for the first 3 reads after each docker call
 //   flap = changes on every read · fail = exits 4 · hang = gives no answer for 60 s
 //   empty = always "window.LIVE_STATES = {}" (no nodes at all)
-//   stopped / unread-error = r1 stays as { nx_unread: 'stopped' | 'error' } forever
+//   stopped / unread-error / unread-unavailable = r1 stays as { nx_unread: 'stopped' | 'error' | 'unavailable' } forever
 //   good_then_error = 1st read genuinely reads r1, every later read is nx_unread:'error' (never settles)
 //   fail_after_cmd = reads before any docker call settle fine; once a docker call has happened, every read fails (exit 4)
 //   hang_after_cmd = reads up to FAKE_HANG_AFTER (default 0) docker calls settle fine; past that, every read hangs for 60s
@@ -39,7 +39,7 @@ var FAKE_COLLECT = [
   "if (mode === 'hang') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000);",
   "if (mode === 'hang_with_grandchild') { var cpm = require('child_process'); cpm.spawn('/bin/sh', ['-c', 'echo $$ > ' + JSON.stringify(d + '/grandchild.pid') + '; exec sleep 999'], { stdio: 'ignore' }).on('error', function (e) { fs.appendFileSync(d + '/collect.log', 'grandchild spawn error: ' + e.message + '\\n'); }); Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 60000); }",
   "if (mode === 'empty') { fs.writeFileSync(a[1] + '/xray-states.js', 'window.LIVE_STATES = {};\\n'); return; }",
-  "if (mode === 'stopped' || mode === 'unread-error') { var nu = mode === 'stopped' ? 'stopped' : 'error'; fs.writeFileSync(a[1] + '/xray-states.js', 'window.LIVE_STATES = ' + JSON.stringify({ r1: { success: false, nx_unread: nu }, r2: {} }) + ';\\n'); return; }",
+  "if (mode === 'stopped' || mode === 'unread-error' || mode === 'unread-unavailable') { var nu = mode === 'stopped' ? 'stopped' : mode === 'unread-error' ? 'error' : 'unavailable'; fs.writeFileSync(a[1] + '/xray-states.js', 'window.LIVE_STATES = ' + JSON.stringify({ r1: { success: false, nx_unread: nu }, r2: {} }) + ';\\n'); return; }",
   "if (mode === 'good_then_error') { var gb = 0; try { gb = JSON.parse(fs.readFileSync(d + '/goodbad.json', 'utf8')).n; } catch (e) {} gb++; fs.writeFileSync(d + '/goodbad.json', JSON.stringify({ n: gb })); var st2 = gb === 1 ? { r1: { applied: 1 } } : { r1: { nx_unread: 'error' } }; fs.writeFileSync(a[1] + '/xray-states.js', 'window.LIVE_STATES = ' + JSON.stringify(st2) + ';\\n'); return; }",
   "var n = 0; try { n = fs.readFileSync(d + '/docker.log', 'utf8').split('\\n').filter(Boolean).length; } catch (e) {}",
   "if (mode === 'fail_after_cmd' && n > 0) { process.stderr.write('cannot reach docker\\n'); process.exit(4); }",
@@ -213,6 +213,14 @@ test('an empty {} read (no nodes at all) is never a settled frame', { skip: SH }
 test('nx_unread "error" is never a settled frame, same as "timeout"', { skip: SH }, function () {
   var d = setup({ steps: [{ name: 'only', run: 'none' }] });
   var r = capture(d, ['--timeout', '1'], { FAKE_MODE: 'unread-error' });
+  assert.strictEqual(r.code, 1, r.stderr);
+  assert.match(r.stderr, /NOT settled within 1s/);
+  assert.match(r.stderr, /itself unread on r1/, 'says which node is the one that never answers, not just that one does');
+});
+
+test('nx_unread "unavailable" (the container runtime itself unreachable) is never a settled frame, same as "error"', { skip: SH }, function () {
+  var d = setup({ steps: [{ name: 'only', run: 'none' }] });
+  var r = capture(d, ['--timeout', '1'], { FAKE_MODE: 'unread-unavailable' });
   assert.strictEqual(r.code, 1, r.stderr);
   assert.match(r.stderr, /NOT settled within 1s/);
   assert.match(r.stderr, /itself unread on r1/, 'says which node is the one that never answers, not just that one does');
